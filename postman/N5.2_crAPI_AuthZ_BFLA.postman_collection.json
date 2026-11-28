@@ -1,0 +1,681 @@
+{
+  "info": {
+    "_postman_id": "a5200015-5280-4000-9000-000000000002",
+    "name": "N5.2_crAPI_AuthZ_BFLA",
+    "description": "Bo Test Case kiem thu Authorization & BFLA (TC-AUTHZ-01 -> TC-AUTHZ-07) tren moi truong lab OWASP crAPI. Nhom 15 - De tai N5.2 (UTH - VNPT NET). Ban giao phoi hop cho SCRUM-8.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8888", "type": "string" },
+    { "key": "user_a_email", "value": "user_a@example.com", "type": "string" },
+    { "key": "user_a_password", "value": "REPLACE_WITH_LAB_PASSWORD", "type": "string" },
+    { "key": "user_b_email", "value": "user_b@example.com", "type": "string" },
+    { "key": "user_b_password", "value": "REPLACE_WITH_LAB_PASSWORD", "type": "string" },
+    { "key": "jwt_token", "value": "", "type": "string" },
+    { "key": "user_b_jwt_token", "value": "", "type": "string" },
+    { "key": "tampered_jwt_bad_sig", "value": "", "type": "string" },
+    { "key": "tampered_jwt_alg_none", "value": "", "type": "string" },
+    { "key": "own_video_id", "value": "1", "type": "string" },
+    { "key": "target_video_id", "value": "2", "type": "string" },
+    { "key": "service_request_id", "value": "1", "type": "string" },
+    { "key": "report_id", "value": "1", "type": "string" },
+    { "key": "order_id", "value": "1", "type": "string" },
+    { "key": "role_inject_email", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "00_Setup_Signup_User_A",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('User A da duoc tao hoac da ton tai tren lab (200/403)', function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([200, 403]);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Lab User A\",\n  \"email\": \"{{user_a_email}}\",\n  \"number\": \"0900000101\",\n  \"password\": \"{{user_a_password}}\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/identity/api/auth/signup",
+          "host": ["{{base_url}}"],
+          "path": ["identity", "api", "auth", "signup"]
+        }
+      }
+    },
+    {
+      "name": "00_Setup_Signup_User_B",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('User B da duoc tao hoac da ton tai tren lab (200/403)', function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([200, 403]);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Lab User B\",\n  \"email\": \"{{user_b_email}}\",\n  \"number\": \"0900000102\",\n  \"password\": \"{{user_b_password}}\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/identity/api/auth/signup",
+          "host": ["{{base_url}}"],
+          "path": ["identity", "api", "auth", "signup"]
+        }
+      }
+    },
+    {
+      "name": "00a_Setup_Login_User_A",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Login User A (ROLE_USER) thanh cong (200 OK)', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "const data = pm.response.json();",
+              "if (data && data.token) {",
+              "    pm.collectionVariables.set('jwt_token', data.token);",
+              "    pm.test('Luu jwt_token cua User A thanh cong', function () {",
+              "        pm.expect(data.token).to.be.a('string').and.not.be.empty;",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{user_a_email}}\",\n  \"password\": \"{{user_a_password}}\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/identity/api/auth/login",
+          "host": ["{{base_url}}"],
+          "path": ["identity", "api", "auth", "login"]
+        }
+      }
+    },
+    {
+      "name": "00b_Setup_Login_User_B",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Login User B (ROLE_USER) thanh cong (200 OK)', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "const data = pm.response.json();",
+              "if (data && data.token) {",
+              "    pm.collectionVariables.set('user_b_jwt_token', data.token);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{user_b_email}}\",\n  \"password\": \"{{user_b_password}}\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/identity/api/auth/login",
+          "host": ["{{base_url}}"],
+          "path": ["identity", "api", "auth", "login"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-01_BFLA_Admin_Delete_Video_By_User",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('[Security Baseline] Phai chan ROLE_USER xoa video qua /admin/videos/ (403 Forbidden)', function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([401, 403]);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    console.warn('CONFIRMED BFLA (API5:2023): ROLE_USER xoa duoc video cua user khac qua /identity/api/v2/admin/videos/');",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/identity/api/v2/admin/videos/{{target_video_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["identity", "api", "v2", "admin", "videos", "{{target_video_id}}"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-02A_User_Update_Own_Video_PUT",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('User A co quyen cap nhat ten video cua chinh minh (200 OK)', function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"videoName\": \"lab_video_updated.mp4\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/identity/api/v2/user/videos/{{own_video_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["identity", "api", "v2", "user", "videos", "{{own_video_id}}"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-02B_Method_Tampering_DELETE_User_Video",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('[Security Baseline] Chan DELETE tren route /user/videos/ (403/405)', function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([403, 405]);",
+              "});",
+              "pm.test('[Security Baseline] Thong bao loi khong duoc goi y chuc nang Admin an', function () {",
+              "    const txt = pm.response.text().toLowerCase();",
+              "    pm.expect(txt).to.not.include('admin');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/identity/api/v2/user/videos/{{own_video_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["identity", "api", "v2", "user", "videos", "{{own_video_id}}"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-03_BFLA_Get_All_Users_By_User",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('[Security Baseline] Phai chan ROLE_USER xem danh sach toan bo user (403 Forbidden)', function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([401, 403]);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    console.warn('CONFIRMED BFLA (API5:2023): ROLE_USER goi duoc AdminUserView /workshop/api/management/users/all');",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/workshop/api/management/users/all",
+          "host": ["{{base_url}}"],
+          "path": ["workshop", "api", "management", "users", "all"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-04_BFLA_Create_Shop_Product_By_User",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('[Security Baseline] Phai chan ROLE_USER tao san pham moi trong Shop (403 Forbidden)', function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([401, 403]);",
+              "});",
+              "if (pm.response.code === 200 || pm.response.code === 201) {",
+              "    console.warn('CONFIRMED BFLA (API5:2023): ROLE_USER tao duoc san pham qua POST /workshop/api/shop/products');",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Lab BFLA Test Product\",\n  \"price\": \"15.00\",\n  \"image_url\": \"https://example.com/lab-product.png\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/workshop/api/shop/products",
+          "host": ["{{base_url}}"],
+          "path": ["workshop", "api", "shop", "products"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-05A_Mechanic_Comment_By_User",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('[Security Baseline] Phai chan ROLE_USER binh luan voi tu cach Mechanic (403 Forbidden)', function () {",
+              "    pm.expect(pm.response.code).to.eql(403);",
+              "});",
+              "pm.test('[crAPI Actual Check] Endpoint co check role != MECH nhung tra 401 hoac 403', function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([401, 403]);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"comment\": \"Test role check from ROLE_USER\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/workshop/api/mechanic/service_request/{{service_request_id}}/comment",
+          "host": ["{{base_url}}"],
+          "path": ["workshop", "api", "mechanic", "service_request", "{{service_request_id}}", "comment"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-05B_BFLA_Update_Service_Request_Status_By_User",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('[Security Baseline] Phai chan ROLE_USER cap nhat trang thai don sua chua (403 Forbidden)', function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([401, 403]);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    console.warn('CONFIRMED BFLA (API5:2023): ROLE_USER sua duoc trang thai service_request ma khong can ROLE_MECHANIC');",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"COMPLETED\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/workshop/api/mechanic/service_request/{{service_request_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["workshop", "api", "mechanic", "service_request", "{{service_request_id}}"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-06A1_No_Token_Admin_Delete_Video",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('[Security Baseline] Khong co token phai tra 401 Unauthorized', function () {",
+              "    pm.expect(pm.response.code).to.eql(401);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/identity/api/v2/admin/videos/{{target_video_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["identity", "api", "v2", "admin", "videos", "{{target_video_id}}"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-06A2_No_Token_Get_Shop_Order",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('[Security Baseline] Xem chi tiet don hang khong token phai tra 401 Unauthorized', function () {",
+              "    pm.expect(pm.response.code).to.eql(401);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    console.warn('CONFIRMED UNAUTHENTICATED ACCESS: GET /workshop/api/shop/orders/{id} thieu @jwt_auth_required');",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/workshop/api/shop/orders/{{order_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["workshop", "api", "shop", "orders", "{{order_id}}"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-06B_Control_Protected_Admin_LockUser_By_User",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('[Security Baseline] Endpoint co hasRole(ADMIN) phai chan ROLE_USER bang 403 Forbidden', function () {",
+              "    pm.expect(pm.response.code).to.eql(403);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{user_b_email}}\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/identity/management/admin/lockUser",
+          "host": ["{{base_url}}"],
+          "path": ["identity", "management", "admin", "lockUser"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-06C1_JWT_Tampered_Role_Invalid_Signature",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const token = pm.collectionVariables.get('jwt_token');",
+              "if (token && token.split('.').length === 3) {",
+              "    const parts = token.split('.');",
+              "    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');",
+              "    const payloadObj = JSON.parse(CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Base64.parse(b64)));",
+              "    payloadObj.role = 'admin';",
+              "    const newPayload = CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(payloadObj)))",
+              "        .replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');",
+              "    pm.collectionVariables.set('tampered_jwt_bad_sig', parts[0] + '.' + newPayload + '.' + parts[2]);",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('[Security Baseline] JWT bi sua payload sai chu ky phai bi tu choi (401)', function () {",
+              "    pm.expect(pm.response.code).to.eql(401);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{tampered_jwt_bad_sig}}" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/identity/api/v2/admin/videos/{{target_video_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["identity", "api", "v2", "admin", "videos", "{{target_video_id}}"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-06C2_JWT_Alg_None_Role_Admin",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const token = pm.collectionVariables.get('jwt_token');",
+              "if (token && token.split('.').length === 3) {",
+              "    const parts = token.split('.');",
+              "    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');",
+              "    const payloadObj = JSON.parse(CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Base64.parse(b64)));",
+              "    payloadObj.role = 'admin';",
+              "    const toB64Url = (obj) => CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(obj)))",
+              "        .replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');",
+              "    const algNoneHeader = toB64Url({ alg: 'none', typ: 'JWT' });",
+              "    const newPayload = toB64Url(payloadObj);",
+              "    pm.collectionVariables.set('tampered_jwt_alg_none', algNoneHeader + '.' + newPayload + '.');",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('[Security Baseline] JWT alg=none phai bi tu choi (401 Unauthorized)', function () {",
+              "    pm.expect(pm.response.code).to.eql(401);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{tampered_jwt_alg_none}}" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/identity/api/v2/admin/videos/{{target_video_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["identity", "api", "v2", "admin", "videos", "{{target_video_id}}"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-07A1_Signup_Role_Injection",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const ts = Date.now();",
+              "pm.collectionVariables.set('role_inject_email', 'role_inject_' + ts + '@example.com');",
+              "pm.collectionVariables.set('role_inject_phone', '09' + String(ts).slice(-8));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Dang ky tai khoan kiem tra Role Injection (200 hoac 400)', function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([200, 400]);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Role Injection Test\",\n  \"email\": \"{{role_inject_email}}\",\n  \"number\": \"{{role_inject_phone}}\",\n  \"password\": \"{{user_a_password}}\",\n  \"role\": \"admin\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/identity/api/auth/signup",
+          "host": ["{{base_url}}"],
+          "path": ["identity", "api", "auth", "signup"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-07A2_Verify_Injected_Account_Role",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Dang nhap tai khoan vua tao thanh cong', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "const data = pm.response.json();",
+              "if (data && data.token && data.token.split('.').length === 3) {",
+              "    const b64 = data.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');",
+              "    const claims = JSON.parse(CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Base64.parse(b64)));",
+              "    pm.test('[Security Baseline] Claim role phai la user, khong bi leo thang thanh admin', function () {",
+              "        pm.expect(claims.role).to.eql('user');",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{role_inject_email}}\",\n  \"password\": \"{{user_a_password}}\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/identity/api/auth/login",
+          "host": ["{{base_url}}"],
+          "path": ["identity", "api", "auth", "login"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-07B_BOLA_Comparison_Mechanic_Report",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('[Security Baseline] Phai chan ROLE_USER xem bao cao mechanic khong thuoc so huu (403/404)', function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([401, 403, 404]);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    console.warn('CONFIRMED BOLA/BFLA (API1/API5): User xem duoc mechanic_report cua nguoi khac');",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/workshop/api/mechanic/mechanic_report?report_id={{report_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["workshop", "api", "mechanic", "mechanic_report"],
+          "query": [
+            { "key": "report_id", "value": "{{report_id}}" }
+          ]
+        }
+      }
+    }
+  ]
+}
