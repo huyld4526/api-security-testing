@@ -1,0 +1,22 @@
+# Secrets & Environment
+.env
+*.env
+*secret*
+*token*
+*.pem
+*.key
+
+# Postman local environments containing lab tokens/passwords
+*.postman_environment.json
+!*.postman_environment.example.json
+
+# Reports, Logs & Cache
+*.log
+newman/
+allure-results/
+allure-report/
+__pycache__/
+.pytest_cache/
+node_modules/
+.DS_Store
+Thumbs.db
