@@ -1,0 +1,690 @@
+{
+  "info": {
+    "_postman_id": "f4354449-f029-4985-849f-b6de995efc2d",
+    "name": "N5.2 - API Testing",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "47015628",
+    "_collection_link": "https://go.postman.co/collection/47015628-f4354449-f029-4985-849f-b6de995efc2d?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "01 - Users",
+      "item": [
+        {
+          "name": "TC_API_001_Get_User",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "\r",
+                  "// KIỂM TRA STATUS CODE\r",
+                  "pm.test(\"Status code is 200\", function () {\r",
+                  "    pm.response.to.have.status(200);\r",
+                  "});\r",
+                  "\r",
+                  "// KIỂM TRA USER ID\r",
+                  "pm.test(\"User ID is 1\", function () {\r",
+                  "    const data = pm.response.json();\r",
+                  "    pm.expect(data.id).to.eql(1);\r",
+                  "});\r",
+                  "\r",
+                  "// KIỂM TRA EMAIL\r",
+                  "pm.test(\"User has email\", function () {\r",
+                  "    const data = pm.response.json();\r",
+                  "    pm.expect(data.email).to.exist;\r",
+                  "});\r",
+                  ""
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://jsonplaceholder.typicode.com/users/1",
+              "protocol": "https",
+              "host": [
+                "jsonplaceholder",
+                "typicode",
+                "com"
+              ],
+              "path": [
+                "users",
+                "1"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 - Posts",
+      "item": [
+        {
+          "name": "TC_API_002_Create_Post",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "\r",
+                  "// KIỂM TRA STATUS CODE\r",
+                  "pm.test(\"Status code is 201\", function () {\r",
+                  "    pm.response.to.have.status(201);\r",
+                  "});\r",
+                  "\r",
+                  "// KIỂM TRA TITLE\r",
+                  "pm.test(\"Post title is correct\", function () {\r",
+                  "    const data = pm.response.json();\r",
+                  "    pm.expect(data.title).to.eql(\"N5.2 API Testing\");\r",
+                  "});\r",
+                  "\r",
+                  "// KIỂM TRA ID\r",
+                  "pm.test(\"Post has an ID\", function () {\r",
+                  "    const data = pm.response.json();\r",
+                  "    pm.expect(data.id).to.exist;\r",
+                  "});\r",
+                  ""
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"title\": \"N5.2 API Testing\",\r\n  \"body\": \"Practice POST request with Postman\",\r\n  \"userId\": 1\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://jsonplaceholder.typicode.com/posts",
+              "protocol": "https",
+              "host": [
+                "jsonplaceholder",
+                "typicode",
+                "com"
+              ],
+              "path": [
+                "posts"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 - Authentication",
+      "item": [
+        {
+          "name": "TC-AUTHN-06",
+          "item": [
+            {
+              "name": "TC_AUTH_006_01_Forget_Password",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test(\"Status code is 200\", function () {\r",
+                      "    pm.response.to.have.status(200);\r",
+                      "});\r",
+                      "\r",
+                      "pm.test(\"OTP sent successfully\", function () {\r",
+                      "    const data = pm.response.json();\r",
+                      "    pm.expect(data.message).to.include(\"OTP Sent\");\r",
+                      "});"
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n    \"email\": \"lynhaky1990@gmail.com\"\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:8888/identity/api/auth/forget-password",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "8888",
+                  "path": [
+                    "identity",
+                    "api",
+                    "auth",
+                    "forget-password"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "TC_AUTH_006_02_Check_OTP_Invalid",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n    \"email\": \"nguyenphuonghang@gmail.com\",\r\n    \"otp\": \"1111\",\r\n    \"password\": \"Phuonghang1990@\"\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:8888/identity/api/auth/v3/check-otp",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "8888",
+                  "path": [
+                    "identity",
+                    "api",
+                    "auth",
+                    "v3",
+                    "check-otp"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "TC_AUTH_006_03_Check_OTP_Invalid_V2",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:8888/identity/api/auth/v2/check-otp",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "8888",
+                  "path": [
+                    "identity",
+                    "api",
+                    "auth",
+                    "v2",
+                    "check-otp"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "TC-AUTHN-07",
+          "item": [
+            {
+              "name": "TC_AUTH_007_01_Access_API_Before_Logout",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJseW5oYWt5MTk5MEBnbWFpbC5jb20iLCJpYXQiOjE3OTYwMzU2NjcsImV4cCI6MTc5NjAzNTcyNywicm9sZSI6InVzZXIifQ.Km7pd26G3hgi0yUnSyA3lst37_8W_TUSTaGlTZlasnoTnbwtegXUX1cgbIgIwhkrbGPeWY4Tmw5M5r6vUrZfY0XJA9qrihET84s44FH-6XS8i70kqPSDchAmGvo_K8OWPrGOvMXDCOjIXrOqlolSFoDsIiki3XYb0PGjsP4srwBtk0EXOiYTnJosw0cptNVnnSRIw0cvzrUS03Gh9kygqhk7So-x9U-vHGa6mtkedQnRJ_eNwI1j8p8eoBQ98Z1XSjjzQZlD_m4f6yjf_U8DhBWfugrWzBkIGRuh8HxxpkRouNLXGoLM-2pzBSPSNF8P-6YPFFZ9oY1Mkf49WDxf4Q",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:8888/identity/api/v2/user/dashboard",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "8888",
+                  "path": [
+                    "identity",
+                    "api",
+                    "v2",
+                    "user",
+                    "dashboard"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "TC_AUTH_001_Login_Valid_Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// KIỂM TRA STATUS CODE\r",
+                  "pm.test(\"Status code is 200\", function () {\r",
+                  "    pm.response.to.have.status(200);\r",
+                  "});\r",
+                  "\r",
+                  "// KIỂM TRA MESSAGE\r",
+                  "pm.test(\"Login successful\", function () {\r",
+                  "    const data = pm.response.json();\r",
+                  "    pm.expect(data.message).to.eql(\"Login successful\");\r",
+                  "});\r",
+                  "\r",
+                  "// KIỂM TRA TOKEN\r",
+                  "pm.test(\"Token exists\", function () {\r",
+                  "    const data = pm.response.json();\r",
+                  "    pm.expect(data.token).to.exist;\r",
+                  "});\r",
+                  "\r",
+                  "// KIỂM TRA TOKEN TYPE\r",
+                  "pm.test(\"Token type is Bearer\", function () {\r",
+                  "    const data = pm.response.json();\r",
+                  "    pm.expect(data.type).to.eql(\"Bearer\");\r",
+                  "});"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJseW5oYWt5MTk5MEBnbWFpbC5jb20iLCJpYXQiOjE3OTU5NjUzODAsImV4cCI6MTc5NjU3MDE4MCwicm9sZSI6InVzZXIifQ.I46jXaWJhPtOd-WlwZsyBOqpp0khz8h1_Eaffbo0GWl9hoN6xwA8iducnGoopjTOFDkDpaxnzbU9zxyEihYSYGnhTCaU1KLqYRCUtApDZ6dU0MQ91x5mfKSxCTgXZV4MXbItD8xF_tX56hjvrnkcWfRBR8CI1bYLJp0dF8a7DZ8hmICwgWHtnYWz2bxnzhefLpWI4g2vztNs44t_Oqb0jwEWaiSeT7w1P6ZgMM1WIXQddz53VDpo5Y38vkALA4YsP2bPuyTe2DGwRL7WxsuDdD0OLRZqS2K75qc-4XZbPnJIVKWSocsaBw0UptIvl6OzKk0hFSrd4v32IG4ZK1nkBl",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"email\": \"lynhaky1990@gmail.com\",\r\n    \"password\": \"Lynhaky1990@\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:8888/identity/api/auth/login",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8888",
+              "path": [
+                "identity",
+                "api",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC_AUTH_002_Login_Invalid_Password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "\r",
+                  "// KIỂM TRA STATUS CODE\r",
+                  "pm.test(\"Status code is 401\", function () {\r",
+                  "    pm.response.to.have.status(401);\r",
+                  "});\r",
+                  "\r",
+                  "// KIỂM TRA THÔNG BÁO LỖI\r",
+                  "pm.test(\"Message is Invalid Credentials\", function () {\r",
+                  "    const data = pm.response.json();\r",
+                  "    pm.expect(data.message).to.eql(\"Invalid Credentials\");\r",
+                  "});\r",
+                  "\r",
+                  "// KIỂM TRA TOKEN\r",
+                  "pm.test(\"Token is null\", function () {\r",
+                  "    const data = pm.response.json();\r",
+                  "    pm.expect(data.token).to.eql(null);\r",
+                  "});\r",
+                  "\r",
+                  "// KIỂM TRA TOKEN TYPE\r",
+                  "pm.test(\"Token type is empty\", function () {\r",
+                  "    const data = pm.response.json();\r",
+                  "    pm.expect(data.type).to.eql(\"\");\r",
+                  "});\r",
+                  ""
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"email\": \"lynhaky1990@gmail.com\",\r\n    \"password\": \"Lynhaky1990/\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:8888/identity/api/auth/login",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8888",
+              "path": [
+                "identity",
+                "api",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-AUTHN-03_Access_API_Without_JWT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "\r",
+                  "const data = pm.response.json();\r",
+                  "\r",
+                  "// Kiểm tra API không trả về thành công\r",
+                  "pm.test(\"Request without JWT is not successful\", function () {\r",
+                  "    pm.expect(pm.response.code).to.not.eql(200);\r",
+                  "});\r",
+                  "\r",
+                  "// Kiểm tra không có dữ liệu Dashboard\r",
+                  "pm.test(\"Dashboard data is not exposed\", function () {\r",
+                  "    pm.expect(data).to.not.have.property(\"email\");\r",
+                  "    pm.expect(data).to.not.have.property(\"role\");\r",
+                  "});\r",
+                  "\r",
+                  "// Kiểm tra API trả về thông báo lỗi\r",
+                  "pm.test(\"Response contains error message\", function () {\r",
+                  "    pm.expect(data).to.have.property(\"message\");\r",
+                  "});\r",
+                  ""
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8888/identity/api/v2/user/dashboard",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8888",
+              "path": [
+                "identity",
+                "api",
+                "v2",
+                "user",
+                "dashboard"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-AUTHN-04_Invalid_JWT_Signature",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json();\r",
+                  "\r",
+                  "pm.test(\"Status code should be 401\", function () {\r",
+                  "    pm.response.to.have.status(401);\r",
+                  "});\r",
+                  "\r",
+                  "pm.test(\"Dashboard private data should not be exposed\", function () {\r",
+                  "    pm.expect(data).to.not.have.property(\"email\");\r",
+                  "});\r",
+                  "\r",
+                  "pm.test(\"Response should indicate authentication failure\", function () {\r",
+                  "    pm.expect(pm.response.code).to.be.oneOf([401, 403]);\r",
+                  "});"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJseW5oYWt5MTk5MEBnbWFpbC5jb20iLCJpYXQiOjE3OTU5Njk1ODIsImV4cCI6MTc5NjU3NDM4Miwicm9sZSI6InVzZXIifQ.AdPpuX7b1T61G6SmYgJCUEYzEnLKibC74xBDfFn1KR0ONEl72b-VS-QMkPrpmsYuS4BsvNTq2E3JVtbLrcqOdmLNsUoo75DByqiytRodaJkdrQ6san2LffThWXDJfWFZ2nO_sYDWWt_VJrwW5U2WRy1Ut83hDjdj1HiZOX98FW4MXWj1uegjmz2EkphqKYBNWTpzOTfCRs-5CsEZdjxXVBVy4g1BfxJIYgugFX87Ao3_vO1Xsjfzco8H0JGJs7kIpYePZ1VRfmdIm8uV3zgnF-YZnCeOPIPGRA5T8s7HNSv-wDall3FZcOTj68h8PBcp3e1ST3TGavkVfeJbJs19wA",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8888/identity/api/v2/user/dashboard",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8888",
+              "path": [
+                "identity",
+                "api",
+                "v2",
+                "user",
+                "dashboard"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC_AUTH_005_Verify_Valid_Token",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"token\": \"eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJseW5oYWt5MTk5MEBnbWFpbC5jb20iLCJpYXQiOjE3OTYwMTYzOTEsImV4cCI6MTc5NjAxNjQ1MSwicm9sZSI6InVzZXIifQ.eVLTGkcKvmi--AL92HQbbN93qJls1T4aboGkSwMoUArAVXkQUqnXMibTT8vMV8e74sUy6Lw8UufW4zntTkoP3xY4Gde3gHEO9A15jjOgrgHY127IvNG5161A8xBmzd3QTR1t3obDddcEQ8bAMemnKRYJ_vqZ6ANjgdLosd_ju4G57coYEzGBtRpGb9OQiwClG89vkVcQnDX6bh0mYxyAxVTNXm1qcsuRfemV8-qKcd5FQd0yYH2Bk2sF-JbB3-dD8-uckVMrLYSW3nTX1ncg11JUKZPKPl1lyuXksC646LukyF618AK8KCYN6PvSno6wA2JqTPUUMxaMfQBgRuMkxQ\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:8888/identity/api/auth/verify",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8888",
+              "path": [
+                "identity",
+                "api",
+                "auth",
+                "verify"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC_AUTH_005_Get_Vehicles_Expired_Token",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJseW5oYWt5MTk5MEBnbWFpbC5jb20iLCJpYXQiOjE3OTYwMTc0NDUsImV4cCI6MTc5NjAxNzUwNSwicm9sZSI6InVzZXIifQ.kWnARPbDm31lxi39FeW83pzi6q0lbGCXNUGy5V2I8QAEoqSfEsHHflK-o-MkRu0M9jjpDPFySSbpYCl2_rgofQKUT5gAPHyRMvtf-mQI5NqKbwGUD98XWhwZfYpykaDngD3zUm0kQMyiy8Zao9PDuhIC25ILuSrsOGwyCf4jEb62H-r6QC7pedrQNo3t8v-VbXQ3etZ8yLPfVb-w7b9Nt1NDuyvmQMON4AhtHpJBvQui9sHqc99Rb28LZePEquVLiTBC6cBeL1qcf8ZahWDxaXMHFOOgT7grook6jy61GldnvAzNdoSoZh1zgUr2mqV-YE8V86S-tLxIOQYz0MMTKg",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8888/identity/api/v2/vehicle/vehicles",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8888",
+              "path": [
+                "identity",
+                "api",
+                "v2",
+                "vehicle",
+                "vehicles"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "99 - Extra Test Cases",
+      "item": [
+        {
+          "name": "TC_AUTH_EXTRA_001_Login_Unregistered_Email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "\r",
+                  "// KIỂM TRA STATUS CODE\r",
+                  "pm.test(\"Status code is 401\", function () {\r",
+                  "    pm.response.to.have.status(401);\r",
+                  "});\r",
+                  "\r",
+                  "// KIỂM TRA MESSAGE\r",
+                  "pm.test(\"Message indicates email is not registered\", function () {\r",
+                  "    const data = pm.response.json();\r",
+                  "    pm.expect(data.message.trim()).to.eql(\"Given Email is not registered!\");\r",
+                  "});\r",
+                  "\r",
+                  "// KIỂM TRA TOKEN\r",
+                  "pm.test(\"Token is null\", function () {\r",
+                  "    const data = pm.response.json();\r",
+                  "    pm.expect(data.token).to.eql(null);\r",
+                  "});\r",
+                  "\r",
+                  "// KIỂM TRA TOKEN TYPE\r",
+                  "pm.test(\"Token type is empty\", function () {\r",
+                  "    const data = pm.response.json();\r",
+                  "    pm.expect(data.type).to.eql(\"\");\r",
+                  "});\r",
+                  ""
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"email\": \"notregistered@example.com\",\r\n    \"password\": \"WrongPassword123\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:8888/identity/api/auth/login",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8888",
+              "path": [
+                "identity",
+                "api",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
