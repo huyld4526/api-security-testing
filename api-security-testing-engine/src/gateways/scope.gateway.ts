@@ -1,4 +1,5 @@
 import http from "node:http";
+import { pipeline } from "node:stream";
 
 import { validateScope } from "../validators/scope.validator.js";
 
@@ -154,7 +155,11 @@ export function createScopeGateway(
         // 7.3. Trả Response về Client
         res.writeHead(statusCode, responseHeaders);
 
-        backendResponse.pipe(res);
+        // Header đã gửi. Nếu Backend ngắt giữa chừng, pipeline đóng
+        // response còn dang dở để client nhận biết lỗi ngay.
+        pipeline(backendResponse, res, (error) => {
+          if (error) upstream.destroy();
+        });
       },
     );
 

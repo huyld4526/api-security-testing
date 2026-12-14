@@ -1,0 +1,33 @@
+# Lộ trình Postman – Newman
+
+Đây là kế hoạch. Kết quả thực tế và phạm vi đã duyệt nằm trong [PROGRESS.md](PROGRESS.md).
+
+## 0. Tài liệu và mốc kiểm thử ban đầu
+Tạo AGENTS.md, ROADMAP.md và PROGRESS.md. Kiểm tra Git, typecheck và chạy các test validator, preflight ngoại tuyến. Đối chiếu kết quả lịch sử. Xác minh cảnh báo dependency riêng khi được phép truy cập registry.
+
+## 1. Scope Enforcement Gateway
+Hoàn thiện src/scripts/test-scope-gateway.ts bằng node:http và node:assert/strict. Dùng mock loopback, cổng động. TC-GW-01–03 kiểm tra target, 04–06 GET, POST và query, 07–10 chặn path, method, định dạng và mã hóa, 11–12 Host và hop-by-hop, 13–14 redirect, 15–17 lỗi HTTP và mất Backend, 18 ngắt kết nối, 19 chuỗi request, 20 đóng server. Đếm request ở Backend và đích redirect, sửa lỗi Gateway, chạy hồi quy. Cần đạt 20/20 và không chuyển tiếp request bị từ chối.
+
+## 2. Validator và dữ liệu Postman
+Kiểm tra giới hạn kích thước, độ sâu, URL và biến động. Test riêng Variable Resolver. Bảo toàn auth, header, body, event, script hợp lệ, đối chiếu URL raw với cấu trúc và dữ liệu thực thi. Kiểm tra đủ 49 request và 58 lời gọi pm.test trên fixture hiện tại.
+
+## 3. Tích hợp Newman và Gateway
+Quản lý Gateway theo execution, xử lý cả url và url_mail. Kiểm thử collection giả lập qua mock, ghi nhận quyết định scope, redirect và đóng tài nguyên cả khi lỗi. Phân biệt 403 của Backend với Gateway. Kiểm chứng luồng ứng dụng riêng với cô lập mạng.
+
+## 4. Docker Network Isolation và Postman Scripts
+Thống nhất mô hình mạng trước khi thêm Dockerfile, Compose và .dockerignore. Runner chỉ tiếp cận Gateway, Gateway chỉ tới Backend được duyệt. Hạn chế filesystem, bí mật, CPU, RAM và thời gian. Test request từ script, truy cập trực tiếp, mạng ngoài chính sách và khi Gateway dừng bằng mock được phép.
+
+## 5. Runner và Runtime Enforcement
+Định kiểu kết quả, timeout execution và script, phân loại lỗi, gắn observation với quyết định Gateway, bảo đảm cleanup. Kiểm thử end-to-end trong môi trường cô lập được cấp phép. Điều tra assertion thất bại lịch sử bằng log đã làm sạch.
+
+## 6. Result Normalizer
+Tái sử dụng logic Runner trong src/normalizers/newman.normalizer.ts. Định nghĩa src/types/execution.types.ts gồm định danh, engine, trạng thái, thời gian, thống kê, request, assertion, scope và lỗi. Test kết quả đạt, thất bại, bỏ qua, thiếu response và bị chặn.
+
+## 7. Result Sanitizer
+Xây dựng src/sanitizers/result.sanitizer.ts. Kiểm thử URL, query, header, cookie, token, OTP, mật khẩu giả, assertion error, stack trace và giới hạn báo cáo. Xác minh cả log lẫn kết quả trả ra đều an toàn.
+
+## 8. Execution Service, Controller và Routes
+Service điều phối input → scope đã duyệt → preflight → execution cô lập → normalize → sanitize → cleanup. Controller ánh xạ HTTP và lỗi an toàn. Routes gắn phân quyền vào app.ts. Đối chiếu hợp đồng Web Portal trước khi chốt POST /api/executions. Test quyền truy cập, input sai, scope bị từ chối và execution hợp lệ.
+
+## 9. Kiểm thử đầu cuối và tài liệu
+Tổng hợp unit, integration, regression, E2E và Portal. Xác minh validation, enforcement, script, redirect, isolation, timeout, giới hạn tài nguyên và sanitizer. Cấu hình npm test, hoàn thiện README, sơ đồ, PROGRESS và báo cáo kết quả cùng các giới hạn còn lại.
