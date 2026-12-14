@@ -10,30 +10,50 @@ import type { TestingScope } from "../types/scope.types.js";
 
 import {
   buildVariableMap,
+  MAX_RESOLVED_BYTES,
   resolveVariables,
   hasUnresolvedVariables,
 } from "../utils/variable-resolver.js";
 
 import { validateScope } from "./scope.validator.js";
+import { validateInput } from "./input.validator.js";
+import { isStaticHttpUrl, matchesRawUrl } from "./postman-url.validator.js";
 
 export function validateCollection(
   collection: PostmanCollection,
   environment: PostmanEnvironment,
   scope: TestingScope,
 ): CollectionValidationResult {
+  // TypeScript không kiểm tra JSON đọc từ file. Chỉ duyệt bản đã xác thực.
+  const input = validateInput({ collection, environment, scope });
+  if (!input.valid) {
+    return {
+      allowed: false,
+      collectionName: "",
+      totalRequests: 0,
+      allowedRequests: 0,
+      blockedRequests: 0,
+      results: [],
+      inputErrors: input.errors,
+    };
+  }
+  const data = input.data;
   const variables = buildVariableMap(
-    collection.variable ?? [],
-    environment.values ?? [],
+    data.collection.variable,
+    data.environment.values,
   );
 
   const results: CollectionRequestResult[] = [];
 
-  // Duyệt Request và Folder
-  function walkItems(items: PostmanItem[]): void {
+  // Chưa mô phỏng biến cục bộ. Không dùng nhầm biến cùng tên ở nguồn khác.
+  function walkItems(items: PostmanItem[], inherited = new Set<string>()): void {
     for (const item of items) {
-      // Nếu là Folder
+      const local = new Set(inherited);
+      for (const variable of item.variable ?? []) {
+        if (!variable.disabled && variable.enabled !== false) local.add(variable.key);
+      }
       if (item.item) {
-        walkItems(item.item);
+        walkItems(item.item, local);
       }
 
       // Nếu không có Request thì bỏ qua
@@ -43,35 +63,36 @@ export function validateCollection(
 
       const request = item.request;
 
-      // Lấy URL
-      const rawUrl =
-        typeof request.url === "string"
-          ? request.url
-          : (request.url?.raw ?? "");
-
-      // Thay thế biến
-      const resolvedUrl = resolveVariables(rawUrl, variables);
-
-      const method = resolveVariables(request.method, variables);
-
-      // Kiểm tra biến chưa được giải quyết
+      const url = request.url;
+      if (typeof url !== "string") {
+        for (const variable of url.variable ?? []) {
+          if (!variable.disabled && variable.enabled !== false) local.add(variable.key);
+        }
+      }
+      const resolve = (text: string) => resolveVariables(text, variables, local);
+      const resolvedUrl = resolve(typeof url === "string" ? url : url.raw);
+      const method = resolve(request.method);
+      const unresolved =
+        hasUnresolvedVariables(resolvedUrl) || hasUnresolvedVariables(method);
       if (
-        hasUnresolvedVariables(resolvedUrl) ||
-        hasUnresolvedVariables(method)
+        unresolved ||
+        Buffer.byteLength(resolvedUrl) > MAX_RESOLVED_BYTES ||
+        !isStaticHttpUrl(resolvedUrl) ||
+        (typeof url !== "string" && !matchesRawUrl(url, resolve))
       ) {
         results.push({
           name: item.name,
           url: resolvedUrl,
           method,
           allowed: false,
-          reason: "Unresolved variables",
+          reason: unresolved ? "Unresolved variables" : "Invalid or ambiguous URL",
         });
 
         continue;
       }
 
       // Gọi Scope Validator
-      const validation = validateScope(resolvedUrl, method, scope);
+      const validation = validateScope(resolvedUrl, method, data.scope);
 
       results.push({
         name: item.name,
@@ -81,7 +102,7 @@ export function validateCollection(
   }
 
   // Bắt đầu duyệt Collection
-  walkItems(collection.item);
+  walkItems(data.collection.item);
 
   // Tổng hợp kết quả
   const allowedRequests = results.filter((result) => result.allowed).length;
@@ -91,7 +112,7 @@ export function validateCollection(
   return {
     allowed: results.length > 0 && blockedRequests === 0,
 
-    collectionName: collection.info.name,
+    collectionName: data.collection.info.name,
 
     totalRequests: results.length,
 
