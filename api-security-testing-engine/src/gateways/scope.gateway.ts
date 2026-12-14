@@ -1,0 +1,191 @@
+import http from "node:http";
+
+import { validateScope } from "../validators/scope.validator.js";
+
+import type { TestingScope } from "../types/scope.types.js";
+
+// 1. Tạo Scope Enforcement Gateway
+export function createScopeGateway(
+  targetOrigin: string,
+  scope: TestingScope,
+): http.Server {
+  const target = new URL(targetOrigin);
+
+  // MVP chỉ hỗ trợ HTTP nội bộ
+  if (
+    target.protocol !== "http:" ||
+    targetOrigin !== target.origin ||
+    !scope.allowedOrigins.includes(target.origin)
+  ) {
+    throw new Error("Invalid gateway target");
+  }
+
+  return http.createServer((req, res) => {
+    const method = req.method ?? "";
+    const requestPath = req.url ?? "";
+
+    // 2. Kiểm tra định dạng Request
+    if (
+      !requestPath.startsWith("/") ||
+      requestPath.startsWith("//") ||
+      requestPath.includes("\\")
+    ) {
+      res.writeHead(400, {
+        "Content-Type": "application/json",
+      });
+
+      res.end(
+        JSON.stringify({
+          status: "INVALID_REQUEST",
+        }),
+      );
+
+      return;
+    }
+
+    // 3. Xác định URL của Target Backend
+    const targetUrl = new URL(requestPath, target.origin);
+
+    // 4. Kiểm tra Testing Scope
+    const validation = validateScope(targetUrl.toString(), method, scope);
+
+    // 5. Chặn Request ngoài phạm vi
+    if (!validation.allowed || targetUrl.origin !== target.origin) {
+      console.log("[GATEWAY] BLOCKED:", method);
+      console.log("Reason:", validation.reason);
+
+      res.writeHead(403, {
+        "Content-Type": "application/json",
+      });
+
+      res.end(
+        JSON.stringify({
+          status: "BLOCKED",
+          reason: "Request is outside testing scope",
+        }),
+      );
+
+      return;
+    }
+
+    console.log("[GATEWAY] ALLOWED:", method);
+
+    // 6. Chuẩn bị Header chuyển tiếp
+    const headers = { ...req.headers };
+
+    const connectionHeaders = String(headers.connection ?? "")
+      .split(",")
+      .map((value) => value.trim().toLowerCase());
+
+    for (const name of [
+      ...connectionHeaders,
+      "connection",
+      "proxy-connection",
+      "proxy-authorization",
+      "keep-alive",
+      "transfer-encoding",
+      "upgrade",
+      "te",
+      "trailer",
+    ]) {
+      delete headers[name];
+    }
+
+    headers.host = target.host;
+
+    // 7. Chuyển tiếp Request đến Backend
+    const upstream = http.request(
+      targetUrl,
+      {
+        method,
+        headers,
+        timeout: 30000,
+      },
+      (backendResponse) => {
+        const statusCode = backendResponse.statusCode ?? 502;
+
+        // 7.1. Kiểm soát HTTP Redirect
+        if (
+          statusCode >= 300 &&
+          statusCode < 400 &&
+          backendResponse.headers.location
+        ) {
+          console.log("[GATEWAY] REDIRECT BLOCKED");
+
+          // Đọc bỏ Response từ Backend
+          backendResponse.resume();
+
+          // Không cho phép Client chuyển hướng
+          res.writeHead(403, {
+            "Content-Type": "application/json",
+          });
+
+          res.end(
+            JSON.stringify({
+              status: "BLOCKED",
+              reason: "HTTP redirect is not allowed",
+            }),
+          );
+
+          return;
+        }
+
+        // 7.2. Chuẩn bị Response Header
+        const responseHeaders = {
+          ...backendResponse.headers,
+        };
+
+        const connectionTokens = String(responseHeaders.connection ?? "")
+          .split(",")
+          .map((value) => value.trim().toLowerCase());
+
+        for (const name of [
+          ...connectionTokens,
+          "connection",
+          "keep-alive",
+          "transfer-encoding",
+          "upgrade",
+          "te",
+          "trailer",
+        ]) {
+          delete responseHeaders[name];
+        }
+
+        // 7.3. Trả Response về Client
+        res.writeHead(statusCode, responseHeaders);
+
+        backendResponse.pipe(res);
+      },
+    );
+
+    // 8. Xử lý Timeout
+    upstream.on("timeout", () => {
+      upstream.destroy(new Error("Backend timeout"));
+    });
+
+    // 9. Xử lý lỗi kết nối Backend
+    upstream.on("error", () => {
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+
+      res.writeHead(502, {
+        "Content-Type": "application/json",
+      });
+
+      res.end(
+        JSON.stringify({
+          status: "BAD_GATEWAY",
+        }),
+      );
+    });
+
+    req.on("aborted", () => {
+      upstream.destroy();
+    });
+
+    // 10. Chuyển tiếp Request Body
+    req.pipe(upstream);
+  });
+}
