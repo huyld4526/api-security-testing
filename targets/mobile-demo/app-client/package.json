@@ -1,0 +1,9 @@
+{
+  "name": "cap3-mobile-lab-client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test src/api.test.mjs"
+  }
+}

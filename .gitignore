@@ -1,0 +1,13 @@
+.env
+__pycache__/
+.pytest_cache/
+.venv/
+.venv-*/
+*.py[cod]
+*.mitm
+*.flow
+*.log
+targets/mobile-demo/traffic/*
+!targets/mobile-demo/traffic/.gitkeep
+kpi-evaluation/raw-scan-results/run1-v1-vuln.json
+kpi-evaluation/raw-scan-results/run2-v2-patched.json

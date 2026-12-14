@@ -1,0 +1,9 @@
+# Reference-only Compose metadata; intentionally declares no runnable services.
+# Launch/manage the existing installation only with:
+# docker compose -f C:/Users/huy91/crAPI/deploy/docker/docker-compose.yml up -d
+x-crapi-upstream-reference:
+  source: C:/Users/huy91/crAPI
+  compose_file: C:/Users/huy91/crAPI/deploy/docker/docker-compose.yml
+  version: "1.1.5"
+  do_not_start_from_cap3: true
+services: {}

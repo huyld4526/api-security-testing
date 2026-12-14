@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101827">
+    <meta name="description" content="Mobile API lab client for the Cặp 3 security benchmark.">
+    <title>Mobile Lab · Cặp 3</title>
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="data:,">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#home" aria-label="Mobile Lab home">
+          <span class="brand-mark">M</span><span>mobile<span class="brand-light">lab</span></span>
+        </a>
+        <div class="backend-picker">
+          <label for="backend-version">API target</label>
+          <select id="backend-version" aria-label="Chọn phiên bản backend">
+            <option value="v1">v1 · Vulnerable</option>
+            <option value="v2">v2 · Patched</option>
+          </select>
+          <span id="connection-state" class="connection-state" data-state="unknown">Chưa kiểm tra</span>
+        </div>
+      </header>
+
+      <main id="app" class="main-content" aria-live="polite">
+        <section class="welcome-card">
+          <div class="welcome-copy">
+            <p class="eyebrow">CẶP 3 · LOCAL SECURITY LAB</p>
+            <h1>API testing, from a mobile view.</h1>
+            <p>Đăng nhập và thao tác với hai backend lab. Chọn phiên bản để so sánh hành vi bảo mật.</p>
+            <div class="welcome-actions">
+              <button class="button primary" data-action="show-login">Đăng nhập</button>
+              <button class="button secondary" data-action="check-connection">Kiểm tra kết nối</button>
+            </div>
+          </div>
+          <div class="welcome-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="phone"><span></span><i></i><b></b></div><div class="spark spark-one">✦</div><div class="spark spark-two">✧</div></div>
+        </section>
+        <section id="screen" class="screen" aria-live="polite"></section>
+      </main>
+      <nav id="bottom-nav" class="bottom-nav hidden" aria-label="Điều hướng chính">
+        <button data-route="home"><span>⌂</span>Home</button>
+        <button data-route="orders"><span>▤</span>Orders</button>
+        <button data-route="profile"><span>◉</span>Profile</button>
+        <button data-route="admin"><span>⌘</span>Admin</button>
+        <button data-action="logout"><span>↪</span>Logout</button>
+      </nav>
+      <footer class="footer"><span>Local lab only · No external services</span><span>API version is shown in the header</span></footer>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>
