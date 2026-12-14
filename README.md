@@ -1,58 +1,143 @@
-# Codex Agents — Cặp 3
+# API Security Testing – Cặp 3
 
-Thư mục này cung cấp bộ hướng dẫn theo vai trò để Codex triển khai dự án `cap3-target-and-evaluation`.
+## 1. Giới thiệu
 
-## Cấu trúc
+Dự án xây dựng môi trường kiểm thử bảo mật API cho ứng dụng web và mobile, tập trung vào việc mô phỏng lỗ hổng, kiểm tra các biện pháp bảo vệ và đánh giá kết quả trước và sau khi khắc phục.
+
+## 2. Mục tiêu
+
+- Xây dựng môi trường kiểm thử API.
+- Triển khai Mobile Backend V1 có lỗ hổng và V2 đã khắc phục.
+- Xây dựng các kịch bản kiểm thử bảo mật.
+- Thu thập bằng chứng kiểm thử.
+- Xây dựng công cụ tính toán và đánh giá KPI.
+- Xây dựng Threat Model và Security Checklist.
+
+## 3. Cấu trúc dự án
 
 ```text
-AGENTS.md
-agents/
-├── target-apps-agent.md
-├── security-agent.md
-├── kpi-agent.md
-└── devops-agent.md
+.
+├── docker-compose.yml
+├── requirements.txt
+├── targets/
+│   ├── crapi/
+│   ├── juice-shop/
+│   └── mobile-demo/
+│       ├── app-client/
+│       ├── backend-v1-vuln/
+│       ├── backend-v2-patched/
+│       ├── common/
+│       ├── proxy-scripts/
+│       └── tests/
+├── kpi-evaluation/
+│   ├── evidence/
+│   ├── ground-truth/
+│   ├── raw-scan-results/
+│   ├── reports/
+│   └── scripts/
+├── security-docs/
+│   ├── checklists/
+│   └── threat-model/
+└── scripts/
 ```
 
-## Cách sử dụng
+## 4. Thành phần chính
 
-1. Giải nén thư mục này vào workspace dự án hoặc sao chép các file vào repository Cặp 3.
-2. Đặt `AGENTS.md` tại thư mục gốc repository để Codex nhận được hướng dẫn chung.
-3. Khi giao nhiệm vụ, chỉ rõ vai trò cần tập trung, ví dụ:
+### Target Applications
 
-   - `Hãy đọc AGENTS.md và agents/target-apps-agent.md, sau đó triển khai Mobile Backend v1/v2.`
-   - `Hãy đọc AGENTS.md và agents/security-agent.md, tạo Threat Model và checklist.`
-   - `Hãy đọc AGENTS.md và agents/kpi-agent.md, triển khai KPI evaluator.`
-   - `Hãy đọc AGENTS.md và agents/devops-agent.md, hoàn thiện Docker Compose và validation.`
+- crAPI: môi trường thực hành kiểm thử bảo mật API.
+- OWASP Juice Shop: ứng dụng phục vụ kiểm thử bảo mật.
+- Mobile Demo: ứng dụng gồm frontend và hai phiên bản backend.
 
-## Lưu ý
+### Mobile Backend
 
-`AGENTS.md` là file hướng dẫn cho Codex, không phải mã nguồn agent tự chạy. Các file trong `agents/` là bộ chỉ dẫn theo vai trò; Codex sẽ thực hiện nhiệm vụ khi bạn giao việc. Nếu repository đã có `AGENTS.md`, hãy hợp nhất nội dung thay vì ghi đè.
+- V1: phiên bản mô phỏng các lỗ hổng bảo mật.
+- V2: phiên bản đã áp dụng biện pháp khắc phục.
+- Common: chia sẻ cấu trúc và logic dùng chung giữa hai phiên bản.
+- Tests: kiểm thử các kịch bản bảo mật.
 
-## crAPI integration status
+### Mobile Client và Traffic Capture
 
-- Existing upstream installation: `C:\Users\huy91\crAPI`, version 1.1.5; Compose: `C:\Users\huy91\crAPI\deploy\docker\docker-compose.yml`.
-- The real OpenAPI document is available in this project at `targets/crapi/openapi-spec.json` (OpenAPI 3.0.1, 40 paths). Import it with base URL `http://localhost:8888`.
-- The root Compose intentionally does not start crAPI. Use the upstream Compose only, avoiding a duplicate instance.
-- Runtime status remains unverified because Docker Desktop Engine was unavailable during validation. After it starts, run `python scripts/check_crapi_runtime.py`.
+Frontend hỗ trợ tương tác với Mobile Backend V1/V2. Các proxy script hỗ trợ thu thập HTTP traffic và che dữ liệu nhạy cảm trước khi lưu bằng chứng.
 
-## Juice Shop integration status
+### KPI Evaluation
 
-- Local source was not found in the workspace or the common user/workspace locations searched. Docker image/container status cannot be determined because Docker Desktop Engine is unavailable; no image was pulled.
-- Root Compose has official `bkimminich/juice-shop:latest` behind the opt-in `juice-shop` profile and loopback port 3000, avoiding automatic duplicate startup.
-- `targets/juice-shop/swagger.json` is derived from upstream `swagger.yml` and covers only the B2B subset (`POST /b2b/v2/orders`). Upstream mounts its Swagger UI at `/api-docs`.
-- Runtime version, port reachability, and existing image/container state remain unverified. Start Docker Desktop, inspect `docker image ls` / `docker ps -a`, and check port 3000 before enabling the profile.
+Bao gồm ground truth, evidence, dữ liệu scan mẫu, báo cáo và các script tính toán KPI.
 
-## Mobile Backend refactor
+### Security Documentation
 
-- Reused the existing `backend-v1-vuln` and `backend-v2-patched`; shared implementation/schema live in `targets/mobile-demo/common`.
-- The seven vulnerability scenarios are tracked in `kpi-evaluation/ground-truth/expected-vulns.json`; all seven have passing shared v1/v2 tests and redacted evidence. This verifies only the benchmark scenarios.
-- Shared tests run separately using `VERSION=v1` and `VERSION=v2`; optional `BASE_URL` selects HTTP testing. No tests start containers. Evidence goes to `kpi-evaluation/evidence/`.
-- Loopback ports remain 8001/8002; v2 requires a unique strong `MOBILE_V2_JWT_SECRET`. See [Mobile Demo README](targets/mobile-demo/README.md).
+Bao gồm Threat Model Report, Data Flow Diagram và Security Checklist.
 
-## Mobile Client UI and traffic capture
+## 5. Công nghệ
 
-- A responsive browser UI now lives in `targets/mobile-demo/app-client/`; serve it on loopback port 5173 with Python's static server. It talks to v1/v2 on 8001/8002 and clears in-memory JWT when the target changes.
-- The client follows the observed schema (username/password; no email login field in the API). JWT is not persisted. CORS permits only `localhost` and `127.0.0.1` origins on port 5173 by default.
-- Run `npm test` in `targets/mobile-demo/app-client` for Node API-client unit tests. A separate integration smoke script requires already-running backend URLs and fixture credentials in environment variables.
-- `targets/mobile-demo/proxy-scripts/mitmproxy_addon.py` now captures redacted JSON request/response fields to ignored local traffic files; see its README for Windows and ZAP proxy setup. Proxy capture itself must be run and inspected before claiming traffic was intercepted.
-- No APK or production token storage is provided. Phone/emulator access is limited by the backends' loopback port binding; do not open v1 publicly.
+- Python, FastAPI
+- Docker và Docker Compose
+- JavaScript, Node.js
+- pytest
+- mitmproxy
+- OpenAPI / Swagger
+
+## 6. Cài đặt
+
+Yêu cầu Python 3, Docker Desktop, Docker Compose và Node.js.
+
+Tạo file cấu hình:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Cập nhật các biến môi trường trong `.env`, đặc biệt là JWT secret.
+
+Cài đặt dependencies:
+
+```powershell
+pip install -r requirements.txt
+```
+
+Khởi chạy các dịch vụ được cấu hình trong Docker Compose:
+
+```powershell
+docker compose up -d
+```
+
+Khởi chạy Juice Shop nếu cần:
+
+```powershell
+docker compose --profile juice-shop up -d
+```
+
+crAPI sử dụng Docker Compose upstream riêng theo cấu hình tại `targets/crapi/README.md`.
+
+## 7. Kiểm thử
+
+Các kịch bản kiểm thử Mobile Demo được quản lý trong:
+
+```text
+targets/mobile-demo/tests/
+```
+
+Danh sách lỗ hổng kỳ vọng:
+
+```text
+kpi-evaluation/ground-truth/expected-vulns.json
+```
+
+Các công cụ đánh giá:
+
+```text
+kpi-evaluation/scripts/
+```
+
+Bằng chứng kiểm thử:
+
+```text
+kpi-evaluation/evidence/
+```
+
+## 8. Lưu ý bảo mật
+
+- Chỉ sử dụng môi trường cho mục đích học tập và kiểm thử được cấp phép.
+- Không công khai Mobile Backend V1 ra Internet.
+- Không đưa file `.env`, JWT secret thật, token hoặc thông tin đăng nhập cá nhân lên Git.
+- Cần xác minh trạng thái runtime của từng dịch vụ trước khi kết luận hệ thống đã hoạt động đầy đủ.
