@@ -6,7 +6,7 @@
 | Giai đoạn | Phase 1 – crAPI |
 | Người thực hiện | [Nguyễn Trường An] |
 | Ngày cập nhật | 15/12/2026 |
-| Trạng thái | Bản nháp – chờ đối chiếu với tài liệu 02, 03 và kết quả SCRUM-8 |
+| Trạng thái | Đã đối chiếu với tài liệu 02, 03 và kết quả SCRUM-8 |
 | Liên quan | SCRUM-7 (thiết kế Authorization), SCRUM-8 (thực thi Authorization & BFLA), SCRUM-10 (nhận bàn giao) |
 
 ---
@@ -76,7 +76,7 @@ BOLA đứng đầu danh sách OWASP API Security Top 10 phiên bản 2023 (API1
 | Câu hỏi kiểm tra | Người này có quyền với **bản ghi** này không? | Người này có quyền gọi **chức năng** này không? | Người này có quyền đọc hoặc sửa **trường** này không? |
 | Thứ bị thay đổi khi tấn công | ID của đối tượng | Endpoint, phương thức HTTP hoặc vai trò | Thuộc tính trong request hoặc response |
 | Ví dụ | Người dùng A xem báo cáo của người dùng B | Người dùng thường gọi API dành cho quản trị | Response lộ trường nội bộ; request gửi thêm trường để đổi giá trị không được phép |
-| Trong kết quả SCRUM-8 | TC-AUTHZ-07B | TC-AUTHZ-01, 03, 04, 05B | Không thuộc phạm vi SCRUM-8 |
+| Trong kết quả SCRUM-8 | TC-AUTHZ-07B (FAIL) | TC-AUTHZ-01, 03, 04, 05B (FAIL) | TC-AUTHZ-07A – Role Injection khi đăng ký (PASS) |
 
 **Cách phân loại nhanh:**
 
@@ -97,15 +97,17 @@ Một endpoint có thể mắc nhiều lỗi cùng lúc. Khi đó mỗi lỗi đ
 
 ### 6.1. Đối tượng ứng viên để kiểm thử
 
-| Đối tượng | Dịch vụ dự kiến | Dạng ID | Căn cứ | Trạng thái |
-|---|---|---|---|---|
-| Thông tin xe (vehicle) | identity | GUID, không tuần tự | Thử thách crAPI về lấy thông tin xe theo vehicle ID | Cần xác minh endpoint |
-| Báo cáo của thợ (mechanic report) | workshop | Report ID | Thử thách crAPI về xem báo cáo của người dùng khác | Cần xác minh endpoint |
-| Đơn hàng (order) | workshop | Order ID | Chức năng cửa hàng của crAPI | Cần xác minh endpoint |
-| Bài viết, bình luận cộng đồng | community | Post ID | Có thể là nguồn làm lộ ID của người khác | Cần xác minh endpoint |
-| Video của người dùng | identity | Video ID | Thử thách crAPI liên quan đến video (chủ yếu là BOPLA) | Cần xác minh, có thể loại |
+Đối chiếu với tài liệu `02-danh-sach-api-phan-quyen-crapi.md` và kết quả SCRUM-8:
 
-Danh sách này cần được đối chiếu với tài liệu `02-danh-sach-api-phan-quyen-crapi.md` và với đối tượng đã được kiểm tra ở TC-AUTHZ-07B để tránh trùng lặp.
+| Đối tượng | Endpoint | Căn cứ (tài liệu 02) | Đã kiểm thử | Xử lý trong SCRUM-9 |
+|---|---|---|---|---|
+| Vị trí GPS xe | `GET /identity/api/v2/vehicle/{vehicle_id}/location` | STT 11: không kiểm tra chủ sở hữu xe (Challenge 1) | Chưa | TC-BOLA-01 |
+| Chi tiết đơn hàng | `GET /workshop/api/shop/orders/{order_id}` | STT 15: thiếu cả xác thực và kiểm tra quyền sở hữu | TC-AUTHZ-06A2 (chỉ trường hợp không token) | TC-BOLA-02 (có token), TC-BOLA-06 |
+| Sửa đơn hàng | `PUT /workshop/api/shop/orders/{order_id}` | Chưa có trong tài liệu 02 | Chưa | TC-BOLA-03 (cần xác minh endpoint) |
+| Trả hàng | `POST /workshop/api/shop/orders/return_order` | STT 16: có kiểm tra `user == order.user` | Chưa | TC-BOLA-04 (đối chứng) |
+| Video người dùng | `GET`, `PUT /identity/api/v2/user/videos/{video_id}` | STT 6: kiểm tra theo `user_id` của token | TC-AUTHZ-02A (chỉ video của chính mình) | TC-BOLA-05 (đối chứng) |
+| Báo cáo thợ máy | `GET /workshop/api/mechanic/mechanic_report?report_id={id}` | STT 19: không kiểm tra role hay chủ sở hữu (Challenge 2) | TC-AUTHZ-07B (FAIL – BOLA) | Không thiết kế lại, chỉ tham chiếu |
+| Bài viết cộng đồng | `GET /community/api/v2/community/posts/recent` | STT 20: có thể lộ UUID xe và email | Chưa | Dùng làm nguồn lấy ID trong TC-BOLA-01 |
 
 ---
 
@@ -141,7 +143,7 @@ Danh sách này cần được đối chiếu với tài liệu `02-danh-sach-ap
 
 - Tài khoản đăng ký bằng email giả lập. Mã xác nhận lấy trong Mailhog của môi trường crAPI.
 - Token, mật khẩu và ID chỉ lưu trong Postman environment trên máy cá nhân, không commit lên Git.
-- Tên biến dự kiến: `{{base_url}}`, `{{token_user_a}}`, `{{token_user_b}}`, `{{vehicle_id_b}}`, `{{report_id_b}}`, `{{order_id_b}}`. Cần thống nhất với tên biến trong `N5.2_crAPI_Local.postman_environment`.
+- Tên biến theo quy ước của tài liệu 03: `{{base_url}}`, `{{jwt_token}}` (User A), `{{user_b_jwt_token}}` (User B). Biến mới cho BOLA: `{{own_vehicle_id}}`, `{{vehicle_id_b}}`, `{{order_id_a}}`, `{{order_id_b}}`, `{{video_id_b}}` (xem tài liệu 10).
 
 ---
 
@@ -173,10 +175,10 @@ Với crAPI, kết quả FAIL nghĩa là test case đã phát hiện đúng lỗ
 
 ## 11. Việc cần làm tiếp theo
 
-- [ ] Đối chiếu danh sách đối tượng ở mục 6.1 với tài liệu 02.
-- [ ] Đối chiếu với TC-AUTHZ-07B để loại các đối tượng đã kiểm tra.
-- [ ] Thiết kế 5–7 test case BOLA theo khuôn mẫu của tài liệu 03 (tài liệu 10).
-- [ ] Phân tích khả năng tự động hóa cho từng test case (tài liệu 11).
+- [x] Đối chiếu danh sách đối tượng ở mục 6.1 với tài liệu 02.
+- [x] Đối chiếu với TC-AUTHZ-07B để loại các đối tượng đã kiểm tra.
+- [x] Thiết kế test case BOLA theo khuôn mẫu của tài liệu 03 (tài liệu 10).
+- [x] Phân tích khả năng tự động hóa cho từng test case (tài liệu 11).
 - [ ] Bàn giao bộ test case cho thành viên phụ trách SCRUM-10 (tài liệu 12).
 
 ---
