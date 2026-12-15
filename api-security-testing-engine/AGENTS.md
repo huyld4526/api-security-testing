@@ -4,7 +4,7 @@
 - Node.js, TypeScript strict, ESM NodeNext, Express, Newman, Zod. Import nội bộ dùng đuôi `.js` và `import type` khi thích hợp.
 - `src/server.ts` khởi động `src/app.ts`. Hiện Express chỉ có GET /api/health.
 - `src/config/scope.config.ts` định nghĩa defaultScope. `src/validators` kiểm tra input, collection và scope. Preflight dùng `src/utils/variable-resolver.ts`. Gateway HTTP trong `src/gateways` dùng chung validateScope.
-- `src/runners/newman.runner.ts` hiện chạy độc lập. Luồng dự kiến là routes → controller → service → validation → Runner cô lập qua Gateway → normalizer → sanitizer. Dùng kiểu chung trong `src/types`, tách chi tiết từng công cụ. Chưa triển khai ZAP, Schemathesis hoặc cơ sở dữ liệu riêng.
+- `src/runners/newman.runner.ts` kiểm tra input, chạy preflight và gửi request tĩnh qua Gateway theo phiên trong `src/gateways/gateway-session.ts`. GĐ 3 chỉ hỗ trợ HTTP trên 127.0.0.1, chưa cô lập mạng, không bật script. Luồng dự kiến là routes → controller → service → validation → Runner cô lập qua Gateway → normalizer → sanitizer. Dùng kiểu chung trong `src/types`, tách chi tiết từng công cụ. Chưa triển khai ZAP, Schemathesis hoặc cơ sở dữ liệu riêng.
 
 ## Quy trình
 - Đầu nhiệm vụ đọc file này, docs/PROGRESS.md, phần liên quan trong docs/ROADMAP.md và source cần thiết. Kiểm tra git status, bảo toàn thay đổi người dùng kể cả untracked. Không tự chuyển branch, commit hoặc push.

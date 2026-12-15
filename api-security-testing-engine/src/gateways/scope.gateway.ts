@@ -4,11 +4,15 @@ import { pipeline } from "node:stream";
 import { validateScope } from "../validators/scope.validator.js";
 
 import type { TestingScope } from "../types/scope.types.js";
+import type { GatewayDecision, GatewaySession } from "../types/gateway.types.js";
+
+export const SESSION_HEADER = "x-engine-request-id";
 
 // 1. Tạo Scope Enforcement Gateway
 export function createScopeGateway(
   targetOrigin: string,
   scope: TestingScope,
+  session?: GatewaySession,
 ): http.Server {
   const target = new URL(targetOrigin);
 
@@ -24,6 +28,17 @@ export function createScopeGateway(
   return http.createServer((req, res) => {
     const method = req.method ?? "";
     const requestPath = req.url ?? "";
+    const key = req.headers[SESSION_HEADER];
+    const expected = typeof key === "string" ? session?.pending.get(key) : undefined;
+    if (typeof key === "string") session?.pending.delete(key);
+    // Mã nội bộ chỉ dùng một lần, không chuyển tới Backend hay đưa vào báo cáo.
+    function record(decision: GatewayDecision, backendStatusCode: number | null = null) {
+      session?.events.push({
+        requestIndex: expected?.requestIndex ?? null,
+        decision,
+        backendStatusCode,
+      });
+    }
 
     // 2. Kiểm tra định dạng Request
     if (
@@ -31,6 +46,7 @@ export function createScopeGateway(
       requestPath.startsWith("//") ||
       requestPath.includes("\\")
     ) {
+      record("BLOCKED");
       res.writeHead(400, {
         "Content-Type": "application/json",
       });
@@ -51,9 +67,13 @@ export function createScopeGateway(
     const validation = validateScope(targetUrl.toString(), method, scope);
 
     // 5. Chặn Request ngoài phạm vi
-    if (!validation.allowed || targetUrl.origin !== target.origin) {
+    const unexpected = session && (
+      !expected || expected.method !== method || expected.path !== requestPath
+    );
+    if (unexpected || !validation.allowed || targetUrl.origin !== target.origin) {
+      record("BLOCKED");
       console.log("[GATEWAY] BLOCKED:", method);
-      console.log("Reason:", validation.reason);
+      console.log("Reason:", unexpected ? "Request differs from preflight" : validation.reason);
 
       res.writeHead(403, {
         "Content-Type": "application/json",
@@ -69,8 +89,6 @@ export function createScopeGateway(
       return;
     }
 
-    console.log("[GATEWAY] ALLOWED:", method);
-
     // 6. Chuẩn bị Header chuyển tiếp
     const headers = { ...req.headers };
 
@@ -79,6 +97,7 @@ export function createScopeGateway(
       .map((value) => value.trim().toLowerCase());
 
     for (const name of [
+      SESSION_HEADER,
       ...connectionHeaders,
       "connection",
       "proxy-connection",
@@ -100,6 +119,7 @@ export function createScopeGateway(
       {
         method,
         headers,
+        agent: false,
         timeout: 30000,
       },
       (backendResponse) => {
@@ -111,10 +131,10 @@ export function createScopeGateway(
           statusCode < 400 &&
           backendResponse.headers.location
         ) {
+          record("REDIRECT_BLOCKED", statusCode);
           console.log("[GATEWAY] REDIRECT BLOCKED");
 
-          // Đọc bỏ Response từ Backend
-          backendResponse.resume();
+          backendResponse.destroy();
 
           // Không cho phép Client chuyển hướng
           res.writeHead(403, {
@@ -132,6 +152,8 @@ export function createScopeGateway(
         }
 
         // 7.2. Chuẩn bị Response Header
+        record("ALLOWED", statusCode);
+        console.log("[GATEWAY] ALLOWED:", method);
         const responseHeaders = {
           ...backendResponse.headers,
         };
@@ -141,6 +163,7 @@ export function createScopeGateway(
           .map((value) => value.trim().toLowerCase());
 
         for (const name of [
+          SESSION_HEADER,
           ...connectionTokens,
           "connection",
           "keep-alive",
@@ -170,11 +193,13 @@ export function createScopeGateway(
 
     // 9. Xử lý lỗi kết nối Backend
     upstream.on("error", () => {
-      if (res.headersSent) {
+      if (res.headersSent || res.destroyed) {
         res.destroy();
         return;
       }
 
+      // Đã được phép chuyển tiếp nhưng Backend không trả HTTP response.
+      record("ALLOWED");
       res.writeHead(502, {
         "Content-Type": "application/json",
       });
@@ -188,6 +213,9 @@ export function createScopeGateway(
 
     req.on("aborted", () => {
       upstream.destroy();
+    });
+    res.on("close", () => {
+      if (!res.writableFinished) upstream.destroy();
     });
 
     // 10. Chuyển tiếp Request Body
