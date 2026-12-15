@@ -97,17 +97,17 @@ Một endpoint có thể mắc nhiều lỗi cùng lúc. Khi đó mỗi lỗi đ
 
 ### 6.1. Đối tượng ứng viên để kiểm thử
 
-Đối chiếu với tài liệu `02-danh-sach-api-phan-quyen-crapi.md` và kết quả SCRUM-8:
+Đối chiếu với tài liệu `02-danh-sach-api-phan-quyen-crapi.md`, kết quả SCRUM-8 và phạm vi thực thi của SCRUM-10:
 
-| Đối tượng | Endpoint | Căn cứ (tài liệu 02) | Đã kiểm thử | Xử lý trong SCRUM-9 |
-|---|---|---|---|---|
-| Vị trí GPS xe | `GET /identity/api/v2/vehicle/{vehicle_id}/location` | STT 11: không kiểm tra chủ sở hữu xe (Challenge 1) | Chưa | TC-BOLA-01 |
-| Chi tiết đơn hàng | `GET /workshop/api/shop/orders/{order_id}` | STT 15: thiếu cả xác thực và kiểm tra quyền sở hữu | TC-AUTHZ-06A2 (chỉ trường hợp không token) | TC-BOLA-02 (có token), TC-BOLA-06 |
-| Sửa đơn hàng | `PUT /workshop/api/shop/orders/{order_id}` | Chưa có trong tài liệu 02 | Chưa | TC-BOLA-03 (cần xác minh endpoint) |
-| Trả hàng | `POST /workshop/api/shop/orders/return_order` | STT 16: có kiểm tra `user == order.user` | Chưa | TC-BOLA-04 (đối chứng) |
-| Video người dùng | `GET`, `PUT /identity/api/v2/user/videos/{video_id}` | STT 6: kiểm tra theo `user_id` của token | TC-AUTHZ-02A (chỉ video của chính mình) | TC-BOLA-05 (đối chứng) |
-| Báo cáo thợ máy | `GET /workshop/api/mechanic/mechanic_report?report_id={id}` | STT 19: không kiểm tra role hay chủ sở hữu (Challenge 2) | TC-AUTHZ-07B (FAIL – BOLA) | Không thiết kế lại, chỉ tham chiếu |
-| Bài viết cộng đồng | `GET /community/api/v2/community/posts/recent` | STT 20: có thể lộ UUID xe và email | Chưa | Dùng làm nguồn lấy ID trong TC-BOLA-01 |
+| Đối tượng | Endpoint | Căn cứ | Test case |
+|---|---|---|---|
+| Báo cáo thợ máy | `GET /workshop/api/mechanic/mechanic_report?report_id={id}` | Tài liệu 02 STT 19; TC-AUTHZ-07B | TC-BOLA-01 |
+| Vị trí GPS xe | `GET /identity/api/v2/vehicle/{uuid}/location` | Tài liệu 02 STT 11 (Challenge 1) | TC-BOLA-02 |
+| Yêu cầu sửa xe theo VIN | `POST /workshop/api/merchant/contact_mechanic` | Đối tượng tham chiếu qua body | TC-BOLA-03 |
+| Chi tiết đơn hàng | `GET /workshop/api/shop/orders/{order_id}` | Tài liệu 02 STT 15; TC-AUTHZ-06A2 chỉ kiểm tra trường hợp không token | TC-BOLA-04 |
+| Bài viết cộng đồng | `GET /community/api/v2/community/posts/recent` | Tài liệu 02 STT 20: có thể lộ UUID xe và email | TC-BOLA-05 (API3, hỗ trợ BOLA) |
+| Video người dùng | `GET /identity/api/v2/user/videos/{id}` | Tài liệu 02 STT 6 | TC-BOLA-06 (đối chứng) |
+| Tài khoản (đổi email) | `POST /identity/api/v2/user/change-email` | Đối tượng tham chiếu qua `old_email` trong body | TC-BOLA-07 |
 
 ---
 
@@ -143,7 +143,7 @@ Một endpoint có thể mắc nhiều lỗi cùng lúc. Khi đó mỗi lỗi đ
 
 - Tài khoản đăng ký bằng email giả lập. Mã xác nhận lấy trong Mailhog của môi trường crAPI.
 - Token, mật khẩu và ID chỉ lưu trong Postman environment trên máy cá nhân, không commit lên Git.
-- Tên biến theo quy ước của tài liệu 03: `{{base_url}}`, `{{jwt_token}}` (User A), `{{user_b_jwt_token}}` (User B). Biến mới cho BOLA: `{{own_vehicle_id}}`, `{{vehicle_id_b}}`, `{{order_id_a}}`, `{{order_id_b}}`, `{{video_id_b}}` (xem tài liệu 10).
+- Tên biến theo Postman Environment của SCRUM-10: `{{baseUrl}}`, `{{token_a}}`, `{{token_b}}`, `{{vehicle_uuid_a}}`, `{{vehicle_uuid_b}}`, `{{vin_a}}`, `{{vin_b}}`, `{{report_id_a}}`, `{{report_id_b}}`, `{{order_id_a}}`, `{{video_id_a}}` (xem tài liệu 10).
 
 ---
 
@@ -179,7 +179,7 @@ Với crAPI, kết quả FAIL nghĩa là test case đã phát hiện đúng lỗ
 - [x] Đối chiếu với TC-AUTHZ-07B để loại các đối tượng đã kiểm tra.
 - [x] Thiết kế test case BOLA theo khuôn mẫu của tài liệu 03 (tài liệu 10).
 - [x] Phân tích khả năng tự động hóa cho từng test case (tài liệu 11).
-- [ ] Bàn giao bộ test case cho thành viên phụ trách SCRUM-10 (tài liệu 12).
+- [x] Đồng bộ bộ test case với kết quả thực thi của SCRUM-10 (tài liệu 12).
 
 ---
 
