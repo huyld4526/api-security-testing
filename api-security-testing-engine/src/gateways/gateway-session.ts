@@ -11,9 +11,16 @@ interface PlannedRequest {
   target: URL;
 }
 
-interface GatewayRoute {
+export interface GatewayRoute {
   url: string;
   header: { key: string; value: string };
+}
+
+// Chỉ cấp origin của listener đang mở cho chính route do Gateway tạo ra.
+// Không lấy đích kết nối từ URL do bên gọi cung cấp.
+const activeOrigins = new WeakMap<GatewayRoute, string>();
+export function gatewayOrigin(route: GatewayRoute) {
+  return activeOrigins.get(route);
 }
 
 async function close(server: Server) {
@@ -57,14 +64,17 @@ export async function withScopeGateways<T>(
       const key = randomUUID();
       const path = target.pathname + target.search;
       gateway.session.pending.set(key, { requestIndex, method, path });
-      routes.push({
+      const route = {
         url: gateway.origin + path,
         header: { key: SESSION_HEADER, value: key },
-      });
+      };
+      activeOrigins.set(route, gateway.origin);
+      routes.push(route);
     }
     // await giữ listener sống tới khi Newman đã hoàn tất hoặc báo lỗi.
     return await execute(routes, events);
   } finally {
+    for (const route of routes) activeOrigins.delete(route);
     await Promise.all(servers.map(close));
   }
 }

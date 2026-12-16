@@ -1,30 +1,30 @@
 # Tiến độ Postman – Newman
 
-Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 4 của [lộ trình](ROADMAP.md) trên Docker Linux với mock. Dừng trước GĐ 5.
+Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 5 của [lộ trình](ROADMAP.md) trên Docker Linux với mock. Dừng trước GĐ 6.
 
 ## Checklist 19 chức năng
 
 | # | Chức năng | Bằng chứng và việc còn lại |
 |---|---|---|
-|1|Newman Runner|Đạt tích hợp với mock tĩnh. crAPI thật vẫn là kết quả lịch sử 57/58 assertion|
+|1|Newman Runner|Luồng tĩnh runNewman qua Docker đạt TC-RE-16–17. crAPI 57/58 vẫn là lịch sử|
 |2|Input Validator|13/13. JSON crAPI bằng bản gốc sau validation, 49 request, 97 event, 58 pm.test tĩnh|
 |3|Variable Resolver|14/14 độc lập cho hai nguồn Collection và Environment|
 |4|Scope Validator|Đã chạy lại 8/8|
 |5|Collection Preflight|9/9, 49/49 được phép. Bộ kiểm tra chung Postman GĐ 2 đạt 21/21|
-|6|Runtime Observation|Quyết định theo từng request tại Gateway. Newman Events riêng vẫn là lịch sử 49/49|
-|7|Runtime Enforcement|Đạt các ca GĐ 4 với mock cô lập, kể cả Gateway dừng. Chưa áp dụng cho execution tổng quát|
-|8|Scope Gateway|Hồi quy GĐ 3 đạt 20/20 độc lập với mock loopback|
-|9|Redirect Control|Newman qua Gateway chặn 302 và 307, mock đích không nhận request|
-|10|Docker Network Isolation|Đã xác minh ba namespace không có mạng IP ngoài và hai volume Unix socket riêng|
-|11|Request từ Postman Scripts|5/5 assertion trong fixture cố định, 4 pm.sendRequest. Runner GĐ 3 vẫn từ chối event từ input|
-|12|Tích hợp Gateway và Newman|Đạt 20/20 TC-NG của GĐ 3 với mock loopback|
-|13|Result Normalizer|Một phần trong Runner|
+|6|Runtime Observation|Đối chiếu từng quan sát Newman với Gateway và mock. Phát hiện bản ghi thiếu, trùng hoặc sai thứ tự|
+|7|Runtime Enforcement|Đạt trên mock cô lập. Chặn request bị đổi và dùng lại mã. Khi Gateway dừng, Backend nhận 0|
+|8|Scope Gateway|Đạt 20/20 độc lập và các ca Docker với kiểm tra mã một lần, thứ tự, scope|
+|9|Redirect Control|Gateway chặn 302 và 307 trong hồi quy, 302 trong Docker. Không theo redirect|
+|10|Docker Network Isolation|Đạt kiểm tra mạng GĐ 4 và kiểm tra lại trong các phiên Docker GĐ 5|
+|11|Request từ Postman Scripts|5/5 assertion cho fixture cố định. Từ chối script từ input ở Runner và worker|
+|12|Tích hợp Gateway và Newman|20/20 TC-NG loopback và 20/20 TC-RE gồm 5 ca Docker GĐ 5|
+|13|Result Normalizer|Có kiểu kết quả riêng của Runner. Chưa làm Normalizer chung GĐ 6|
 |14|Result Sanitizer|Chưa triển khai|
 |15|Execution Service|Chưa triển khai|
 |16|Execution Controller|Chưa triển khai|
 |17|Execution Routes|Chưa triển khai|
 |18|API Web Portal|Chỉ có health endpoint|
-|19|Kiểm thử đầu cuối|Chưa triển khai|
+|19|Kiểm thử đầu cuối|Đã kiểm thử đầu cuối Runner → Gateway → Backend mock. Còn luồng Portal|
 
 ## Nhật ký
 
@@ -257,3 +257,89 @@ done
 Nếu tsx bị giới hạn trong sandbox, sau build dùng `node dist/scripts/test-docker-isolation.js` cùng tùy chọn. Script kiểm tra tự tạo phiên và dọn tài nguyên. Không cần chạy compose up riêng.
 
 **Giới hạn.** Bằng chứng chỉ áp dụng cho mô hình Docker mock này. Không kiểm thử Internet thật, không chạy collection crAPI thật, không cấp quyền script cho runNewman trên host. Chưa đánh giá arbitrary script hay kết nối Backend sản xuất. Dừng trước GĐ 5, chờ xác nhận.
+
+### GĐ 5 · 17/12/2026 · Newman Runner và Runtime Enforcement
+
+Mốc GĐ 4 do người dùng xác nhận và HEAD cục bộ là `7db5529`. Chỉ kiểm thử với Backend mock được phép. Không đổi branch, commit, push hoặc merge. Giữ nguyên các file untracked đã có.
+
+#### Luồng thực thi
+
+```text
+Host   runNewman → validateInput → validateCollection → kế hoạch tĩnh
+       → tạo project Compose riêng → kiểm tra cấu hình thực tế
+       ├─ stdin → Gateway lưu kế hoạch trong tmpfs riêng
+       └─ stdin → Runner kiểm tra cô lập → Newman → relay loopback
+                                                     │ socket edge
+                                                     ▼
+                            mã một lần + thứ tự + scope tại Gateway
+                                                     │ socket backend
+                                                     ▼
+                                                  Mock HTTP
+Host   đối chiếu Newman + Gateway + Backend → hạ phiên → trả kết quả
+```
+
+| File | Thay đổi và mục đích |
+|---|---|
+|`src/runners/newman.runner.ts`|Giữ chữ ký `runNewman`, nhận object hoặc đường dẫn JSON cục bộ từ nguồn tin cậy. Tách chuẩn bị dữ liệu và tổng hợp kết quả. Chỉ đi qua Docker, không có tùy chọn chạy trực tiếp khi lỗi.|
+|`src/runners/newman-runtime.ts`, `src/types/newman.types.ts`|Đóng gói lệnh gọi Newman, kiểm tra quan sát, giới hạn thời gian, đóng HTTP Agent, trả kiểu riêng và mã lỗi giới hạn. So sánh id, method và URL trong tiến trình. Không trả URL, query, body, mã phiên hoặc lỗi thô.|
+|`src/isolation/plan.ts`, `install.ts`, `worker.ts`|Kiểm tra lại dữ liệu ở từng đầu nhận bằng Zod. Bản đăng ký Gateway gồm profile, method, path kèm query và mã một lần. Worker nhận thêm header được phép và raw body tĩnh. Không truyền collection, Environment nguyên bản hay mã script.|
+|`src/isolation/docker-project.ts`, `execution.ts`|Chỉ dùng Docker cục bộ, tên project ngẫu nhiên. Kiểm tra namespace, volume, tài nguyên, không publish cổng. Truyền dữ liệu qua stdin, thu kết quả độc lập, gọi `down --volumes` trong `finally`. Lỗi dọn dẹp trả `CLEANUP_FAILED`.|
+|`src/isolation/verify-runner.ts`, `relay.ts`, `runner.ts`, `trusted-fixture.ts`|Dùng chung kiểm tra mạng và relay tới socket Gateway cố định. Script nội bộ chỉ thuộc bài GĐ 4.|
+|`src/isolation/gateway.ts`, `backend.ts`|Gateway nạp đăng ký một lần. Mock ghi dấu SHA-256 của method và path kèm query theo thứ tự trong tmpfs. Host đối chiếu từng request được chuyển tiếp, gồm cả request gốc bị chặn redirect. Dấu này không xác minh nội dung body hoặc header.|
+|`src/gateways/scope.gateway.ts`, `src/types/gateway.types.ts`|Kiểm tra thứ tự trong phiên GĐ 5, tiêu thụ mã ngay khi nhận. Phân biệt Gateway timeout 504 và mất kết nối 502 với HTTP do Backend trả.|
+|`src/gateways/gateway-session.ts`, `src/scripts/test-newman-gateway.ts`|Giữ 20 ca TCP loopback GĐ 3 bằng hàm riêng trong bộ test. Chỉ lấy được đích từ route do listener đang mở cấp. Các ca này kiểm tra thành phần dùng chung, đường vào Docker được kiểm tra riêng ở TC-RE-16–17.|
+|`src/scripts/test-docker-isolation.ts`, `src/scripts/test-runtime-enforcement.ts`|Tái sử dụng điều phối Docker cho GĐ 4, thêm bộ kiểm thử GĐ 5 và kiểm tra lỗi tại ranh giới giữa các container.|
+|`compose.yaml`, `.dockerignore`|Image `vnpt-engine-stage5:local`, chọn chế độ fixture, engine hoặc mock. Build lần đầu lỗi TS2307 do quy tắc bao gồm cả thư mục cha đưa mã điều phối host vào build nhưng thiếu module phụ thuộc. Thu hẹp danh sách file, build lại thành công.|
+|`AGENTS.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md`|Đồng bộ kiến trúc, phạm vi và bằng chứng kiểm thử.|
+
+#### Chính sách và cách đọc kết quả
+
+- Mỗi request phải nằm trong scope Engine cấp. Cả lô phải thuộc cùng một cấu hình có sẵn, `defaultScope` hoặc GET dưới `/api` của mock GĐ 4. Cả hai dùng cùng origin logic HTTP loopback cổng 30080. Backend thật không được kết nối. Không trộn quyền giữa cấu hình. `url` và `url_mail` có thể có prefix khác nhau.
+- Giới hạn mặc định cho mock là 256 request mỗi lô và 2 MiB dữ liệu. Gateway chờ Backend 8 giây, Newman 10 giây mỗi request, 90 giây cho lượt chạy, 5 giây cho tùy chọn script dự phòng. Mốc 90 giây áp dụng cho Newman, không tính khởi tạo và dọn Docker. Fixture GĐ 4 giữ timeout riêng. API chung từ chối event, script, proxy, file và auth chưa hỗ trợ.
+- `PASSED` yêu cầu quan sát khớp, đủ quyết định, không lỗi Newman và xác nhận từ mock. `requests.failed` là thống kê vận chuyển do Newman ghi nhận. Quyết định policy và lỗi chi tiết nằm ở `gateway`, `failureCode` và `executions`. Ví dụ Backend trả 403 vẫn có thể là `ALLOWED` với `NO_TESTS`. Lô tĩnh có 0 assertion. Lỗi xác thực, hạ tầng hoặc thiếu bằng chứng bắt buộc có thể kết thúc bằng exception đã giới hạn thông tin.
+
+#### Kết quả kiểm thử
+
+| Bộ kiểm thử | Quan sát |
+|---|---|
+|Typecheck, TypeScript build và Docker build|Đạt. Chạy được cả mã biên dịch và các bộ kiểm thử bằng tsx. Sandbox không khởi động được tsx cho bộ cũ, đã chạy lại ngoài sandbox.|
+|Hồi quy GĐ 0–3|105/105 gồm 8 Scope, 9 Collection, 13 Input, 14 Resolver, 21 Postman, 20 Gateway, 20 tích hợp Newman–Gateway. Fixture thật chỉ kiểm tra tĩnh, preflight 49/49, 0 bị chặn.|
+|GĐ 4|Chạy riêng `--network-only` rồi chạy bộ đầy đủ. 5/5 assertion fixture, mã lỗi kết nối đúng thứ tự ECONNREFUSED và ENETUNREACH. Backend [2, 2, 1, 1], ngoài kế hoạch 0.|
+|TC-RE-01–05|5/5 từ chối input sai, thiếu biến, đích ngoài cấu hình, script, proxy, header nội bộ, lô quá giới hạn, khai báo Gateway không hợp lệ.|
+|TC-RE-06–09|4/4 phát hiện thiếu, trùng, đảo thứ tự, sai vị trí, method, URL, HTTP status và lỗi vận chuyển trong dữ liệu mô phỏng.|
+|TC-RE-10–12|3/3 kiểm tra cấu hình và mã lỗi timeout qua callback giả, lỗi khởi tạo, dọn phiên, bằng chứng Backend mâu thuẫn. Không chờ timeout execution thật 90 giây hoặc chạy script gây timeout.|
+|TC-RE-13–15|3/3 từ chối route giả hoặc đã đóng, trộn quyền, thiếu thống kê.|
+|TC-RE-16|Docker qua `runNewman` thành công với folder, hai biến, query lặp, raw body và GET, POST, PUT, PATCH, DELETE. 5 ALLOWED, không lộ dấu thử trong kết quả.|
+|TC-RE-17|Docker qua `runNewman` trả đúng 403 Backend, 403 chặn redirect 302, 502 mất kết nối, 504 timeout Backend thực tế, 200 ở request kế tiếp. Lô trả FAILED như kỳ vọng.|
+|TC-RE-18|Docker chặn cả ba request đảo thứ tự, đổi path cùng scope, dùng lại mã. 3 HTTP 403, Backend nhận 0.|
+|TC-RE-19|Dừng Gateway sau đăng ký. Lỗi GATEWAY_UNAVAILABLE, Backend nhận 0.|
+|TC-RE-20|Worker từ chối payload có event, Gateway chưa đăng ký trả BLOCKED và HTTP 403, Backend nhận 0.|
+
+GĐ 5 đạt 20/20 gồm 15 ca cục bộ và 5 ca Docker. Tổng cộng 125/125 ca có đánh số ở GĐ 0–3 và GĐ 5. Không cộng lại preflight, probe mạng, 5 assertion GĐ 4 hay các lượt chạy lặp.
+
+Đã kiểm tra sau lần chạy cuối. Cả hai tiền tố `vnpt-g4-` và `vnpt-g5-` đều còn 0 container và 0 volume. Giữ image local để chạy lại.
+
+#### Chạy lại bằng Git Bash tại thư mục Engine
+
+Cần Docker Linux cục bộ, nguồn build hoặc cache tin cậy, dependency Node đã cài và các fixture cục bộ đã mô tả ở GĐ 3. Lần này lớp cài dependency của Docker đã có trong cache. Docker Compose chạy phiên bằng `--no-build --pull never`.
+
+```bash
+export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
+npm run typecheck && npm run build || exit 1
+for suite in scope collection-cases input collection variable-resolver postman-validation scope-gateway newman-gateway; do
+  node --import tsx "src/scripts/test-$suite.ts" || exit 1
+done
+docker compose -p vnpt-g5-build -f compose.yaml config --quiet &&
+docker compose -p vnpt-g5-build -f compose.yaml build runner &&
+node --import tsx src/scripts/test-docker-isolation.ts --network-only &&
+node --import tsx src/scripts/test-docker-isolation.ts &&
+node --import tsx src/scripts/test-runtime-enforcement.ts --docker
+```
+
+Bỏ `--docker` ở lệnh cuối chỉ chạy 15 ca đầu. Nếu thiếu Docker, image hoặc bằng chứng cô lập, luồng tổng quát phải dừng. Không có chế độ tự chuyển qua host.
+
+**Giới hạn còn lại**
+
+- Chỉ có bằng chứng cho cấu hình Docker Linux và mock trên đây. Tin cậy host, daemon Docker, image và source của Engine. Không cấp quyền chạy script ngoài fixture nội bộ. Chưa kiểm chứng Backend sản xuất hoặc việc thu hồi tài nguyên khi host bị tắt đột ngột.
+- Thư mục `reports/` có 0 file. Thiếu log đã làm sạch để truy nguyên assertion crAPI thất bại ở lần chạy 57/58. Không suy luận nguyên nhân từ 58 lời gọi tĩnh, không chạy `test-newman.ts` hay `test-newman-events.ts` với môi trường thật. Cảnh báo DEP0176 của Newman vẫn còn.
+- Chưa làm Result Normalizer GĐ 6, sanitizer tổng quát, Portal, database, ZAP hoặc Schemathesis. Dừng chờ xác nhận.

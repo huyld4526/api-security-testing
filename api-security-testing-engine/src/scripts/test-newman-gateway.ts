@@ -9,9 +9,23 @@ import newman, { type NewmanRunOptions, type NewmanRunSummary } from "newman";
 
 import { withScopeGateways } from "../gateways/gateway-session.js";
 import { SESSION_HEADER } from "../gateways/scope.gateway.js";
-import { runNewman } from "../runners/newman.runner.js";
+import { prepareNewman, summarize } from "../runners/newman.runner.js";
+import { runStaticCollection } from "../runners/newman-runtime.js";
 import type { PostmanCollection, PostmanItem, PostmanRequest } from "../types/collection.types.js";
 import type { TestingScope } from "../types/scope.types.js";
+
+// Chỉ bộ test GĐ 3 mới dùng Backend TCP loopback với port động.
+// API Engine runNewman được kiểm tra riêng trong test-runtime-enforcement.
+async function runLoopbackFixture(...args: Parameters<typeof prepareNewman>) {
+  const { plan, scope } = await prepareNewman(...args);
+  return withScopeGateways(plan, scope, async (routes, events) => {
+    const requests = plan.map(({ target, ...payload }, index) => ({
+      ...payload, path: target.pathname + target.search, key: routes[index].header.value,
+    }));
+    const report = await runStaticCollection(requests, routes);
+    return summarize(report, events, requests);
+  });
+}
 
 const hits: { path: string; method: string; body: string; internal: boolean }[] = [];
 const mailHits: string[] = [];
@@ -98,7 +112,7 @@ function collection(...items: PostmanItem[]): PostmanCollection {
 }
 
 function run(...items: PostmanItem[]) {
-  return runNewman(collection(...items), environment(), scope);
+  return runLoopbackFixture(collection(...items), environment(), scope);
 }
 
 function counts() {
@@ -165,7 +179,7 @@ test("TC-NG-02 Folder, url và url_mail khác origin, không sửa input", async
   const env = environment();
   const snapshot = structuredClone({ c, env });
   const before = counts();
-  const result = await runNewman(c, env, scope);
+  const result = await runLoopbackFixture(c, env, scope);
   assert.equal(result.status, "PASSED");
   assert.equal(result.gateway.allowed, 3);
   assert.deepEqual({ c, env }, snapshot);
@@ -182,7 +196,7 @@ test("TC-NG-03 POST giữ raw JSON, phân giải method, không lộ query", asy
   req.request!.header = [{ key: "Content-Type", value: "application/json" }];
   const c = collection(req);
   c.variable = [{ key: "method", value: "POST" }];
-  const result = await runNewman(c, environment(), scope);
+  const result = await runLoopbackFixture(c, environment(), scope);
   assert.equal(result.status, "PASSED");
   assert.equal(hits.at(-1)?.method, "POST");
   assert.equal(hits.at(-1)?.body, '{"demo":true}');
@@ -268,7 +282,7 @@ test("TC-NG-10 Không thực thi event ở collection, folder, item", async t =>
     collection({ name: "Folder", event, item: [leaf] }),
     collection({ ...leaf, event }),
   ]) {
-    await assert.rejects(runNewman(c, environment(), scope), /POSTMAN_SCRIPTS_DISABLED/);
+    await assert.rejects(runLoopbackFixture(c, environment(), scope), /POSTMAN_SCRIPTS_DISABLED/);
   }
   assert.equal(origins.length, 0);
 });
@@ -340,7 +354,7 @@ test("TC-NG-16 API đường dẫn cũ đọc file mock cục bộ, giữ prefix
   try {
     await writeFile(c, JSON.stringify(collection(item("{{url_mail}}/messages"))));
     await writeFile(e, JSON.stringify(environment()));
-    const result = await runNewman(c, e, scope);
+    const result = await runLoopbackFixture(c, e, scope);
     assert.equal(result.gateway.allowed, 1);
     assert.equal(mailHits.at(-1), "/mail/messages");
   } finally {
@@ -354,7 +368,7 @@ test("TC-NG-17 Collection không thể tự phê duyệt origin", async t => {
   const before = counts();
   const c = collection(item("{{url_mail}}/messages"));
   c.scope = scope;
-  await assert.rejects(runNewman(c, environment(), {
+  await assert.rejects(runLoopbackFixture(c, environment(), {
     ...scope, allowedOrigins: [base],
   }), /PREFLIGHT_BLOCKED/);
   assert.equal(origins.length, 0);
@@ -382,7 +396,7 @@ test("TC-NG-19 Dừng trước Newman nếu đích thứ hai dùng HTTPS chưa h
   const origins = observeRun(t);
   const before = counts();
   const https = mail.replace("http:", "https:");
-  await assert.rejects(runNewman(
+  await assert.rejects(runLoopbackFixture(
     collection(item("{{url}}/api"), item(https + "/mail")),
     environment(),
     { ...scope, allowedOrigins: [base, https] },
@@ -395,7 +409,7 @@ test("TC-NG-20 Hai biến cùng origin, 403 Backend và 403 redirect trong một
   const origins = observeRun(t);
   const env = environment();
   env.values[1].value = base + "/api";
-  const result = await runNewman(collection(
+  const result = await runLoopbackFixture(collection(
     item("{{url}}/api/forbidden"), item("{{url_mail}}/local-redirect"),
   ), env, scope);
   assert.equal(new Set(origins).size, 1);

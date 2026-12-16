@@ -1,6 +1,6 @@
 # Mỗi project Compose là một phiên. Không publish cổng hoặc bind mount từ host.
 x-runtime: &runtime
-  image: vnpt-engine-stage4:local
+  image: vnpt-engine-stage5:local
   pull_policy: never
   network_mode: none
   user: "1000:1000"
@@ -26,7 +26,7 @@ x-runtime: &runtime
 services:
   backend:
     <<: *runtime
-    command: ["node", "dist/isolation/backend.js"]
+    command: ["node", "dist/isolation/backend.js", "${ENGINE_GATEWAY_MODE:-fixture}"]
     volumes:
       - backend-ipc:/ipc/backend
     healthcheck:
@@ -36,7 +36,7 @@ services:
       retries: 12
   gateway:
     <<: *runtime
-    command: ["node", "dist/isolation/gateway.js"]
+    command: ["node", "dist/isolation/gateway.js", "${ENGINE_GATEWAY_MODE:-fixture}"]
     depends_on:
       backend:
         condition: service_healthy
@@ -56,7 +56,7 @@ services:
         condition: service_healthy
     volumes:
       - edge-ipc:/ipc/edge:ro
-    # Chờ lệnh kiểm thử có thời hạn. Không nhận collection hoặc script từ host.
+    # Host chỉ gửi kế hoạch tĩnh đã duyệt qua stdin, không truyền script hay Environment.
     command: ["node", "-e", "setTimeout(() => process.exit(1), 180000)"]
 
 volumes:

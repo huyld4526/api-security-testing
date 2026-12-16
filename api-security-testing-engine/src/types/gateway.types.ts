@@ -7,6 +7,9 @@ export interface GatewayEvent {
 }
 
 export interface GatewaySession {
+  // Chỉ bật khi kế hoạch yêu cầu request tuần tự.
+  nextIndex?: number;
+  upstreamTimeout?: number;
   pending: Map<string, { requestIndex: number; method: string; path: string }>;
   events: GatewayEvent[];
 }

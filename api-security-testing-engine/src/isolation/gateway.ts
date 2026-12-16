@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { renameSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { limits, profiles, registration } from "./plan.js";
 import { createScopeGateway } from "../gateways/scope.gateway.js";
 import type { GatewaySession } from "../types/gateway.types.js";
 import {
@@ -11,15 +12,38 @@ checkSandbox();
 deadline();
 process.umask(0o077);
 const session: GatewaySession = { pending: new Map(), events: [] };
-const ids = approvedPlan().map((request, requestIndex) => {
+const mode = process.argv[2];
+if (mode !== "fixture" && mode !== "engine" && mode !== "mock") process.exit(1);
+const ids = mode !== "fixture" ? [] : approvedPlan().map((request, requestIndex) => {
   const id = randomUUID();
   session.pending.set(id, { requestIndex, ...request });
   return id;
 });
-const server = createScopeGateway(origin, scope, session, backendSocket);
+const policy = mode === "fixture" ? scope : profiles[mode];
+const server = createScopeGateway(origin, policy, session, backendSocket);
+if (mode !== "fixture") {
+  session.nextIndex = 0;
+  session.upstreamTimeout = limits.request - 2000;
+  writeFileSync("/tmp/events.json", "[]");
+  // Nạp đúng một lần, trước khi Gateway xử lý request đầu tiên.
+  // Nếu thiếu hoặc sai kế hoạch, bảng mã rỗng suốt phiên.
+  server.prependOnceListener("request", () => {
+    try {
+      const data = JSON.parse(readFileSync("/tmp/registration.json", "utf8"));
+      const plan = registration.parse(data);
+      if (plan.profile !== mode) return;
+      plan.routes.forEach(({ key, method, path }, requestIndex) => {
+        session.pending.set(key, { requestIndex, method, path });
+      });
+    } catch {
+      session.pending.clear();
+    }
+  });
+}
 server.on("request", (_req, res) => {
   res.once("finish", () => {
-    writeFileSync("/tmp/events.json", JSON.stringify(session.events));
+    writeFileSync("/tmp/events.tmp", JSON.stringify(session.events));
+    renameSync("/tmp/events.tmp", "/tmp/events.json");
   });
 });
 server.listen(edgeSocket);

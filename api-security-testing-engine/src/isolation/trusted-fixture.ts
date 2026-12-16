@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import net from "node:net";
+import { withRelay } from "./relay.js";
 import newman, { type NewmanRunSummary } from "newman";
 
 import { SESSION_HEADER } from "../gateways/scope.gateway.js";
-import { approvedPlan, checkSandbox, edgeSocket } from "./contract.js";
+import { approvedPlan } from "./contract.js";
 
 // Chỉ dùng script cố định do Engine cung cấp, không nhận mã từ collection ngoài.
 // Gửi tuần tự để đối chiếu chính xác thứ tự quyết định ở Gateway.
@@ -26,31 +25,8 @@ const tests = [
   '});',
 ];
 
-// Newman và pm.sendRequest dùng HTTP loopback. Relay chỉ có một đích socket
-// cố định, không đọc hoặc chọn đích từ URL, Host hay body của request.
 export async function runTrustedFixture(ids: string[]) {
-  checkSandbox();
-  const sockets = new Set<net.Socket>();
-  const relay = net.createServer(client => {
-    const gateway = net.createConnection(edgeSocket);
-    for (const socket of [client, gateway]) {
-      sockets.add(socket);
-      socket.on("error", () => socket.destroy());
-      socket.on("close", () => {
-        sockets.delete(socket);
-        client.destroy();
-        gateway.destroy();
-      });
-    }
-    client.pipe(gateway).pipe(client);
-  });
-
-  relay.listen(0, "127.0.0.1");
-  await once(relay, "listening");
-  try {
-    const address = relay.address();
-    assert(address && typeof address !== "string");
-    const url = "http://127.0.0.1:" + address.port;
+  return withRelay(async url => {
     const [,, main, script] = approvedPlan();
     assert.equal(script.path, "/api/script");
     const summary = await new Promise<NewmanRunSummary>((resolve, reject) => {
@@ -105,10 +81,5 @@ export async function runTrustedFixture(ids: string[]) {
     });
     console.log("Newman transport errors", rejected);
     assert.deepEqual(rejected, ["ECONNREFUSED", "ENETUNREACH"]);
-  } finally {
-    const closed = once(relay, "close");
-    relay.close();
-    for (const socket of sockets) socket.destroy();
-    await closed;
-  }
+  });
 }

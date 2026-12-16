@@ -69,7 +69,8 @@ export function createScopeGateway(
 
     // 5. Chặn Request ngoài phạm vi
     const unexpected = session && (
-      !expected || expected.method !== method || expected.path !== requestPath
+      !expected || expected.method !== method || expected.path !== requestPath ||
+      (session.nextIndex !== undefined && session.nextIndex !== expected.requestIndex)
     );
     if (unexpected || !validation.allowed || targetUrl.origin !== target.origin) {
       record("BLOCKED");
@@ -91,6 +92,7 @@ export function createScopeGateway(
     }
 
     // 6. Chuẩn bị Header chuyển tiếp
+    if (session?.nextIndex !== undefined) session.nextIndex++;
     const headers = { ...req.headers };
 
     const connectionHeaders = String(headers.connection ?? "")
@@ -123,7 +125,7 @@ export function createScopeGateway(
         // Trong Docker, chỉ dùng socket do Gateway cấu hình, không lấy từ request.
         socketPath: backendSocket,
         agent: false,
-        timeout: 30000,
+        timeout: session?.upstreamTimeout ?? 30000,
       },
       (backendResponse) => {
         const statusCode = backendResponse.statusCode ?? 502;
@@ -190,7 +192,9 @@ export function createScopeGateway(
     );
 
     // 8. Xử lý Timeout
+    let timedOut = false;
     upstream.on("timeout", () => {
+      timedOut = true;
       upstream.destroy(new Error("Backend timeout"));
     });
 
@@ -203,7 +207,7 @@ export function createScopeGateway(
 
       // Đã được phép chuyển tiếp nhưng Backend không trả HTTP response.
       record("ALLOWED");
-      res.writeHead(502, {
+      res.writeHead(timedOut ? 504 : 502, {
         "Content-Type": "application/json",
       });
 

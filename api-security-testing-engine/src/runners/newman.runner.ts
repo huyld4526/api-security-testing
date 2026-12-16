@@ -1,9 +1,12 @@
 import { open } from "node:fs/promises";
-import { Agent, validateHeaderName, validateHeaderValue } from "node:http";
-import newman, { type NewmanRunOptions, type NewmanRunSummary } from "newman";
+import { validateHeaderName, validateHeaderValue } from "node:http";
+import { randomUUID } from "node:crypto";
 
 import { defaultScope } from "../config/scope.config.js";
-import { withScopeGateways } from "../gateways/gateway-session.js";
+import { profiles, batch, type Batch } from "../isolation/plan.js";
+import { runInDocker } from "../isolation/execution.js";
+import { validateScope } from "../validators/scope.validator.js";
+import type { FailureCode, NewmanExecution, NewmanResult, StaticReport } from "../types/newman.types.js";
 import type {
   PostmanCollection,
   PostmanEnvironment,
@@ -34,7 +37,7 @@ async function readInput(source: string | PostmanCollection | PostmanEnvironment
   }
 }
 
-// GĐ 3 chỉ chuyển phần dữ liệu tĩnh được hỗ trợ vào Newman.
+// Runner chỉ chuyển phần dữ liệu tĩnh được hỗ trợ vào Newman.
 // Không truyền event, proxy, certificate, file hoặc tùy chọn runtime từ input.
 function checkFeatures(node: PostmanCollection | PostmanItem | PostmanRequest) {
   if ((Array.isArray(node.event) ? node.event.length : node.event != null) ||
@@ -76,77 +79,55 @@ function staticPayload(request: PostmanRequest) {
   if (body.mode !== "raw" || typeof body.raw !== "string" || body.raw.includes("{{")) {
     throw new Error("UNSUPPORTED_BODY");
   }
-  return { headers, body: { mode: "raw", raw: body.raw } };
+  return { headers, body: { mode: "raw" as const, raw: body.raw } };
 }
 
-function runStaticCollection(collection: Exclude<NewmanRunOptions["collection"], string>) {
-  const agent = new Agent({ keepAlive: false });
-  return new Promise<NewmanRunSummary>((resolve, reject) => {
-    newman.run({
-      collection,
-      reporters: [],
-      timeoutRequest: 30000,
-      timeout: 120000,
-      ignoreRedirects: true,
-      insecureFileRead: false,
-      requestAgents: { http: agent },
-    }, (error, summary) => {
-      if (error || summary?.error || !summary?.run) {
-        reject(new Error("NEWMAN_EXECUTION_FAILED"));
-      } else {
-        resolve(summary);
-      }
-    });
-  }).catch(() => {
-    // Lỗi đồng bộ từ thư viện cũng có thể chứa URL hoặc dữ liệu request.
-    throw new Error("NEWMAN_EXECUTION_FAILED");
-  }).finally(() => agent.destroy());
-}
-
-// Quyết định lấy trực tiếp từ Gateway, không suy luận từ status, header hay body.
-function summarize(summary: NewmanRunSummary, events: GatewayEvent[], ids: string[]) {
-  const { stats, timings, executions: runs, failures } = summary.run;
-  const { total, failed, pending = 0 } = stats.assertions;
-  const { started, completed } = timings;
-  if (total === undefined || failed === undefined ||
-      started === undefined || completed === undefined) {
-    throw new Error("INCOMPLETE_NEWMAN_RESULTS");
-  }
-
+// Phân biệt quyết định policy, lỗi vận chuyển và lỗi đối chiếu bằng chứng.
+export function summarize(
+  report: StaticReport,
+  events: GatewayEvent[],
+  plan: Batch,
+): NewmanResult {
   const byIndex = new Map(events.map(event => [event.requestIndex, event]));
-  const executions = runs.map((execution, index) => {
-    const event = byIndex.get(index);
-    const matches = execution.item?.id === ids[index] && event !== undefined;
-    const assertions = (execution.assertions ?? []).map((assertion) => ({
-      name: assertion.assertion,
-      status: assertion.skipped ? "SKIPPED" : assertion.error ? "FAILED" : "PASSED",
-      error: assertion.error ? "ASSERTION_FAILED" : null,
-    }));
-    const hasFailure = assertions.some(assertion => assertion.status === "FAILED");
-    const hasPassed = assertions.some(assertion => assertion.status === "PASSED");
-    const policyFailure = !matches || event.decision !== "ALLOWED" ||
-      event.backendStatusCode == null || event.backendStatusCode !== execution.response?.code;
+  const executions = plan.map(({ method }, index): NewmanExecution => {
+    const observed = report.observations[index];
+    const event = byIndex.get(index) ?? null;
+    let failureCode: FailureCode | null = null;
+    if (observed?.timedOut) failureCode = "REQUEST_TIMEOUT";
+    else if (!event) failureCode = "GATEWAY_UNAVAILABLE";
+    else if (event.decision === "BLOCKED") failureCode = "GATEWAY_BLOCKED";
+    else if (event.decision === "REDIRECT_BLOCKED") failureCode = "REDIRECT_BLOCKED";
+    else if (event.backendStatusCode === null) {
+      failureCode = observed?.statusCode === 504 ? "REQUEST_TIMEOUT" : "UPSTREAM_ERROR";
+    }
+    else if (!observed?.matched || observed.method !== method ||
+        observed.requestIndex !== index || observed.statusCode !== event.backendStatusCode ||
+        events[index] !== event) failureCode = "EVIDENCE_MISMATCH";
+
     return {
       name: `Request ${index + 1}`,
-      method: execution.request?.method ?? null,
-      url: null, // Không xuất URL nội bộ hay query từ collection.
-      statusCode: execution.response?.code ?? null,
-      responseTime: execution.response?.responseTime ?? null,
-      gateway: matches ? event : null,
-      status: policyFailure || hasFailure || !execution.response
-        ? "FAILED"
-        : assertions.length === 0 ? "NO_TESTS" : hasPassed ? "PASSED" : "SKIPPED",
-      assertions,
+      method, url: null,
+      statusCode: observed?.statusCode ?? null,
+      responseTime: observed?.responseTime ?? null,
+      gateway: event,
+      status: failureCode ? "FAILED" : "NO_TESTS",
+      failureCode,
+      assertions: [],
     };
   });
-  const complete = runs.length === ids.length && events.length === ids.length &&
-    executions.every(entry => entry.status !== "FAILED");
+  const mismatch = !plan.length || events.length !== plan.length ||
+    report.observations.length !== plan.length || byIndex.size !== plan.length;
+  const failureCode = executions.find(e => e.failureCode)?.failureCode ??
+    (mismatch ? "EVIDENCE_MISMATCH" :
+      report.failures || report.failed ? "NEWMAN_EXECUTION_FAILED" : null);
   return {
-    status: complete && !failures.length ? "PASSED" : "FAILED",
-    requests: { total: stats.requests.total ?? 0, failed: stats.requests.failed ?? 0 },
-    assertions: { total, passed: total - failed - pending, failed, skipped: pending },
-    duration: completed - started,
-    averageResponseTime: timings.responseAverage ?? null,
+    status: failureCode ? "FAILED" : "PASSED",
+    failureCode,
+    requests: { total: report.observations.length, failed: report.failed },
+    // Luồng tổng quát chỉ chấp nhận request tĩnh. Fixture GĐ 4 có báo cáo riêng.
+    assertions: { total: 0, passed: 0, failed: 0, skipped: 0 },
+    duration: report.duration,
+    averageResponseTime: report.averageResponseTime,
     gateway: {
       allowed: events.filter(e => e.decision === "ALLOWED").length,
       blocked: events.filter(e => e.decision === "BLOCKED").length,
@@ -157,7 +138,7 @@ function summarize(summary: NewmanRunSummary, events: GatewayEvent[], ids: strin
   };
 }
 
-export async function runNewman(
+export async function prepareNewman(
   collectionPath: string | PostmanCollection,
   environmentPath: string | PostmanEnvironment,
   // Chỉ cấu hình phía Engine được cấp scope, không lấy từ collection.
@@ -195,21 +176,27 @@ export async function runNewman(
     throw new Error("PROXY_NOT_SUPPORTED");
   }
 
-  return withScopeGateways(plan, scope, async (routes, events) => {
-    const items = routes.map(({ url, header }, index) => ({
-      id: header.value,
-      name: `Request ${index + 1}`,
-      request: {
-        url,
-        method: plan[index].method,
-        header: [...plan[index].headers, header],
-        body: plan[index].body,
-      },
-    }));
-    const summary = await runStaticCollection({
-      info: { name: "Local gateway execution" },
-      item: items,
-    });
-    return summarize(summary, events, items.map(item => item.id));
-  });
+  return { plan, scope };
+}
+
+// Điểm vào chung chỉ thực thi trong Docker. Không nhận tùy chọn tắt cô lập.
+export async function runNewman(
+  collectionPath: string | PostmanCollection,
+  environmentPath: string | PostmanEnvironment,
+  approvedScope: TestingScope = defaultScope,
+): Promise<NewmanResult> {
+  const { plan } = await prepareNewman(collectionPath, environmentPath, approvedScope);
+  const allowed = (policy: TestingScope) => plan.every(({ target, method }) =>
+    validateScope(target.href, method, policy).allowed);
+  const profile = allowed(profiles.engine) ? "engine" : allowed(profiles.mock) ? "mock" : null;
+  if (!profile) throw new Error("ISOLATED_SCOPE_REQUIRED");
+
+  const result = batch.safeParse(plan.map(({ target, ...payload }) => ({
+    ...payload, key: randomUUID(), path: target.pathname + target.search,
+  })));
+  if (!result.success || Buffer.byteLength(JSON.stringify(result.data)) > MAX_INPUT_BYTES) {
+    throw new Error("INVALID_EXECUTION_PLAN");
+  }
+  const { report, events } = await runInDocker(profile, result.data);
+  return summarize(report, events, result.data);
 }

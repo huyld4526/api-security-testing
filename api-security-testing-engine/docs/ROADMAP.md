@@ -25,6 +25,15 @@ Mô hình đã thống nhất dùng ba container Docker Linux với `network_mod
 ## 5. Runner và Runtime Enforcement
 Định kiểu kết quả, timeout execution và script, phân loại lỗi, gắn observation với quyết định Gateway, bảo đảm cleanup. Kiểm thử end-to-end trong môi trường cô lập được cấp phép. Điều tra assertion thất bại lịch sử bằng log đã làm sạch.
 
+**Kết quả ngày 17/12/2026** · Đạt kiểm thử trên Docker Linux với Backend mock. Giữ ranh giới mạng của GĐ 4.
+
+1. `runNewman` kiểm tra dữ liệu và scope, lập kế hoạch tĩnh theo từng phiên. Không truyền event hoặc script từ input và không chạy lại trên host nếu Docker hay Gateway gặp lỗi.
+2. Gateway nạp kế hoạch riêng, kiểm tra mã một lần, thứ tự, method, đường dẫn kèm query và scope trước khi chuyển tiếp. Runner chỉ truy cập được socket phía Gateway.
+3. Đối chiếu Newman, quyết định Gateway và request ghi tại mock. Kiểm tra riêng 403, redirect, ngắt kết nối, timeout, đăng ký thiếu, request bị thay đổi và Gateway dừng. Hạ từng project trong `finally`.
+4. Kết quả 20/20 TC-RE, 105/105 hồi quy, preflight 49/49 và 5/5 assertion của fixture cố định GĐ 4. Xem [bằng chứng và lệnh chạy](PROGRESS.md).
+
+**Còn mở** · Chưa có log đã làm sạch cho assertion crAPI lịch sử 57/58. Không chạy lại collection thật. Phạm vi đã kiểm thử chỉ bao gồm mock và fixture nội bộ. Chờ xác nhận trước GĐ 6.
+
 ## 6. Result Normalizer
 Tái sử dụng logic Runner trong src/normalizers/newman.normalizer.ts. Định nghĩa src/types/execution.types.ts gồm định danh, engine, trạng thái, thời gian, thống kê, request, assertion, scope và lỗi. Test kết quả đạt, thất bại, bỏ qua, thiếu response và bị chặn.
 

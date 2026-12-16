@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { RunnerError } from "../types/newman.types.js";
+
+export function dockerProject(mode: "fixture" | "engine" | "mock") {
+  const project = (mode === "fixture" ? "vnpt-g4-" : "vnpt-g5-") + randomUUID();
+  const env = {
+    ...process.env,
+    COMPOSE_DISABLE_ENV_FILE: "1",
+    ENGINE_GATEWAY_MODE: mode,
+  };
+
+  function docker(args: string[], input?: string, timeout = 60000): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const child = execFile("docker", args, {
+        env, timeout, windowsHide: true, maxBuffer: 2 * 1024 * 1024,
+      }, (error, stdout) => {
+        if (error) {
+          reject(new RunnerError(error.killed ? "EXECUTION_TIMEOUT" : "ISOLATION_FAILED"));
+        } else resolve(stdout.trim());
+      });
+      // Không đưa stdout/stderr hoặc payload vào exception khi exec bị ngắt.
+      child.stdin?.on("error", () => child.kill());
+      child.stdin?.end(input);
+    });
+  }
+
+  const base = ["compose", "-p", project, "-f", "compose.yaml"];
+  const compose = (...args: string[]) => docker([...base, ...args]);
+  const exec = (service: string, file: string, input: string, timeout?: number) =>
+    docker([...base, "exec", "-T", service, "node", "dist/isolation/" + file], input, timeout);
+
+  async function verifyLocal() {
+    const endpoint = process.env.DOCKER_HOST || await docker([
+      "context", "inspect", "--format", "{{.Endpoints.docker.Host}}",
+    ]);
+    assert(/^(npipe|unix):\/\//.test(endpoint));
+    if (process.env.DOCKER_CONTEXT) {
+      const selected = await docker(["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]);
+      assert(/^(npipe|unix):\/\//.test(selected));
+    }
+    await compose("config", "--quiet");
+  }
+
+  return { project, compose, exec, verifyLocal, docker: (...args: string[]) => docker(args) };
+}
+
+export type DockerProject = ReturnType<typeof dockerProject>;
+
+export async function verifyContainer(tools: DockerProject, service: string, volumes: string[]) {
+  const id = await tools.compose("ps", "-q", service);
+  assert(id);
+  // Không in Env hoặc toàn bộ kết quả inspect.
+  const config = JSON.parse(await tools.docker("inspect", "--format", "{{json .HostConfig}}", id));
+  assert.equal(config.NetworkMode, "none");
+  assert.equal(config.ReadonlyRootfs, true);
+  assert.equal(config.Privileged, false);
+  assert.equal(config.CapAdd?.length ?? 0, 0);
+  assert(!config.PidMode && !config.UTSMode);
+  assert.equal(config.Devices?.length ?? 0, 0);
+  assert.equal(Object.keys(config.PortBindings ?? {}).length, 0);
+  assert.equal(config.NanoCpus, 500000000);
+  assert.equal(config.Memory, 256 * 1024 * 1024);
+  assert.equal(config.PidsLimit, 64);
+  assert(config.CapDrop.includes("ALL"));
+  assert(config.SecurityOpt.some((entry: string) => entry.startsWith("no-new-privileges")));
+  assert(config.Tmpfs["/tmp"].includes("noexec"));
+  assert.deepEqual(Object.keys(config.Tmpfs), ["/tmp"]);
+  const mounts: { Type: string; Destination: string; RW: boolean }[] =
+    JSON.parse(await tools.docker("inspect", "--format", "{{json .Mounts}}", id));
+  assert(mounts.every(m => m.Type === "volume" || (m.Type === "tmpfs" && m.Destination === "/tmp")));
+  assert.deepEqual(mounts.filter(m => m.Type === "volume")
+    .map(m => m.Destination + (m.RW ? ":rw" : ":ro")).sort(), volumes);
+  assert(mounts.filter(m => m.Type === "volume").every(m => "Name" in m &&
+    m.Name === tools.project + "_" + (m.Destination === "/ipc/edge" ? "edge-ipc" : "backend-ipc")));
+}
+
+export async function verifyProject(tools: DockerProject) {
+  await verifyContainer(tools, "backend", ["/ipc/backend:rw"]);
+  await verifyContainer(tools, "gateway", ["/ipc/backend:ro", "/ipc/edge:rw"]);
+  await verifyContainer(tools, "runner", ["/ipc/edge:ro"]);
+}
