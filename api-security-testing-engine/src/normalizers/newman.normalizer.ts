@@ -6,12 +6,16 @@ import type { AssertionResult, AssertionSummary, ExecutionResult, RequestResult 
 import type { GatewayEvent } from "../types/gateway.types.js";
 import {
   failureCodes, observationSchema, RunnerError,
-  type FailureCode, type NewmanExecution, type NewmanResult,
+  type NewmanExecution, type NewmanResult,
 } from "../types/newman.types.js";
 import { boundedJson } from "../validators/input-limits.js";
 
-type ResultCode = FailureCode | "INVALID_RESULT" | "MISSING_RESPONSE" | "INPUT_REJECTED"
-  | "PREFLIGHT_BLOCKED" | "UNKNOWN_RUNNER_ERROR";
+export const newmanResultCodes = [
+  ...failureCodes, "INVALID_RESULT", "MISSING_RESPONSE", "INPUT_REJECTED",
+  "PREFLIGHT_BLOCKED", "UNKNOWN_RUNNER_ERROR",
+] as const;
+export const newmanMethods = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+type ResultCode = typeof newmanResultCodes[number];
 export type NormalizedNewmanResult = ExecutionResult<"NEWMAN", ResultCode>;
 
 const count = z.number().int().nonnegative();
@@ -25,7 +29,7 @@ const event = z.strictObject({
 });
 const execution = z.strictObject({
   name: z.string(),
-  method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
+  method: z.enum(newmanMethods),
   url: z.null(),
   statusCode: observationSchema.shape.statusCode,
   responseTime: time.nullable(),
@@ -107,8 +111,17 @@ function sameDecision(local: GatewayEvent | null, logged: GatewayEvent | undefin
     local.decision === logged.decision && local.backendStatusCode === logged.backendStatusCode;
 }
 
-function matchesResponse(row: NewmanExecution, gateway: GatewayEvent): boolean {
-  const { statusCode, failureCode } = row;
+export function matchesNewmanResponse(
+  statusCode: number | null,
+  responseTime: number | null,
+  failureCode: ResultCode | null,
+  gateway: Omit<GatewayEvent, "requestIndex">,
+): boolean {
+  if (statusCode === null) {
+    return responseTime === null && gateway.decision === "ALLOWED" &&
+      (failureCode === "REQUEST_TIMEOUT" || failureCode === "UPSTREAM_ERROR");
+  }
+  if (responseTime === null) return false;
   const backend = gateway.backendStatusCode;
   switch (gateway.decision) {
     case "BLOCKED":
@@ -126,14 +139,12 @@ function matchesResponse(row: NewmanExecution, gateway: GatewayEvent): boolean {
   }
 }
 
-function matchesTiming(result: NewmanResult) {
-  const times = result.executions.flatMap(e => e.responseTime === null ? [] : [e.responseTime]);
-  const average = result.averageResponseTime;
+export function matchesNewmanTiming(times: number[], duration: number, average: number | null) {
   if (times.length === 0) return average === null;
   const sum = times.reduce((total, ms) => total + ms, 0);
   // Newman GĐ 5 chạy tuần tự. Chỉ chấp nhận trung bình chính xác
   // hoặc giá trị làm tròn đến mili giây nguyên khi có phần lẻ.
-  if (average === null || sum > result.duration) return false;
+  if (average === null || sum > duration) return false;
   const expected = sum / times.length;
   return Math.abs(average - expected) < 1e-6 ||
     average === Math.round(expected) || average === Math.floor(expected);
@@ -154,13 +165,10 @@ function normalizeReport(result: NewmanResult): NormalizedNewmanResult {
 
     if (code) errors.push({ requestIndex: index, code });
     const missingResponse = row.statusCode === null;
-    // Timeout có thể xảy ra trước khi nhận được HTTP response.
-    const transportFailure = missingResponse && row.responseTime === null &&
-      (code === "REQUEST_TIMEOUT" || code === "UPSTREAM_ERROR") && decision?.decision === "ALLOWED";
     const consistent = row.name === `Request ${index + 1}` &&
       row.status === (code ? "FAILED" : "NO_TESTS") && decision !== null &&
-      (transportFailure || (row.responseTime !== null && row.responseTime <= result.duration &&
-        matchesResponse(row, decision)));
+      (row.responseTime === null || row.responseTime <= result.duration) &&
+      matchesNewmanResponse(row.statusCode, row.responseTime, code, decision);
     if (!consistent && code !== "EVIDENCE_MISMATCH") {
       errors.push({ requestIndex: index, code: missingResponse && !code ? "MISSING_RESPONSE" : "EVIDENCE_MISMATCH" });
     }
@@ -187,7 +195,10 @@ function normalizeReport(result: NewmanResult): NormalizedNewmanResult {
     (firstError ? firstError === failureCode : failureCode === "NEWMAN_EXECUTION_FAILED" ||
       (failureCode === null && stats.failed === 0));
 
-  const timesMatch = matchesTiming(result);
+  const timesMatch = matchesNewmanTiming(
+    executions.flatMap(e => e.responseTime === null ? [] : [e.responseTime]),
+    result.duration, result.averageResponseTime,
+  );
   const mismatch = !countsMatch || !assertions || !outcomeMatches || !timesMatch;
   if (failureCode && failureCode !== firstError) errors.push({ requestIndex: null, code: failureCode });
   if (mismatch && failureCode !== "EVIDENCE_MISMATCH") {

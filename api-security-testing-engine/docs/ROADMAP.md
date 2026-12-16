@@ -44,10 +44,19 @@ Tái sử dụng logic Runner trong src/normalizers/newman.normalizer.ts. Địn
 3. Lô tĩnh giữ NO_TESTS. Chỉ thử các trạng thái assertion có dữ liệu bằng fixture giả lập, giữ nguyên giới hạn script và target.
 4. Đạt 32/32 TC-RN và 125/125 hồi quy. Kiểm tra mạng, preflight 49/49 và 5/5 assertion trong fixture GĐ 4 đều đạt. Xem [tiến độ, mẫu JSON và lệnh chạy](PROGRESS.md).
 
-Chưa triển khai Result Sanitizer. Chờ xác nhận GĐ 7.
+Người dùng đã xác nhận GĐ 6 tại commit `f209c94`.
 
 ## 7. Result Sanitizer
 Xây dựng src/sanitizers/result.sanitizer.ts. Kiểm thử URL, query, header, cookie, token, OTP, mật khẩu giả, assertion error, stack trace và giới hạn báo cáo. Xác minh cả log lẫn kết quả trả ra đều an toàn.
+
+**Kết quả ngày 17/12/2026** · Đã kiểm thử chính sách đầu ra Newman trên nền GĐ 6 tại `f209c94`.
+
+1. `sanitizeResult` chỉ nhận kết quả nội bộ đã chuẩn hóa. Kiểm tra JSON trước khi sao chép và lọc bằng Zod theo từng cấp. Giữ nguyên hợp đồng ExecutionResult.
+2. Đối chiếu số liệu, mã HTTP, quyết định Gateway, lỗi, assertion và giới hạn đầu ra. Trả `null` khi không thể tạo báo cáo an toàn. Nơi gọi phải dừng xuất nếu nhận null.
+3. Đạt 36/36 TC-RS và 157/157 hồi quy. Preflight 49/49, mạng Docker và 5/5 assertion fixture đều đạt. Xem [ví dụ trước và sau, giới hạn và lệnh chạy](PROGRESS.md).
+4. Sau gián đoạn, đã đối chiếu và dọn đúng phiên Compose cũ theo nhãn của workspace. Nghiệm thu lại đạt 193/193 ca. Trước và sau lượt Docker mới đều còn 0 container và 0 volume kiểm thử.
+
+Dừng chờ xác nhận trước GĐ 8. Chưa mở thêm quyền thực thi hoặc phạm vi target.
 
 ## 8. Execution Service, Controller và Routes
 Service điều phối input → scope đã duyệt → preflight → execution cô lập → normalize → sanitize → cleanup. Controller ánh xạ HTTP và lỗi an toàn. Routes gắn phân quyền vào app.ts. Đối chiếu hợp đồng Web Portal trước khi chốt POST /api/executions. Test quyền truy cập, input sai, scope bị từ chối và execution hợp lệ.

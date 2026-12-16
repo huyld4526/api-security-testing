@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 6 của [lộ trình](ROADMAP.md) trên Docker Linux với mock. Dừng trước GĐ 7.
+Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 7 của [lộ trình](ROADMAP.md) trên Docker Linux với mock. Dừng trước GĐ 8.
 
 ## Checklist 19 chức năng
 
@@ -19,12 +19,12 @@ Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 6 củ
 |11|Request từ Postman Scripts|5/5 assertion cho fixture cố định. Từ chối script từ input ở Runner và worker|
 |12|Tích hợp Gateway và Newman|20/20 TC-NG loopback và 20/20 TC-RE gồm 5 ca Docker GĐ 5|
 |13|Result Normalizer|Newman đạt 32/32 TC-RN, gồm 30 ca cục bộ và 2 ca tích hợp Docker|
-|14|Result Sanitizer|Chưa triển khai|
+|14|Result Sanitizer|Newman đạt 36/36 TC-RS, gồm 34 ca cục bộ và 2 ca tích hợp Docker|
 |15|Execution Service|Chưa triển khai|
 |16|Execution Controller|Chưa triển khai|
 |17|Execution Routes|Chưa triển khai|
 |18|API Web Portal|Chỉ có health endpoint|
-|19|Kiểm thử đầu cuối|Đã kiểm thử đầu cuối Runner → Gateway → Backend mock → Normalizer. Còn Sanitizer và luồng Portal|
+|19|Kiểm thử đầu cuối|Đạt luồng Runner → Gateway → Backend mock → Normalizer → Sanitizer. Còn luồng API và Portal|
 
 ## Nhật ký
 
@@ -492,3 +492,164 @@ node --import tsx src/scripts/test-newman-normalizer.ts --docker
 Chạy riêng 30 ca cục bộ bằng `node --import tsx src/scripts/test-newman-normalizer.ts`. Trong sandbox lần này, tsx lỗi uv_os_get_passwd và Docker bị từ chối truy cập. Đã chạy lại ngoài sandbox. Cảnh báo DEP0176 của Newman vẫn còn.
 
 **Giới hạn** · Normalizer kiểm tra tính nhất quán trong kết quả nội bộ. Bằng chứng từ Backend do Runner GĐ 5 đối chiếu trước đó. Không dùng báo cáo JSON do bên ngoài cung cấp làm chứng nhận nguồn gốc. Chưa có dữ liệu assertion không rỗng trong Runner tĩnh, chưa có log sạch để điều tra lần crAPI 57/58 lịch sử. Chưa triển khai Result Sanitizer, Portal, service, database, ZAP hoặc Schemathesis. Dừng chờ xác nhận GĐ 7.
+
+### GĐ 7 · 17/12/2026 · Result Sanitizer
+
+Mốc GĐ 6 do người dùng xác nhận và HEAD cục bộ là `f209c94` trên `feature/newman-engine`. Giữ nguyên hợp đồng `ExecutionResult`, quyền chạy script, phạm vi target và cấu hình mạng.
+
+#### Phân tích và thiết kế
+
+- Runner GĐ 5 gắn từng observation với quyết định Gateway sau kiểm chứng Backend mock. `NewmanResult` không có nội dung HTTP thô. Normalizer GĐ 6 đối chiếu bằng chứng, tạo UUID mới, bỏ tên request, URL, query, mã phiên, header, body, thông báo lỗi và stack trace. Mã HTTP quan sát và mã Backend nằm ở hai trường riêng.
+- Sau chuẩn hóa, code khác có thể gắn thêm metadata, thông tin xác thực hoặc dữ liệu debug. Kiểu TypeScript không xác thực dữ liệu lúc chạy. Sao chép nguyên object, duyệt bằng getter hoặc chỉ che những chuỗi khớp biểu thức chính quy đều có thể làm lộ dữ liệu.
+- Sanitizer chạy trên host sau Normalizer. Bước này tạo bản sao theo danh sách trường và giá trị được phép, kiểm tra bản đã lọc rồi mới cho xuất. Không thực thi Newman, đọc file, gọi mạng, ghi log, dựng lại dữ liệu đã bị loại hoặc thay đổi kết luận kiểm thử.
+
+```mermaid
+flowchart TD
+    A[runNewman và Runtime Enforcement] --> B[normalizeNewmanResult]
+    B --> C[sanitizeResult]
+    C --> D[Kiểm tra JSON, descriptor và giới hạn]
+    D --> E[Zod lọc theo schema từng cấp]
+    E --> F[Đối chiếu dữ liệu đã lọc và kích thước UTF-8]
+    F -->|Đạt| G[ExecutionResult mới]
+    D -->|Lỗi| H[null, dừng xuất]
+    E -->|Lỗi| H
+    F -->|Lỗi| H
+```
+
+| File | Nhiệm vụ |
+|---|---|
+|`src/sanitizers/result.sanitizer.ts`|Định nghĩa schema đầu ra, kiểm tra tính nhất quán và kích thước. Chỉ đăng ký chính sách NEWMAN. Các engine khác cần đăng ký schema, tập giá trị và quy tắc riêng.|
+|`src/validators/input-limits.ts`|Tái sử dụng ngân sách JSON. Thêm chế độ `strictBoundedJson` cho báo cáo, kiểm tra Proxy, khóa ẩn, symbol, getter và mảng bất thường trước khi sao chép. Collection vẫn dùng chế độ `boundedJson` cũ.|
+|`src/normalizers/newman.normalizer.ts`|Chia sẻ danh sách method, mã lỗi và phép kiểm tra thời gian, HTTP và mã lỗi. Dùng lại `normalizeNewmanAssertions` để đối chiếu số đếm với từng assertion.|
+|`src/scripts/test-result-sanitizer.ts`|Kiểm thử cục bộ và tích hợp trên Docker mock. Chỉ dùng dấu thử tổng hợp cho dữ liệu nhạy cảm.|
+|`AGENTS.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md`|Ghi lại nguyên tắc an toàn, kết quả, trường hợp còn giới hạn và cách chạy lại.|
+
+#### Hợp đồng và chính sách
+
+`sanitizeResult(input: unknown): NormalizedNewmanResult | null` nhận kết quả nội bộ sau GĐ 6, có thể có trường JSON bổ sung. Khi đạt, trả object mới có cùng hợp đồng `ExecutionResult` của Newman. Khi lỗi, trả duy nhất `null`. Nơi gọi phải dừng xuất, không dùng nguồn làm giá trị dự phòng.
+
+```ts
+const normalized = await runNewman(collection, environment).then(
+  normalizeNewmanResult,
+  normalizeNewmanResult,
+);
+const safe = sanitizeResult(normalized);
+if (safe === null) throw new Error("RESULT_REJECTED");
+```
+
+| Thành phần đầu ra | Quy tắc |
+|---|---|
+|`executionId`, `engine`, `status`|Giữ UUID v4 do Normalizer tạo, engine NEWMAN, trạng thái COMPLETED, FAILED hoặc INCOMPLETE. Không cấp lại ID.|
+|`timing`|Giữ durationMs và averageResponseTimeMs. Chấp nhận null đúng ngữ cảnh. Dùng lại kiểm tra thời gian tuần tự cho COMPLETED và FAILED.|
+|`summary`|Giữ thống kê request, assertion và scope. Phân biệt null với số 0. Đối chiếu số đếm, không tự sửa số liệu.|
+|`requests[]`|Chỉ giữ index, method thuộc năm method GĐ 5, trạng thái, response gồm statusCode và timeMs, scope gồm decision và backendStatusCode, assertion gồm index và status.|
+|`errors[]`|Chỉ giữ requestIndex và mã lỗi thuộc danh sách của Normalizer. Bỏ message, cause, stack và mọi trường bổ sung.|
+|Mọi cấp|Bỏ trường JSON ngoài schema bất kể cách viết tên, kể cả access token, refresh token, Authorization, API key, cookie, Set-Cookie, session ID, mật khẩu, OTP, client secret, URL, query và body. Giá trị sai trong trường bắt buộc khiến cả báo cáo bị từ chối.|
+
+Giới hạn đầu vào kế thừa 2 MiB UTF-8, 64 mức sâu tính từ gốc 0 và 50.000 nút kể cả trường sẽ bị loại. Đầu ra tối đa 128 KiB UTF-8 của JSON viết gọn, 256 request, 4.096 assertion tổng cộng và 514 lỗi (hai lỗi mỗi request cùng hai lỗi tổng). Các ngưỡng mới là mặc định cho báo cáo mock. Vượt ngưỡng trả null, không cắt bớt bằng chứng.
+
+#### Ví dụ trước và sau
+
+Dùng lại ví dụ HTTP 403 của GĐ 6, gắn thêm trường giả sau Normalizer. Hai đoạn sau là `requests[0]` trước và sau khi chạy `sanitizeResult` trên báo cáo đầy đủ. Tất cả giá trị DEMO_ONLY đều là dấu thử giả.
+
+```json
+{
+  "index": 0,
+  "method": "GET",
+  "status": "COMPLETED",
+  "response": {
+    "statusCode": 403,
+    "timeMs": 12,
+    "cookies": [
+      "DEMO_ONLY"
+    ]
+  },
+  "scope": {
+    "decision": "ALLOWED",
+    "backendStatusCode": 403
+  },
+  "assertions": [],
+  "headers": {
+    "Authorization": "DEMO_ONLY"
+  },
+  "debug": {
+    "clientSecret": "DEMO_ONLY",
+    "stack": "DEMO_ONLY"
+  },
+  "url": "http://127.0.0.1:30080/api?token=DEMO_ONLY"
+}
+```
+
+```json
+{
+  "index": 0,
+  "status": "COMPLETED",
+  "response": {
+    "statusCode": 403,
+    "timeMs": 12
+  },
+  "scope": {
+    "decision": "ALLOWED",
+    "backendStatusCode": 403
+  },
+  "assertions": [],
+  "method": "GET"
+}
+```
+
+#### Kiểm thử và khắc phục
+
+| Ca | Nội dung | Kết quả |
+|---|---|---|
+|TC-RS-01–05|Kết quả sạch, lỗi không có report, phân biệt 403, redirect, timeout, INCOMPLETE và assertion giả lập|5/5|
+|TC-RS-06–12|Token, mật khẩu, API key, cookie, OTP, URL, query, body, biến thể tên trường, lỗi và stack, assertion và trường lồng nhau|7/7|
+|TC-RS-13–19|Giá trị lạ trong trường hợp lệ, ID sai, engine chưa hỗ trợ, cấu trúc, số đếm, vị trí, HTTP và bằng chứng mâu thuẫn|7/7|
+|TC-RS-20–21|Không sửa nguồn hoặc giữ tham chiếu lồng, idempotence cả sau khi qua JSON|2/2|
+|TC-RS-22–26|JSON vòng, getter ẩn, Proxy, symbol, prototype lạ, mảng thưa, BigInt và toJSON|5/5|
+|TC-RS-27–31|Dung lượng UTF-8, độ sâu, số nút, kích thước mảng, giới hạn báo cáo đầu ra|5/5|
+|TC-RS-32|Kiểm tra không có ghi console, stdout hoặc stderr khi thành công và thất bại|1/1|
+|TC-RS-33–34|Thời gian mâu thuẫn và lô tối đa 256 request|2/2|
+|TC-RS-35|Docker mock, 200 và 403 Backend, giữ COMPLETED, ALLOWED và NO_TESTS|1/1|
+|TC-RS-36|Docker mock, redirect, mất kết nối, timeout và phục hồi. Giữ FAILED và mã HTTP 403, 502, 504, 200|1/1|
+
+- Lượt đầu đạt 33/34 ca cục bộ. TC-RS-33 phát hiện báo cáo COMPLETED bị sửa thời gian sau chuẩn hóa vẫn được xuất. Đã chia sẻ phép đối chiếu thời gian và HTTP của GĐ 6 giữa Normalizer và Sanitizer. Báo cáo INCOMPLETE có thể giữ lại chính số liệu mâu thuẫn làm bằng chứng. TC-RS-19 kiểm tra thêm mã lỗi và HTTP bị đổi sau quyết định chặn.
+- Typecheck, TypeScript build và Docker build đạt. Sau sửa, 34/34 ca cục bộ, 36/36 khi có Docker. Hồi quy 157/157 gồm 105 ca GĐ 0–3, 20 ca Runtime Enforcement và 32 ca Normalizer. Tổng 193/193 ca riêng biệt. Preflight 49/49 ALLOWED. Chạy kiểm tra mạng trước fixture script, đạt 5/5 assertion, mock [2, 2, 1, 1] và 0 request ngoài kế hoạch. Các lượt chạy lại, preflight và assertion được thống kê riêng.
+- Sandbox chặn Docker và tsx lỗi uv_os_get_passwd. Đã chạy lại ngoài sandbox với Docker Linux cục bộ. Sau kiểm thử còn 0 container, 0 volume có tiền tố vnpt-g4- và vnpt-g5-. Giữ image local. Không chạy collection thật. Các file untracked trước GĐ 7 được giữ nguyên.
+
+#### Nghiệm thu lại sau gián đoạn · 17/12/2026
+
+- HEAD vẫn là `f209c94`. Rà soát lại 5 file đã theo dõi và 2 file mới thuộc GĐ 7. Giữ các thay đổi hiện có và các file untracked khác.
+- Docker Desktop đang tắt. Khi khởi động lại, phát hiện 3 container đã dừng và 2 volume IPC thuộc cùng một phiên cũ. Đã đối chiếu nhãn project, đúng `compose.yaml` của workspace, tên dịch vụ và volume. Chỉ hạ phiên này. Trước lượt mới còn 0 container, 0 volume cho cả hai tiền tố. `finally` có thể không chạy hết nếu tiến trình điều phối bị ngắt đột ngột.
+- Typecheck và build đạt. Bản biên dịch và tsx đều đạt 34/34 ca Sanitizer cục bộ, gồm TC-RS-19 và TC-RS-33 sau thay đổi cuối. Bộ GĐ 0–3 đạt 105/105. Preflight tĩnh 49/49 ALLOWED. Kiểm tra mạng đạt trước khi chạy script cố định, 5/5 assertion đạt và Backend không nhận request ngoài kế hoạch.
+- Lượt nghiệm thu Docker sau gián đoạn thoát 0. Runtime Enforcement 20/20, Normalizer 32/32, Sanitizer 36/36 gồm TC-RS-35 và TC-RS-36. Không có ca lỗi, bỏ qua hoặc hủy. Thời gian của ba bộ lần lượt là 77.970,8484 ms, 36.074,58 ms và 33.173,031 ms. Tổng 157/157 hồi quy và 36/36 GĐ 7, tức 193/193 ca riêng biệt. Kiểm tra cuối lượt còn 0 container, 0 volume cho cả `vnpt-g4-` và `vnpt-g5-`.
+- Kiểm tra bổ sung một lần với 336 tổ hợp giả lập từ `summarize` qua Normalizer. Kết hợp 4 tình huống quyết định (gồm thiếu log), 6 mã Backend, 7 mã HTTP quan sát (gồm null) và 2 giá trị timedOut. Gắn trường debug giả rồi so sánh kết quả qua hai lượt lọc. Giữ nguyên 5 COMPLETED, 13 FAILED, 318 INCOMPLETE, không có sai khác. Không cộng phép thử bổ sung vào số ca định danh.
+
+#### Chạy lại bằng Git Bash
+
+Từ thư mục Engine với dependency, fixture cục bộ đã rà soát như GĐ 3, Docker Linux và nguồn build hoặc cache tin cậy. Chạy riêng 34 ca cục bộ bằng `node --import tsx src/scripts/test-result-sanitizer.ts`. Để kiểm tra đầy đủ, chạy theo thứ tự sau.
+
+```bash
+export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
+npm run typecheck && npm run build || exit 1
+for suite in scope collection-cases input collection variable-resolver postman-validation scope-gateway newman-gateway; do
+  node --import tsx "src/scripts/test-$suite.ts" || exit 1
+done
+docker compose -p vnpt-g7-build -f compose.yaml config --quiet &&
+docker compose -p vnpt-g7-build -f compose.yaml build runner &&
+node --import tsx src/scripts/test-docker-isolation.ts --network-only &&
+node --import tsx src/scripts/test-docker-isolation.ts &&
+node --import tsx src/scripts/test-runtime-enforcement.ts --docker &&
+node --import tsx src/scripts/test-newman-normalizer.ts --docker &&
+node --import tsx src/scripts/test-result-sanitizer.ts --docker
+```
+
+Kiểm tra chỉ đọc trước và sau lượt chạy. Khi không có phiên thử khác, cả bốn danh sách phải trống. Image cục bộ được giữ lại.
+
+```bash
+for prefix in vnpt-g4- vnpt-g5-; do
+  docker ps -a --filter "name=$prefix" --format '{{.Names}} {{.Status}}'
+  docker volume ls --filter "name=$prefix" --format '{{.Name}}'
+done
+```
+
+**Giới hạn** · Chỉ nhận kết quả nội bộ từ Normalizer đã tin cậy. Kiểm tra kiểu UUID và số liệu không chứng minh nguồn gốc, cũng không nhận diện được bí mật cố tình mã hóa thành UUID hoặc số hợp lệ. Sanitizer không lọc log của tiến trình khác, không xác minh lại Backend và không thay thế Runtime Enforcement. Assertion không rỗng được thử bằng dữ liệu mô phỏng. Chưa có Service, Controller, Routes cho execution, Web Portal, database, ZAP hoặc Schemathesis. Dừng trước GĐ 8.
