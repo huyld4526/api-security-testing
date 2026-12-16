@@ -13,6 +13,7 @@ export function createScopeGateway(
   targetOrigin: string,
   scope: TestingScope,
   session?: GatewaySession,
+  backendSocket?: string,
 ): http.Server {
   const target = new URL(targetOrigin);
 
@@ -119,6 +120,8 @@ export function createScopeGateway(
       {
         method,
         headers,
+        // Trong Docker, chỉ dùng socket do Gateway cấu hình, không lấy từ request.
+        socketPath: backendSocket,
         agent: false,
         timeout: 30000,
       },

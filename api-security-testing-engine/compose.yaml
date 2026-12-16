@@ -1,0 +1,64 @@
+# Mỗi project Compose là một phiên. Không publish cổng hoặc bind mount từ host.
+x-runtime: &runtime
+  image: vnpt-engine-stage4:local
+  pull_policy: never
+  network_mode: none
+  user: "1000:1000"
+  read_only: true
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 64
+  cpus: 0.5
+  mem_limit: 256m
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+  environment:
+    HTTP_PROXY: ""
+    HTTPS_PROXY: ""
+    ALL_PROXY: ""
+    http_proxy: ""
+    https_proxy: ""
+    all_proxy: ""
+  restart: "no"
+  stop_grace_period: 3s
+
+services:
+  backend:
+    <<: *runtime
+    command: ["node", "dist/isolation/backend.js"]
+    volumes:
+      - backend-ipc:/ipc/backend
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('fs').accessSync('/ipc/backend/mock.sock')"]
+      interval: 2s
+      timeout: 3s
+      retries: 12
+  gateway:
+    <<: *runtime
+    command: ["node", "dist/isolation/gateway.js"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - edge-ipc:/ipc/edge
+      - backend-ipc:/ipc/backend:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('fs').accessSync('/ipc/edge/plan.json')"]
+      interval: 2s
+      timeout: 3s
+      retries: 12
+  runner:
+    <<: *runtime
+    build: .
+    depends_on:
+      gateway:
+        condition: service_healthy
+    volumes:
+      - edge-ipc:/ipc/edge:ro
+    # Chờ lệnh kiểm thử có thời hạn. Không nhận collection hoặc script từ host.
+    command: ["node", "-e", "setTimeout(() => process.exit(1), 180000)"]
+
+volumes:
+  backend-ipc:
+  edge-ipc:

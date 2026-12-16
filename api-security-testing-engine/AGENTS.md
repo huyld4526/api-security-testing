@@ -11,6 +11,7 @@
 - Tái sử dụng code, giữ tên file, hàm, interface và kiến trúc. Giải thích và thống nhất thay đổi kiến trúc trước khi làm. Chỉ thực hiện giai đoạn đã được duyệt.
 - Hướng dẫn bằng tiếng Việt, ghi đường dẫn, mục đích, lệnh Git Bash, file hoàn chỉnh, test case, kỳ vọng và kết quả thực tế. Vẽ sơ đồ cho luồng quan trọng.
 - Sau mỗi nhiệm vụ chạy `npm run typecheck` và test liên quan bằng `node --import tsx src/scripts/<tên>.ts`. Cập nhật docs/PROGRESS.md, phân biệt code, kết quả lịch sử, kết quả chạy mới, lỗi và việc còn lại. Chỉ đánh dấu đạt khi có bằng chứng.
+- GĐ 4 dùng `src/scripts/test-docker-isolation.ts` và `src/isolation/` với ba container Linux không nối mạng IP bên ngoài. Chạy bước `--network-only` trước. Chỉ dùng fixture script cố định trong Runner Docker sau khi kiểm chứng cô lập. Không đưa fixture thật, .env hoặc Docker socket vào container.
 
 ## Bảo mật
 - Chỉ kiểm thử hệ thống được cấp phép. Ưu tiên mock loopback. Không chạy collection thật hoặc truy cập Internet trong đợt kiểm thử GĐ 0–1. Không đọc bí mật, .env, node_modules, dist, .git khi không cần thiết. Không in token, mật khẩu, OTP, cookie, URL hoặc lỗi chứa bí mật.

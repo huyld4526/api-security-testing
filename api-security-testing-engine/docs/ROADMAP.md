@@ -15,7 +15,12 @@ Kiểm tra giới hạn kích thước, độ sâu, URL và biến động. Test
 Quản lý Gateway theo execution, xử lý cả url và url_mail. Kiểm thử collection giả lập qua mock, ghi nhận quyết định scope, redirect và đóng tài nguyên cả khi lỗi. Phân biệt 403 của Backend với Gateway. Kiểm chứng luồng ứng dụng riêng với cô lập mạng.
 
 ## 4. Docker Network Isolation và Postman Scripts
-Thống nhất mô hình mạng trước khi thêm Dockerfile, Compose và .dockerignore. Runner chỉ tiếp cận Gateway, Gateway chỉ tới Backend được duyệt. Hạn chế filesystem, bí mật, CPU, RAM và thời gian. Test request từ script, truy cập trực tiếp, mạng ngoài chính sách và khi Gateway dừng bằng mock được phép.
+Mô hình đã thống nhất dùng ba container Docker Linux với `network_mode: none`. Mỗi chặng có một Unix socket riêng. Runner chỉ thấy volume phía Gateway ở chế độ chỉ đọc. Gateway kiểm tra scope, mã một lần và kế hoạch trước khi gửi qua socket cố định của Backend mock. Không publish port hoặc mount mã nguồn, Environment thật hay Docker socket.
+
+1. Build từ lockfile và kiểm tra container thực tế, giới hạn filesystem, CPU, RAM, số tiến trình và thời gian.
+2. Chạy `test-docker-isolation.ts --network-only`, kiểm tra cả đường cho phép, kết nối bị từ chối, replay, redirect và Gateway dừng. Đối chiếu bộ đếm ở Backend.
+3. Chỉ sau khi đạt bước 2, chạy thử script cố định trong container. Mỗi lượt kiểm tra lại mạng, kể cả sau khi khởi động lại Gateway. Xác nhận `pm.sendRequest` theo đúng chính sách và không có request ngoài kế hoạch tại mock.
+4. Chạy hồi quy GĐ 0–3, ghi kết quả vào [PROGRESS.md](PROGRESS.md). Không mở quyền chạy script từ người dùng, không cấp kết nối đến hệ thống thật. Giữ luồng loopback GĐ 3 riêng với bài kiểm thử Docker.
 
 ## 5. Runner và Runtime Enforcement
 Định kiểu kết quả, timeout execution và script, phân loại lỗi, gắn observation với quyết định Gateway, bảo đảm cleanup. Kiểm thử end-to-end trong môi trường cô lập được cấp phép. Điều tra assertion thất bại lịch sử bằng log đã làm sạch.
