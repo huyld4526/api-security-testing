@@ -37,6 +37,15 @@ Mô hình đã thống nhất dùng ba container Docker Linux với `network_mod
 ## 6. Result Normalizer
 Tái sử dụng logic Runner trong src/normalizers/newman.normalizer.ts. Định nghĩa src/types/execution.types.ts gồm định danh, engine, trạng thái, thời gian, thống kê, request, assertion, scope và lỗi. Test kết quả đạt, thất bại, bỏ qua, thiếu response và bị chặn.
 
+**Kết quả ngày 17/12/2026** · Đã kiểm thử adapter Newman, giữ nguyên hợp đồng `runNewman()` của GĐ 5 tại `d900584`.
+
+1. Chuẩn hóa `NewmanResult` hoặc exception nội bộ thành `ExecutionResult`. Tách trạng thái execution, assertion, mã HTTP quan sát, mã Backend và quyết định Gateway.
+2. Từ chối dữ liệu sai cấu trúc. Đối chiếu hai bản quyết định, vị trí, bộ đếm, thời gian và mã lỗi. Bằng chứng thiếu hoặc mâu thuẫn trả INCOMPLETE. Không tự kết luận lỗ hổng.
+3. Lô tĩnh giữ NO_TESTS. Chỉ thử các trạng thái assertion có dữ liệu bằng fixture giả lập, giữ nguyên giới hạn script và target.
+4. Đạt 32/32 TC-RN và 125/125 hồi quy. Kiểm tra mạng, preflight 49/49 và 5/5 assertion trong fixture GĐ 4 đều đạt. Xem [tiến độ, mẫu JSON và lệnh chạy](PROGRESS.md).
+
+Chưa triển khai Result Sanitizer. Chờ xác nhận GĐ 7.
+
 ## 7. Result Sanitizer
 Xây dựng src/sanitizers/result.sanitizer.ts. Kiểm thử URL, query, header, cookie, token, OTP, mật khẩu giả, assertion error, stack trace và giới hạn báo cáo. Xác minh cả log lẫn kết quả trả ra đều an toàn.
 

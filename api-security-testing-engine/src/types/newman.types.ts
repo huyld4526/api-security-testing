@@ -21,11 +21,14 @@ export const reportSchema = z.strictObject({
 
 export type StaticReport = z.infer<typeof reportSchema>;
 
-export type FailureCode =
-  | "GATEWAY_BLOCKED" | "REDIRECT_BLOCKED" | "GATEWAY_UNAVAILABLE"
-  | "EVIDENCE_MISMATCH" | "UPSTREAM_ERROR" | "REQUEST_TIMEOUT"
-  | "EXECUTION_TIMEOUT" | "SCRIPT_TIMEOUT" | "NEWMAN_EXECUTION_FAILED"
-  | "ISOLATION_FAILED" | "CLEANUP_FAILED" | "INCOMPLETE_NEWMAN_RESULTS";
+// Dùng cùng danh sách cho TypeScript và kiểm tra kết quả tại runtime.
+export const failureCodes = [
+  "GATEWAY_BLOCKED", "REDIRECT_BLOCKED", "GATEWAY_UNAVAILABLE",
+  "EVIDENCE_MISMATCH", "UPSTREAM_ERROR", "REQUEST_TIMEOUT",
+  "EXECUTION_TIMEOUT", "SCRIPT_TIMEOUT", "NEWMAN_EXECUTION_FAILED",
+  "ISOLATION_FAILED", "CLEANUP_FAILED", "INCOMPLETE_NEWMAN_RESULTS",
+] as const;
+export type FailureCode = typeof failureCodes[number];
 
 export class RunnerError extends Error {
   constructor(readonly code: FailureCode) {

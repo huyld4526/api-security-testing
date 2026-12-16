@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 5 của [lộ trình](ROADMAP.md) trên Docker Linux với mock. Dừng trước GĐ 6.
+Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 6 của [lộ trình](ROADMAP.md) trên Docker Linux với mock. Dừng trước GĐ 7.
 
 ## Checklist 19 chức năng
 
@@ -18,13 +18,13 @@ Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 5 củ
 |10|Docker Network Isolation|Đạt kiểm tra mạng GĐ 4 và kiểm tra lại trong các phiên Docker GĐ 5|
 |11|Request từ Postman Scripts|5/5 assertion cho fixture cố định. Từ chối script từ input ở Runner và worker|
 |12|Tích hợp Gateway và Newman|20/20 TC-NG loopback và 20/20 TC-RE gồm 5 ca Docker GĐ 5|
-|13|Result Normalizer|Có kiểu kết quả riêng của Runner. Chưa làm Normalizer chung GĐ 6|
+|13|Result Normalizer|Newman đạt 32/32 TC-RN, gồm 30 ca cục bộ và 2 ca tích hợp Docker|
 |14|Result Sanitizer|Chưa triển khai|
 |15|Execution Service|Chưa triển khai|
 |16|Execution Controller|Chưa triển khai|
 |17|Execution Routes|Chưa triển khai|
 |18|API Web Portal|Chỉ có health endpoint|
-|19|Kiểm thử đầu cuối|Đã kiểm thử đầu cuối Runner → Gateway → Backend mock. Còn luồng Portal|
+|19|Kiểm thử đầu cuối|Đã kiểm thử đầu cuối Runner → Gateway → Backend mock → Normalizer. Còn Sanitizer và luồng Portal|
 
 ## Nhật ký
 
@@ -343,3 +343,152 @@ Bỏ `--docker` ở lệnh cuối chỉ chạy 15 ca đầu. Nếu thiếu Docke
 - Chỉ có bằng chứng cho cấu hình Docker Linux và mock trên đây. Tin cậy host, daemon Docker, image và source của Engine. Không cấp quyền chạy script ngoài fixture nội bộ. Chưa kiểm chứng Backend sản xuất hoặc việc thu hồi tài nguyên khi host bị tắt đột ngột.
 - Thư mục `reports/` có 0 file. Thiếu log đã làm sạch để truy nguyên assertion crAPI thất bại ở lần chạy 57/58. Không suy luận nguyên nhân từ 58 lời gọi tĩnh, không chạy `test-newman.ts` hay `test-newman-events.ts` với môi trường thật. Cảnh báo DEP0176 của Newman vẫn còn.
 - Chưa làm Result Normalizer GĐ 6, sanitizer tổng quát, Portal, database, ZAP hoặc Schemathesis. Dừng chờ xác nhận.
+
+### GĐ 6 · 17/12/2026 · Result Normalizer cho Newman
+
+Người dùng xác nhận GĐ 5 tại `d900584`. Đã đối chiếu HEAD cục bộ trên `feature/newman-engine`. Giữ nguyên chữ ký và dữ liệu trả về của `runNewman()`. Không thêm target, quyền script, service hoặc API.
+
+#### Luồng dữ liệu
+
+```mermaid
+flowchart TD
+    A[runNewman trong phiên Docker GĐ 5] --> B[NewmanResult hoặc exception]
+    B --> C[normalizeNewmanResult trên host]
+    C --> D{Lỗi từ Runner?}
+    D -->|Có| E[Mã lỗi được phép, thống kê null]
+    D -->|Không| F[Giới hạn JSON và Zod strict]
+    F -->|Sai cấu trúc| G[INCOMPLETE]
+    F -->|Hợp lệ| H[Đối chiếu từng request, hai bản quyết định và số đếm]
+    H -->|Thiếu hoặc mâu thuẫn| G
+    H -->|Lỗi xác nhận| I[FAILED]
+    H -->|Đủ bằng chứng| J[COMPLETED]
+```
+
+| File | Nhiệm vụ |
+|---|---|
+|`src/types/execution.types.ts`|Kiểu chung `ExecutionResult<Engine, Code>`, request, response, assertion và thống kê. Từng adapter giới hạn tên engine và mã lỗi của mình.|
+|`src/types/newman.types.ts`|Dùng `failureCodes` làm nguồn chung cho kiểu `FailureCode` và Zod. Giữ nguyên 12 mã lỗi GĐ 5.|
+|`src/normalizers/newman.normalizer.ts`|Dùng lại `boundedJson`, `maxRequests`, trường status của `observationSchema` và dữ liệu từ `summarize`. Xác thực, đối chiếu và dựng đầu ra theo danh sách trường cho phép.|
+|`src/scripts/test-newman-normalizer.ts`|Dùng `summarize` tạo fixture bằng dữ liệu giả. Hai ca Docker lấy kết quả trực tiếp từ `runNewman`.|
+|`AGENTS.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md`|Cập nhật nguyên tắc diễn giải, tiến độ, cách chạy và giới hạn.|
+
+#### Hợp đồng đầu vào và đầu ra
+
+`normalizeNewmanResult(value: unknown)` chỉ nhận kết quả nội bộ GĐ 5 hoặc lỗi bắt được khi gọi Runner. Không nhận trực tiếp Newman SDK summary, file Postman, log, object do Portal tự khai hoặc mã script. Hàm không gọi Docker, Newman, mạng hay ghi log. Ví dụ dùng sau Runner trong mã nội bộ đã có collection và environment được cấp phép.
+
+```ts
+const result = await runNewman(collection, environment).then(
+  normalizeNewmanResult,
+  normalizeNewmanResult,
+);
+```
+
+| Đầu vào | Đầu ra | Ý nghĩa |
+|---|---|---|
+|Không có ID hay timestamp tuyệt đối từ Runner|`executionId`, `engine`|Sinh UUID mới cho mỗi lần chuẩn hóa, engine cố định NEWMAN. Không dùng lại mã một lần của Gateway.|
+|`status`, `failureCode`, các bằng chứng bên dưới|`status`, `errors[]`|COMPLETED là hoàn tất chạy với bằng chứng nhất quán. FAILED là lỗi đã xác nhận. INCOMPLETE là sai cấu trúc, thiếu hoặc mâu thuẫn bằng chứng. Mỗi lỗi có code và requestIndex từ 0, null cho lỗi tổng.|
+|`duration`, `averageResponseTime`|`timing.durationMs`, `timing.averageResponseTimeMs`|Dùng giá trị từ Runner, không dựng thời điểm bắt đầu hoặc kết thúc.|
+|`requests`, `executions[]`|`summary.requests`, `requests[]`|Đếm lại trạng thái từng request. `transportFailed` giữ nghĩa riêng của bộ đếm Newman. Request có index, method, status và response gồm statusCode, timeMs. Thiếu response trả null.|
+|`gateway.events[]`, `executions[].gateway`|`requests[].scope`, `summary.scope`|Đối chiếu vị trí, quyết định và mã Backend. Thiếu hoặc khác nhau trả scope null và tăng unknown. Không gán lại quyết định bằng HTTP status.|
+|`assertions`, `executions[].assertions`|`summary.assertions`, `requests[].assertions`|Runner tĩnh trả NO_TESTS và mảng rỗng. Trường không có bằng chứng dùng null. Mọi assertion chèn thêm vào NewmanResult tĩnh làm kết quả INCOMPLETE.|
+|`RunnerError`, lỗi đầu vào hoặc exception khác|`errors[].code`|Chỉ giữ mã đã biết, lỗi không xác định trả UNKNOWN_RUNNER_ERROR. Không trả thông báo, stack trace hoặc lỗi Zod.|
+
+`normalizeNewmanAssertions(counts, statuses)` kiểm tra riêng các bộ đếm total, passed, failed, skipped với từng trạng thái PASSED, FAILED, SKIPPED. Khi mọi assertion bị bỏ qua, trả SKIPPED. Nếu vừa đạt vừa bỏ qua, trả PARTIAL. Có thất bại thì trả FAILED. Dữ liệu thiếu hoặc lệch trả null. Các trạng thái có assertion chỉ được thử với dữ liệu giả, không mở quyền thực thi script.
+
+Một HTTP 403 do Backend trả có thể đi cùng ALLOWED và NO_TESTS. Khi Gateway chặn redirect, mã quan sát là 403 và mã Backend là 3xx. Với lỗi kết nối hoặc timeout do Gateway trả 502 hoặc 504, mã Backend là null. Không gắn kết luận bảo mật hoặc mức độ nghiêm trọng chỉ dựa trên HTTP status hay assertion.
+
+#### Ví dụ kết quả giả lập
+
+Dữ liệu lấy từ `summarize` rồi gọi `normalizeNewmanResult` với một response 403 từ Backend giả lập. UUID là định danh của lần chuẩn hóa mẫu.
+
+```json
+{
+  "executionId": "5d948764-413f-4e87-9b35-c33a59968778",
+  "engine": "NEWMAN",
+  "status": "COMPLETED",
+  "timing": {
+    "durationMs": 25,
+    "averageResponseTimeMs": 12
+  },
+  "summary": {
+    "requests": {
+      "total": 1,
+      "completed": 1,
+      "failed": 0,
+      "incomplete": 0,
+      "transportFailed": 0
+    },
+    "assertions": {
+      "status": "NO_TESTS",
+      "total": 0,
+      "passed": 0,
+      "failed": 0,
+      "skipped": 0
+    },
+    "scope": {
+      "allowed": 1,
+      "blocked": 0,
+      "redirectBlocked": 0,
+      "unknown": 0
+    }
+  },
+  "requests": [
+    {
+      "index": 0,
+      "method": "GET",
+      "status": "COMPLETED",
+      "response": {
+        "statusCode": 403,
+        "timeMs": 12
+      },
+      "scope": {
+        "decision": "ALLOWED",
+        "backendStatusCode": 403
+      },
+      "assertions": []
+    }
+  ],
+  "errors": []
+}
+```
+
+#### Kiểm thử và xử lý lỗi
+
+| Test case | Nội dung | Kết quả |
+|---|---|---|
+|TC-RN-01–03|Lô tĩnh không có assertion, HTTP 403/404/500/502/504 do Backend trả, thứ tự và thời gian 0 ms|3/3|
+|TC-RN-04–08|Gateway chặn 400/403, chặn redirect 302/307, mất kết nối, timeout 504 và timeout chưa nhận response|5/5|
+|TC-RN-09–12|Thiếu response, thiếu quyết định, log trùng, đảo, thừa, thiếu hoặc mâu thuẫn với request|4/4|
+|TC-RN-13–17|Số đếm sai, lỗi toàn cục, mã lỗi không khớp, quyết định giả và thời gian mâu thuẫn|5/5|
+|TC-RN-18–21|Sai cấu trúc, sai kiểu, vòng tham chiếu, getter, giới hạn lô, chống sao chép dữ liệu ngoài danh sách và assertion tự thêm|4/4|
+|TC-RN-22–25|Tổng hợp assertion giả lập đạt, thất bại, bỏ qua, một phần, thiếu dữ liệu và sai số đếm|4/4|
+|TC-RN-26–30|RunnerError, exception lạ, dữ liệu qua JSON, tính bất biến, quan sát sai kế hoạch hoặc bị thiếu|5/5|
+|TC-RN-31|Docker qua runNewman, HTTP 200 và 403 Backend cùng ALLOWED, COMPLETED, NO_TESTS|1/1|
+|TC-RN-32|Docker qua runNewman, mã quan sát 403, 502, 504, 200. Lô FAILED, lần lượt REDIRECT_BLOCKED, UPSTREAM_ERROR và REQUEST_TIMEOUT rồi phục hồi|1/1|
+
+- Khi typecheck lần đầu, TS2322 phát hiện statusCode có thể null. Sửa phép kiểm tra ngay tại chỗ dựng response. Không tạo mã HTTP giả khi không có phản hồi.
+- Khi mở rộng TC-RN-17, tái hiện 29/30 ca cục bộ. Hai request tuần tự 12 ms mỗi request được chấp nhận với tổng 15 ms. Đã kiểm tra tổng thời gian phản hồi so với duration và thu hẹp sai số trung bình. Chỉ nhận trung bình khớp trong sai số nhỏ hơn 0,000001 ms hoặc làm tròn đến số nguyên gần nhất hay lấy phần nguyên. Kiểm tra lại cả trường hợp 12 ms bị khai thành 13 ms.
+- Typecheck, build TypeScript, build Docker thành công. Hồi quy 125/125 gồm Scope 8, Collection 9, Input 13, Resolver 14, Postman 21, Gateway 20, Newman–Gateway 20 và Runtime Enforcement 20. Kiểm tra tĩnh 49/49 ALLOWED. Kiểm tra mạng trước fixture script, 5/5 assertion đạt, Backend [2, 2, 1, 1], ngoài kế hoạch 0. Không chạy collection thật.
+- Sau sửa, Normalizer đạt 30/30 cục bộ và 32/32 khi thêm Docker. Tổng 157/157 ca riêng biệt. Không cộng preflight, 5 assertion fixture hoặc lượt chạy lại. Sau kiểm thử còn 0 container và 0 volume có tiền tố vnpt-g4- và vnpt-g5-. Giữ image local của GĐ 5.
+
+#### Chạy lại bằng Git Bash tại thư mục Engine
+
+Cần dependency Node, Docker Linux cục bộ, bộ fixture GĐ 3 đã rà soát và nguồn build hoặc cache tin cậy. Các lệnh chạy đúng tên từng script để tránh gọi nhầm script dùng môi trường thật.
+
+```bash
+export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
+npm run typecheck && npm run build || exit 1
+for suite in scope collection-cases input collection variable-resolver postman-validation scope-gateway newman-gateway; do
+  node --import tsx "src/scripts/test-$suite.ts" || exit 1
+done
+docker compose -p vnpt-g6-build -f compose.yaml config --quiet &&
+docker compose -p vnpt-g6-build -f compose.yaml build runner &&
+node --import tsx src/scripts/test-docker-isolation.ts --network-only &&
+node --import tsx src/scripts/test-docker-isolation.ts &&
+node --import tsx src/scripts/test-runtime-enforcement.ts --docker &&
+node --import tsx src/scripts/test-newman-normalizer.ts --docker
+```
+
+Chạy riêng 30 ca cục bộ bằng `node --import tsx src/scripts/test-newman-normalizer.ts`. Trong sandbox lần này, tsx lỗi uv_os_get_passwd và Docker bị từ chối truy cập. Đã chạy lại ngoài sandbox. Cảnh báo DEP0176 của Newman vẫn còn.
+
+**Giới hạn** · Normalizer kiểm tra tính nhất quán trong kết quả nội bộ. Bằng chứng từ Backend do Runner GĐ 5 đối chiếu trước đó. Không dùng báo cáo JSON do bên ngoài cung cấp làm chứng nhận nguồn gốc. Chưa có dữ liệu assertion không rỗng trong Runner tĩnh, chưa có log sạch để điều tra lần crAPI 57/58 lịch sử. Chưa triển khai Result Sanitizer, Portal, service, database, ZAP hoặc Schemathesis. Dừng chờ xác nhận GĐ 7.
