@@ -56,10 +56,17 @@ Xây dựng src/sanitizers/result.sanitizer.ts. Kiểm thử URL, query, header,
 3. Đạt 36/36 TC-RS và 157/157 hồi quy. Preflight 49/49, mạng Docker và 5/5 assertion fixture đều đạt. Xem [ví dụ trước và sau, giới hạn và lệnh chạy](PROGRESS.md).
 4. Sau gián đoạn, đã đối chiếu và dọn đúng phiên Compose cũ theo nhãn của workspace. Nghiệm thu lại đạt 193/193 ca. Trước và sau lượt Docker mới đều còn 0 container và 0 volume kiểm thử.
 
-Dừng chờ xác nhận trước GĐ 8. Chưa mở thêm quyền thực thi hoặc phạm vi target.
+Người dùng đã nghiệm thu và xác nhận GĐ 7 tại commit `5df3983`.
 
 ## 8. Execution Service, Controller và Routes
-Service điều phối input → scope đã duyệt → preflight → execution cô lập → normalize → sanitize → cleanup. Controller ánh xạ HTTP và lỗi an toàn. Routes gắn phân quyền vào app.ts. Đối chiếu hợp đồng Web Portal trước khi chốt POST /api/executions. Test quyền truy cập, input sai, scope bị từ chối và execution hợp lệ.
+Service điều phối input → scope đã duyệt → preflight → execution cô lập và cleanup → normalize → sanitize. Controller ánh xạ HTTP và lỗi an toàn. Routes gắn kiểm tra quyền vào app.ts. Kiểm thử quyền truy cập, input sai, scope bị từ chối và execution hợp lệ.
+
+**Kết quả ngày 17/12/2026** · Đã kiểm thử GĐ 8 trên nền `5df3983` bằng HTTP loopback và Docker Linux mock.
+
+1. `POST /api/executions` đồng bộ, mặc định tắt, chỉ nhận NEWMAN với khóa cục bộ và scope mock do Engine cấp. Giữ nguyên health. Xem [hợp đồng bàn giao cho Cặp 1](API-CONTRACT.md).
+2. Service cấp một ID cho phiên, giữ chỗ cho đến khi Runner hoàn tất và dọn Docker. Sau lỗi cleanup, dừng nhận phiên. Chỉ xuất báo cáo đã qua Sanitizer, phân biệt lỗi HTTP với trạng thái thực thi và quyết định Gateway.
+3. Typecheck, Build, Docker Build đạt. [Nhật ký](PROGRESS.md) ghi 193/193 hồi quy và 34/34 TC-EX gồm 4 ca HTTP qua Docker. Kiểm tra tài nguyên cuối lượt còn 0 container và 0 volume thử nghiệm.
+4. Chưa thống nhất danh tính, quyền theo dự án và ánh xạ scope với Portal thật. Dừng chờ xác nhận trước GĐ 9.
 
 ## 9. Kiểm thử đầu cuối và tài liệu
 Tổng hợp unit, integration, regression, E2E và Portal. Xác minh validation, enforcement, script, redirect, isolation, timeout, giới hạn tài nguyên và sanitizer. Cấu hình npm test, hoàn thiện README, sơ đồ, PROGRESS và báo cáo kết quả cùng các giới hạn còn lại.

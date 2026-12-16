@@ -2,11 +2,11 @@
 
 ## Kiến trúc
 - Node.js, TypeScript strict, ESM NodeNext, Express, Newman, Zod. Import nội bộ dùng đuôi `.js` và `import type` khi thích hợp.
-- `src/server.ts` khởi động `src/app.ts`. Hiện Express chỉ có GET /api/health.
+- `src/server.ts` khởi động `src/app.ts` trên IPv4 loopback. GET /api/health giữ nguyên. POST /api/executions đồng bộ chỉ dành cho mock cục bộ. Hợp đồng và mẫu dữ liệu ở `docs/API-CONTRACT.md`.
 - `src/config/scope.config.ts` định nghĩa defaultScope. `src/validators` kiểm tra input, collection và scope. Preflight dùng `src/utils/variable-resolver.ts`. Gateway HTTP trong `src/gateways` dùng chung validateScope.
 - `src/runners/newman.runner.ts` kiểm tra input, preflight và chỉ chạy kế hoạch tĩnh qua `src/isolation/execution.ts` trong Docker Linux. Mỗi phiên dùng Runner → Gateway → Backend mock, hai socket Unix riêng, không có mạng IP bên ngoài. Không tự chuyển sang chạy trên host khi có lỗi. `src/gateways/gateway-session.ts` phục vụ kiểm thử loopback GĐ 3.
-- Sau Runner, `src/normalizers/newman.normalizer.ts` nhận NewmanResult hoặc exception nội bộ và trả ExecutionResult định nghĩa trong `src/types/execution.types.ts`. Dùng mã lỗi giới hạn theo engine. Giữ nguyên hợp đồng runNewman. `src/sanitizers/result.sanitizer.ts` lọc báo cáo đã chuẩn hóa trên host. Chưa tích hợp service.
-- Luồng dự kiến là routes → controller → service → validation → Runner cô lập qua Gateway → normalizer → sanitizer. Dùng kiểu chung trong `src/types`, tách chi tiết từng công cụ. Chưa triển khai ZAP, Schemathesis hoặc cơ sở dữ liệu riêng.
+- `src/routes/execution.routes.ts` kiểm tra truy cập trước khi đọc JSON. `src/controllers/execution.controller.ts` ánh xạ kết quả và lỗi HTTP. `src/services/execution.service.ts` nhận scope từ host, kiểm tra input, cấp một UUID v4, gọi runNewman, chuẩn hóa và lọc kết quả. Chỉ hỗ trợ NEWMAN, scope GET của mock trong `src/isolation/contract.ts`.
+- Sau Runner, `src/normalizers/newman.normalizer.ts` nhận NewmanResult hoặc exception nội bộ và trả ExecutionResult định nghĩa trong `src/types/execution.types.ts`. Truyền ID do Service cấp, chỉ tự sinh khi gọi độc lập. Dùng mã lỗi giới hạn theo engine. Giữ nguyên hợp đồng runNewman. `src/sanitizers/result.sanitizer.ts` lọc báo cáo đã chuẩn hóa trên host. Chưa triển khai ZAP, Schemathesis hoặc cơ sở dữ liệu riêng.
 
 ## Quy trình
 - Đầu nhiệm vụ đọc file này, docs/PROGRESS.md, phần liên quan trong docs/ROADMAP.md và source cần thiết. Kiểm tra git status, bảo toàn thay đổi người dùng kể cả untracked. Không tự chuyển branch, commit hoặc push.
@@ -17,6 +17,7 @@
 - GĐ 5 kiểm tra `src/scripts/test-runtime-enforcement.ts --docker` sau khi build image và kiểm tra mạng. Đối chiếu kế hoạch với quan sát Newman, quyết định Gateway và dấu vết tại Backend mock. Giữ script từ input ở trạng thái tắt.
 - GĐ 6 chạy `node --import tsx src/scripts/test-newman-normalizer.ts` cho ca cục bộ. Thêm `--docker` sau kiểm tra mạng để kiểm thử cả đường đi từ Runner đến Normalizer.
 - GĐ 7 chạy `node --import tsx src/scripts/test-result-sanitizer.ts` và thêm `--docker` sau kiểm tra mạng để kiểm thử Runner → Normalizer → Sanitizer. Chỉ dùng dữ liệu nhạy cảm giả lập trong fixture.
+- GĐ 8 chạy `node --import tsx src/scripts/test-execution-api.ts` cho 30 ca cục bộ, thêm `--docker` sau kiểm tra mạng để chạy tổng cộng 34 ca. Bộ test tự sinh khóa trong bộ nhớ, tự mở HTTP loopback và so sánh tài nguyên Docker trước và sau. Chạy tuần tự các bộ Docker.
 - Khi tiếp tục sau gián đoạn, kiểm đếm container và volume phiên thử trước và sau khi chạy. Nếu còn tài nguyên, đối chiếu nhãn project, đường dẫn Compose và trạng thái container trước khi dọn riêng phiên tạm đã dừng.
 
 ## Bảo mật
@@ -26,3 +27,5 @@
 - Giới hạn thời gian, tài nguyên, quyền đọc file và mạng của execution. Làm sạch dữ liệu trước khi ghi log, lưu hoặc trả cho Portal.
 - Phân biệt execution, assertion, HTTP và scope. COMPLETED chỉ xác nhận luồng thực thi. Lô tĩnh có NO_TESTS. Không suy luận lỗ hổng từ HTTP hoặc assertion. Thiếu bằng chứng bắt buộc hay dữ liệu mâu thuẫn phải trả INCOMPLETE. Không đưa kết quả thô, lỗi gốc hoặc dữ liệu từ collection vào log và đầu ra.
 - Chỉ xuất bản sao từ `sanitizeResult` của kết quả nội bộ. Nếu hàm trả `null`, dừng xuất và không dùng nguồn làm dự phòng. Không ghi lỗi Zod, message, stack hay trường mở rộng. Khi bổ sung engine hoặc trường mới, khai báo tường minh giá trị được phép và kiểm thử giới hạn, tính bất biến và idempotence.
+- API chỉ mở khi có `ENGINE_LOCAL_EXECUTION_TOKEN` đúng định dạng. Không lưu khóa trong Git hoặc frontend. Không nhận đường dẫn file, scope, executionId, tham số timeout hay tùy chọn chạy từ client. Chưa cho phép kết nối Portal thật hoặc đưa API ra mạng.
+- Giới hạn một phiên cho Service dùng chung. HTTP 504 hoặc mất kết nối không được nhả chỗ trước khi Runner kết thúc cleanup. Nếu CLEANUP_FAILED, khóa phiên tiếp theo và kiểm tra tài nguyên. HTTP 200 có thể chứa COMPLETED, FAILED hoặc INCOMPLETE.

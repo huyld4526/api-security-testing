@@ -78,30 +78,30 @@ export function normalizeNewmanAssertions(counts: unknown, statuses: unknown): {
   return { summary: { status, total, passed, failed, skipped }, items };
 }
 
-function unavailable(code: ResultCode): NormalizedNewmanResult {
+function unavailable(code: ResultCode, executionId: string): NormalizedNewmanResult {
   const incomplete = code === "INVALID_RESULT" || code === "EVIDENCE_MISMATCH" ||
     code === "INCOMPLETE_NEWMAN_RESULTS";
   return {
-    executionId: randomUUID(), engine: "NEWMAN", status: incomplete ? "INCOMPLETE" : "FAILED",
+    executionId, engine: "NEWMAN", status: incomplete ? "INCOMPLETE" : "FAILED",
     timing: { durationMs: null, averageResponseTimeMs: null },
     summary: { requests: null, assertions: null, scope: null },
     requests: [], errors: [{ requestIndex: null, code }],
   };
 }
 
-function fromError(error: Error): NormalizedNewmanResult {
+function fromError(error: Error): ResultCode {
   if (error instanceof RunnerError) {
     const code = failure.safeParse(error.code);
-    return unavailable(code.success ? code.data : "UNKNOWN_RUNNER_ERROR");
+    return code.success ? code.data : "UNKNOWN_RUNNER_ERROR";
   }
-  if (error.message === "PREFLIGHT_BLOCKED") return unavailable("PREFLIGHT_BLOCKED");
+  if (error.message === "PREFLIGHT_BLOCKED") return "PREFLIGHT_BLOCKED";
   if ([
     "INVALID_LOCAL_INPUT", "INPUT_VALIDATION_FAILED", "POSTMAN_SCRIPTS_DISABLED",
     "UNSUPPORTED_AUTH", "UNSUPPORTED_REQUEST_OPTIONS", "UNSUPPORTED_HEADERS", "INVALID_HEADER",
     "UNSUPPORTED_BODY", "PLAN_MISMATCH", "PROXY_NOT_SUPPORTED", "ISOLATED_SCOPE_REQUIRED",
     "INVALID_EXECUTION_PLAN",
-  ].includes(error.message)) return unavailable("INPUT_REJECTED");
-  return unavailable("UNKNOWN_RUNNER_ERROR");
+  ].includes(error.message)) return "INPUT_REJECTED";
+  return "UNKNOWN_RUNNER_ERROR";
 }
 
 // Đối chiếu theo giá trị để cả kết quả đã qua JSON vẫn kiểm tra được.
@@ -150,7 +150,7 @@ export function matchesNewmanTiming(times: number[], duration: number, average: 
     average === Math.round(expected) || average === Math.floor(expected);
 }
 
-function normalizeReport(result: NewmanResult): NormalizedNewmanResult {
+function normalizeReport(result: NewmanResult, executionId: string): NormalizedNewmanResult {
   const { executions, gateway, requests: stats, failureCode } = result;
   const assertions = normalizeNewmanAssertions(result.assertions, executions.flatMap(e => e.assertions));
   const errors: NormalizedNewmanResult["errors"] = [];
@@ -206,7 +206,7 @@ function normalizeReport(result: NewmanResult): NormalizedNewmanResult {
   }
 
   return {
-    executionId: randomUUID(),
+    executionId,
     engine: "NEWMAN",
     status: mismatch || incomplete ? "INCOMPLETE" : errors.length ? "FAILED" : "COMPLETED",
     timing: { durationMs: result.duration, averageResponseTimeMs: timesMatch ? result.averageResponseTime : null },
@@ -224,13 +224,18 @@ function normalizeReport(result: NewmanResult): NormalizedNewmanResult {
 
 // Chỉ nhận kết quả từ Runner hoặc exception khi gọi Runner.
 // Không gọi Newman, Docker hoặc mạng trong bước chuẩn hóa.
-export function normalizeNewmanResult(value: unknown): NormalizedNewmanResult {
+export function normalizeNewmanResult(
+  value: unknown,
+  // Service cấp ID trước khi chạy. Các lời gọi độc lập GĐ 6 vẫn tự cấp ID.
+  executionId: string = randomUUID(),
+): NormalizedNewmanResult {
+  if (!z.uuidv4().safeParse(executionId).success) throw new Error("INVALID_EXECUTION_ID");
   try {
-    if (value instanceof Error) return fromError(value);
+    if (value instanceof Error) return unavailable(fromError(value), executionId);
     const parsed = boundedJson.pipe(resultSchema).safeParse(value);
-    return parsed.success ? normalizeReport(parsed.data) : unavailable("INVALID_RESULT");
+    return parsed.success ? normalizeReport(parsed.data, executionId) : unavailable("INVALID_RESULT", executionId);
   } catch {
     // Không trả lỗi phân tích dữ liệu, thông báo hoặc stack trace gốc.
-    return unavailable("INVALID_RESULT");
+    return unavailable("INVALID_RESULT", executionId);
   }
 }

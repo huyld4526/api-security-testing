@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 7 của [lộ trình](ROADMAP.md) trên Docker Linux với mock. Dừng trước GĐ 8.
+Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 8 của [lộ trình](ROADMAP.md) qua HTTP loopback và Docker Linux mock. 227/227 ca riêng biệt. [Hợp đồng API thử nghiệm](API-CONTRACT.md). Dừng trước GĐ 9.
 
 ## Checklist 19 chức năng
 
@@ -20,11 +20,11 @@ Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 7 củ
 |12|Tích hợp Gateway và Newman|20/20 TC-NG loopback và 20/20 TC-RE gồm 5 ca Docker GĐ 5|
 |13|Result Normalizer|Newman đạt 32/32 TC-RN, gồm 30 ca cục bộ và 2 ca tích hợp Docker|
 |14|Result Sanitizer|Newman đạt 36/36 TC-RS, gồm 34 ca cục bộ và 2 ca tích hợp Docker|
-|15|Execution Service|Chưa triển khai|
-|16|Execution Controller|Chưa triển khai|
-|17|Execution Routes|Chưa triển khai|
-|18|API Web Portal|Chỉ có health endpoint|
-|19|Kiểm thử đầu cuối|Đạt luồng Runner → Gateway → Backend mock → Normalizer → Sanitizer. Còn luồng API và Portal|
+|15|Execution Service|Đạt trên mock. Một ID, kiểm tra input, Runner, Normalizer, Sanitizer, giới hạn đồng thời và chờ cleanup|
+|16|Execution Controller|Đạt với JSON an toàn, mã HTTP tách khỏi kết quả target, xử lý lỗi và mất kết nối|
+|17|Execution Routes|Đạt POST /api/executions cục bộ, kiểm tra khóa trước JSON, giới hạn 2 MiB, giữ GET /api/health|
+|18|API Web Portal|Đã có hợp đồng thử nghiệm và HTTP mock. Chờ thống nhất phân quyền và tích hợp Portal thật|
+|19|Kiểm thử đầu cuối|Đạt HTTP → Docker mock → báo cáo đã lọc, timeout và ngắt kết nối. Chưa kiểm thử với Portal thật, chưa làm GĐ 9|
 
 ## Nhật ký
 
@@ -653,3 +653,83 @@ done
 ```
 
 **Giới hạn** · Chỉ nhận kết quả nội bộ từ Normalizer đã tin cậy. Kiểm tra kiểu UUID và số liệu không chứng minh nguồn gốc, cũng không nhận diện được bí mật cố tình mã hóa thành UUID hoặc số hợp lệ. Sanitizer không lọc log của tiến trình khác, không xác minh lại Backend và không thay thế Runtime Enforcement. Assertion không rỗng được thử bằng dữ liệu mô phỏng. Chưa có Service, Controller, Routes cho execution, Web Portal, database, ZAP hoặc Schemathesis. Dừng trước GĐ 8.
+
+### GĐ 8 · 17/12/2026 · Execution Service, Controller, Routes và API mock
+
+Đã đối chiếu commit GĐ 7 `5df3983` trên `feature/newman-engine`. Giữ nguyên các file untracked có từ đầu. Không đổi nhánh, commit, push hoặc merge. Không sửa cấu hình cô lập Docker, scope, Runner, quyền script, Sanitizer hay hợp đồng ExecutionResult.
+
+#### Kiến trúc và thay đổi
+
+Chọn POST đồng bộ vì Runner đã đợi kết quả, đối chiếu bằng chứng và hạ phiên Docker trước khi trả về. API bất đồng bộ cần thêm lưu trạng thái, quản lý chủ phiên, polling và xử lý vòng đời job. Xem [sơ đồ, schema, mã lỗi và mẫu JSON](API-CONTRACT.md). Chưa có hợp đồng phân quyền Web Portal thật.
+
+| File | Mục đích |
+|---|---|
+|`src/services/execution.service.ts` mới|Kiểm tra JSON và input Postman, cấp một UUID v4 khi nhận phiên. Dùng scope phía host, gọi runNewman, Normalizer và Sanitizer. Một chỗ thực thi, đợi tối đa 150 giây ở HTTP. Khóa lượt sau khi cleanup thất bại|
+|`src/controllers/execution.controller.ts` mới|Ánh xạ kết quả và lỗi sang HTTP. Chỉ trả result đã lọc hoặc error gồm code và executionId. Bỏ qua socket đã đóng|
+|`src/routes/execution.routes.ts` mới|Kiểm tra loopback, khóa và quyền trước khi đọc JSON. Chặn body nén, query và body vượt 2 MiB. Chuyển lỗi parser về mã tĩnh|
+|`src/app.ts`, `src/server.ts`|Mount route, giữ health, giới hạn thời gian nhận HTTP, bỏ khóa khỏi môi trường dùng cho tiến trình con|
+|`src/normalizers/newman.normalizer.ts`|Nhận ID tùy chọn từ Service trên cả đường thành công và lỗi. Giữ cách tự cấp ID khi gọi độc lập|
+|`src/scripts/test-execution-api.ts` mới|TC-EX-01–34 với khóa ngẫu nhiên, HTTP cổng động, dữ liệu giả, 4 ca Docker. Kiểm tra container và volume trước và sau từng ca tích hợp|
+|`docs/API-CONTRACT.md` mới, `AGENTS.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md`|Ghi phạm vi local, quy tắc bảo mật, hợp đồng cho Cặp 1, lệnh kiểm thử và bằng chứng|
+
+#### Kiểm thử GĐ 8
+
+| Ca | Nội dung | Đạt |
+|---|---|---|
+|TC-EX-01–03|Scope và dữ liệu được tách khỏi nguồn, ID duy nhất xuyên suốt, chặn đường dẫn file và JSON sai|3/3|
+|TC-EX-04–07|Health, API mặc định tắt, thiếu hoặc trùng Authorization, khóa sai và header chuyển tiếp|4/4|
+|TC-EX-08–11|Method, query, đường dẫn con, media type, nén, JSON sai và HTTP 413 trước Service|4/4|
+|TC-EX-12–15|Chặn engine, scope và ID tự khai, Collection hoặc Environment sai, preflight và tính năng tĩnh của Runner thật|4/4|
+|TC-EX-16–19|RunnerError, khóa khi cleanup lỗi, INCOMPLETE, exception lạ hoặc throw object|4/4|
+|TC-EX-20–23|Sanitizer null, đổi ID, exception tại Normalizer, Sanitizer hoặc Controller. Không có dữ liệu thô trong response|4/4|
+|TC-EX-24–27|Đồng thời, timeout, lỗi muộn, ngắt sau khi nhận phiên và hủy khi đang upload|4/4|
+|TC-EX-28–30|JSON quá sâu, khóa prototype, lỗi proxy trên host và giám sát console|3/3|
+|TC-EX-31|HTTP qua Docker. Backend trả 200 và 403. Cả hai ALLOWED, COMPLETED và NO_TESTS|1/1|
+|TC-EX-32|HTTP 200 mang báo cáo FAILED. Chặn redirect 302 thành 403, mất kết nối 502 rồi phục hồi 200|1/1|
+|TC-EX-33|Rút thời gian chờ HTTP xuống 150 ms cho test. HTTP 504 và 429 khi phiên còn chạy. Đợi Runner thật kết thúc, đối chiếu cùng UUID và tài nguyên|1/1|
+|TC-EX-34|Ngắt client sau khi quan sát container được tạo. Phiên mới bị từ chối 429. Đợi Runner thật hoàn tất và so sánh tên container, volume|1/1|
+
+#### Bằng chứng và vấn đề phát hiện
+
+- Typecheck, build TypeScript và Docker Compose build runner thành công. Bản biên dịch đạt 30/30 ca cục bộ. Chạy tsx với `--docker` đạt 34/34 trong 92.807,9164 ms, 0 fail, 0 hủy và 0 bỏ qua.
+- Hồi quy đạt 193/193 gồm Scope 8, Collection 9, Input 13, Resolver 14, Postman 21, Scope Gateway 20, Newman–Gateway 20, Runtime Enforcement 20, Normalizer 32 và Sanitizer 36. Tổng 227/227 ca riêng biệt. Preflight tĩnh 49/49 ALLOWED. Không chạy collection thật.
+- Kiểm tra mạng trước script. Docker ở chế độ none, không có tuyến ngoài, không chuyển thẳng đến Backend khi Gateway dừng. Fixture cố định đạt 5/5 assertion. Mock đếm [2, 2, 1, 1] và 0 ngoài kế hoạch. Trước kiểm thử, sau hồi quy và sau GĐ 8 đều còn 0 container, 0 volume với cả hai tiền tố vnpt-g4- và vnpt-g5-. Giữ image local.
+- Kiểm tra bổ sung ngoài số ca trên. Khởi động bản build trên cổng động với khóa tạo trong bộ nhớ, xác minh bind loopback, giới hạn HTTP, loại biến khóa khỏi môi trường, health 200, thiếu quyền 401, có quyền nhưng body rỗng trường 400. Đọc ba mẫu JSON từ tài liệu, chạy prepareNewman cho request, kiểm tra response qua Sanitizer và đối chiếu mã lỗi mẫu.
+- Runner nội bộ có thể đọc đường dẫn file. Chỉ nhận object trên API. Bỏ parser JSON toàn cục ở app để xác thực trước khi đọc body và tránh trả lỗi parser mặc định. Normalizer trước đây tự cấp ID mỗi lần gọi, nay dùng ID cấp lúc nhận phiên. Hết giờ chờ chỉ kết thúc phản hồi, việc nhả chỗ phụ thuộc vào promise thật của Runner.
+- Khi xây dựng ca header trùng, typecheck báo TS2322 vì kiểu header Authorization chỉ nhận chuỗi đơn. Đã sửa kiểu dữ liệu của helper kiểm thử để gửi được mảng header trùng qua HTTP thật. Sandbox chặn Docker và tsx báo uv_os_get_passwd. Đã chạy lại ngoài sandbox với Docker Linux cục bộ.
+
+#### Git Bash tại thư mục Engine
+
+Cần dependency Node đã cài, Docker Linux, cache hoặc nguồn build được phép và các script, fixture cục bộ GĐ 3. Các file test cũ chưa được Git theo dõi nên bản clone sạch có thể thiếu chúng. Không đưa collection thật hoặc bí mật vào Git. Chạy tuần tự và không khởi động một phiên Engine khác trong lúc đối chiếu tài nguyên. Không cần tự đặt khóa hoặc chạy server riêng.
+
+```bash
+export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
+npm run typecheck && npm run build || exit 1
+node --import tsx src/scripts/test-execution-api.ts || exit 1
+
+# Chỉ hiển thị tổng kết từ các script cũ có thể in dữ liệu của fixture
+set -o pipefail
+for suite in scope collection-cases input collection; do
+  node --import tsx "src/scripts/test-$suite.ts" 2>&1 |
+    grep -E '^(Total( Requests)?|Passed|Failed|Allowed Requests|Blocked Requests|Final Result):' || exit 1
+done
+for suite in variable-resolver postman-validation scope-gateway newman-gateway; do
+  node --import tsx "src/scripts/test-$suite.ts" || exit 1
+done
+
+docker compose -p vnpt-g8-build -f compose.yaml config --quiet &&
+docker compose -p vnpt-g8-build -f compose.yaml build runner &&
+node --import tsx src/scripts/test-docker-isolation.ts --network-only &&
+node --import tsx src/scripts/test-docker-isolation.ts &&
+node --import tsx src/scripts/test-runtime-enforcement.ts --docker &&
+node --import tsx src/scripts/test-newman-normalizer.ts --docker &&
+node --import tsx src/scripts/test-result-sanitizer.ts --docker &&
+node --import tsx src/scripts/test-execution-api.ts --docker || exit 1
+
+for prefix in vnpt-g4- vnpt-g5-; do
+  docker ps -a --filter "name=$prefix" --format '{{.Names}} {{.Status}}'
+  docker volume ls --filter "name=$prefix" --format '{{.Name}}'
+done
+```
+
+**Giới hạn** · Chỉ HTTP loopback từ backend mock được tin cậy, khóa dùng chung cục bộ, scope GET dưới /api. Chưa xác minh quyền người dùng hoặc tích hợp Portal thật. Timeout thử bằng mốc ngắn, lỗi cleanup giả lập, không tắt cưỡng bức Docker hoặc host. Giới hạn đồng thời trong một instance Service. Sau 504 hoặc mất kết nối, phiên có thể vẫn chạy, không có chức năng truy xuất báo cáo về sau. Dừng chờ xác nhận trước GĐ 9.
