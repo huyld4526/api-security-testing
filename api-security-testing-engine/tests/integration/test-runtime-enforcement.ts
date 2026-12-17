@@ -2,17 +2,17 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import newman, { type NewmanRunOptions } from "newman";
-import { withScopeGateways } from "../gateways/gateway-session.js";
+import { withScopeGateways } from "../../src/gateways/gateway-session.js";
 
-import { origin, scope } from "../isolation/contract.js";
-import { dockerProject } from "../isolation/docker-project.js";
-import { executePrepared, installPlan, withProject } from "../isolation/execution.js";
-import { batch, limits, maxRequests, registration, type Batch } from "../isolation/plan.js";
-import { runStaticCollection } from "../runners/newman-runtime.js";
-import { runNewman, summarize } from "../runners/newman.runner.js";
-import type { PostmanCollection, PostmanItem } from "../types/collection.types.js";
-import type { GatewayEvent } from "../types/gateway.types.js";
-import type { StaticReport } from "../types/newman.types.js";
+import { origin, scope } from "../../src/isolation/contract.js";
+import { dockerProject } from "../../src/isolation/docker-project.js";
+import { executePrepared, installPlan, withProject } from "../../src/isolation/execution.js";
+import { batch, limits, maxRequests, registration, type Batch } from "../../src/isolation/plan.js";
+import { runStaticCollection } from "../../src/runners/newman-runtime.js";
+import { runNewman, summarize } from "../../src/runners/newman.runner.js";
+import type { PostmanCollection, PostmanItem } from "../../src/types/collection.types.js";
+import type { GatewayEvent } from "../../src/types/gateway.types.js";
+import type { StaticReport } from "../../src/types/newman.types.js";
 
 const env = { values: [
   { key: "url", value: origin },

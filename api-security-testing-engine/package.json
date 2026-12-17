@@ -4,11 +4,21 @@
   "description": "",
   "main": "dist/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --import tsx tests/run.ts local",
+    "test:unit": "node --import tsx tests/run.ts unit",
+    "test:integration": "node --import tsx tests/run.ts integration",
+    "test:suite": "node --import tsx tests/run.ts suite",
+    "test:crapi": "node --import tsx tests/run.ts static --crapi",
+    "test:network": "node --import tsx tests/run.ts network",
+    "test:docker": "node --import tsx tests/run.ts docker",
+    "test:e2e": "npm run build && node --import tsx tests/run.ts e2e",
+    "test:regression": "node --import tsx tests/run.ts regression",
+    "test:all": "npm run build && node --import tsx tests/run.ts all",
+    "docker:build": "node --import tsx tests/run.ts build",
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.tests.json"
   },
   "keywords": [],
   "author": "",

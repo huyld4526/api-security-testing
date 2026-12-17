@@ -6,7 +6,7 @@ import {
   hasUnresolvedVariables,
   MAX_RESOLVED_BYTES,
   resolveVariables,
-} from "../utils/variable-resolver.js";
+} from "../../src/utils/variable-resolver.js";
 
 const collection = [{ key: "base", value: "collection" }];
 const environment = [{ key: "base", value: "environment" }];

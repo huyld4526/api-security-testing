@@ -1,23 +1,23 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { staticInput, useCrApi } from "../fixtures/static-input.js";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 
-import { defaultScope as scope } from "../config/scope.config.js";
+import { defaultScope as scope } from "../../src/config/scope.config.js";
 import type {
   PostmanCollection,
   PostmanItem,
   PostmanRequest,
-} from "../types/collection.types.js";
-import { MAX_RESOLVED_BYTES } from "../utils/variable-resolver.js";
-import { validateCollection } from "../validators/collection.validator.js";
+} from "../../src/types/collection.types.js";
+import { MAX_RESOLVED_BYTES } from "../../src/utils/variable-resolver.js";
+import { validateCollection } from "../../src/validators/collection.validator.js";
 import {
   MAX_FOLDER_DEPTH,
   MAX_INPUT_BYTES,
   MAX_JSON_DEPTH,
   MAX_JSON_NODES,
-} from "../validators/input-limits.js";
-import { collectionSchema, validateInput } from "../validators/input.validator.js";
+} from "../../src/validators/input-limits.js";
+import { collectionSchema, validateInput } from "../../src/validators/input.validator.js";
 
 const base = scope.allowedOrigins[0];
 const environment = { values: [{ key: "url", value: base }] };
@@ -57,10 +57,9 @@ function countFixture(collection: PostmanCollection) {
   return { requests, events, calls };
 }
 
-test("TC-PV-01 crAPI giữ nguyên cả JSON, 49 request, 97 event, 58 pm.test", () => {
-  const raw = readFileSync("tests/collections/crAPI.normalized.json", "utf8");
-  const original = JSON.parse(raw);
-  const result = check(JSON.parse(raw));
+test(`TC-PV-01 ${useCrApi ? "crAPI" : "fixture tổng hợp"} giữ nguyên cả JSON, 49 request, 97 event, 58 pm.test`, () => {
+  const original = staticInput().collection;
+  const result = check(structuredClone(original));
   assert(result.valid);
   // Không dùng assertion in diff JSON có thể chứa dữ liệu nhạy cảm.
   assert(isDeepStrictEqual(original, result.data.collection));

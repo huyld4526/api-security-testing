@@ -1,6 +1,6 @@
 # Hợp đồng thử nghiệm API thực thi Newman · Cặp 1 và Cặp 2
 
-Giai đoạn 8 chỉ dành cho hai tiến trình tin cậy trên cùng máy, chạy với Docker Linux và Backend mock. Đây là đề xuất bàn giao cho Cặp 1. Chưa thống nhất cơ chế cấp quyền Web Portal thật.
+Giai đoạn 9 kiểm thử hợp đồng GĐ 8 với hai tiến trình tin cậy trên cùng máy, chạy với Docker Linux và Backend mock. Đây là đề xuất bàn giao cho Cặp 1. Chưa thống nhất cơ chế cấp quyền Web Portal thật.
 
 ## Điểm vào
 
@@ -14,6 +14,57 @@ Giai đoạn 8 chỉ dành cho hai tiến trình tin cậy trên cùng máy, ch�
 |Phản hồi|JSON và `Cache-Control: no-store`. Không trả trực tiếp NewmanResult, URL, header, body, lỗi gốc hay stack|
 
 Không đưa khóa vào trình duyệt, bundle frontend, URL, log, mã nguồn hoặc Git. Chỉ backend mock của Portal mới giữ khóa. Không đặt reverse proxy, port forwarding hoặc tunnel trước listener local. Dùng dữ liệu giả. Thay khóa bằng cách cấp lại bí mật và khởi động lại sau khi hết phiên.
+
+## Khởi động và kiểm tra từ Cặp 1
+
+Từ thư mục Engine, chuẩn bị Node 24, dependency theo lockfile và Docker Linux như [README](../README.md). Chạy `npm run build`, `npm run docker:build` và `npm run test:network`. Không tự khởi động các container mock.
+
+### Postman Desktop
+
+1. Tạo khóa tạm 32 byte ngẫu nhiên dạng 64 chữ số hex thường bằng trình quản lý bí mật của máy thử. Giữ khóa trong kho cục bộ. Không sử dụng khóa, cookie hoặc tài khoản thật của hệ thống đích.
+2. Nạp khóa vào terminal Git Bash bằng nhập ẩn. Chỉ cần một instance Engine. Nếu đã mở server với khóa khác, kết thúc phiên an toàn trước khi khởi động lại.
+
+```bash
+set +x
+read -rs -p 'Nhập khóa cục bộ của Engine ' ENGINE_LOCAL_EXECUTION_TOKEN
+printf '\n'
+export ENGINE_LOCAL_EXECUTION_TOKEN PORT=3001 COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
+npm start
+unset ENGINE_LOCAL_EXECUTION_TOKEN
+```
+
+3. Tạo một request POST mới đến `http://127.0.0.1:3001/api/executions`. Dùng kết nối trực tiếp trên máy, tắt theo redirect và đặt thời gian chờ trên 150 giây cộng thời gian upload.
+4. Chọn Authorization → Bearer Token và tham chiếu cùng khóa bằng kho bí mật cục bộ, ví dụ `{{vault:engine-local-token}}` nếu dùng Postman Vault. Trường Token chỉ chứa tham chiếu, không tự thêm tiền tố Bearer lần nữa. Không chia sẻ workspace chứa giá trị khóa, console hoặc ảnh chụp header.
+5. Chọn Body → raw → JSON, dán [request giả lập](#ví-dụ-request-giả-lập). Mẫu dùng URL literal để Postman không thay biến trước khi gửi tới Engine. Chỉ bấm Send ở request ngoài. Không chạy trực tiếp collection bên trong.
+6. Kiểm tra HTTP 200, COMPLETED, NO_TESTS, ALLOWED, backendStatusCode 403. Đợi dọn hết phiên trước khi dừng server. Xóa khóa tạm khỏi kho cục bộ khi kết thúc.
+
+### JavaScript cho backend mock
+
+[Ví dụ Node.js chạy được trong Git Bash](../README.md#javascript-chạy-trên-backend) dùng hai file mẫu đã kiểm thử. Khi Cặp 1 tích hợp, truyền object JSON từ backend tin cậy. Hàm dưới đây chỉ đọc trạng thái và ID để minh họa cách phân biệt hai loại phản hồi.
+
+```js
+async function executeMock(collection, environment) {
+  const key = process.env.ENGINE_LOCAL_EXECUTION_TOKEN;
+  if (!key) throw new Error("MISSING_LOCAL_TOKEN");
+  const response = await fetch("http://127.0.0.1:3001/api/executions", {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(190000),
+    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+    body: JSON.stringify({ engine: "NEWMAN", collection, environment })
+  });
+  const { result, error } = await response.json();
+  if (!response.ok) {
+    return { http: response.status, code: error?.code, id: error?.executionId ?? null };
+  }
+  if (!["COMPLETED", "FAILED", "INCOMPLETE"].includes(result?.status)) {
+    throw new Error("INVALID_ENGINE_RESPONSE");
+  }
+  return { http: response.status, status: result.status, id: result.executionId };
+}
+```
+
+Khi gọi hàm, bắt ngoại lệ kết nối hoặc JSON ở backend và chuyển thành thông báo cố định. Không ghi đối tượng lỗi gốc, body hoặc khóa. Để tái hiện với hai tiến trình tách biệt, chạy `npm run test:e2e` sau Docker Build. Không cần cung cấp khóa thật cho test.
 
 ## Vì sao đồng bộ
 
@@ -65,10 +116,10 @@ Scope do Engine cấp từ `src/isolation/contract.ts`, chỉ GET tới origin l
   "collection": {
     "info": { "name": "Mock" },
     "item": [
-      { "name": "A", "request": { "method": "GET", "url": "{{url}}/api/forbidden" } }
+      { "name": "A", "request": { "method": "GET", "url": "http://127.0.0.1:30080/api/forbidden" } }
     ]
   },
-  "environment": { "values": [{ "key": "url", "value": "http://127.0.0.1:30080" }] }
+  "environment": { "values": [] }
 }
 ```
 
@@ -155,6 +206,8 @@ Khi Engine từ chối hoặc không thể cung cấp báo cáo, phản hồi c�
 |503|API_DISABLED|Chưa cấu hình khóa cục bộ hợp lệ|
 |503|RUNNER_UNAVAILABLE, CLEANUP_FAILED|Kiểm tra Docker, Gateway, cấu hình proxy và tình trạng dọn phiên trên host|
 |504|EXECUTION_TIMEOUT|Hết thời gian Runner hoặc thời gian chờ API. Có thể vẫn đang dọn phiên|
+
+HTTP **200** kèm `result.requests[i].response.statusCode = 504` và `REQUEST_TIMEOUT` là báo cáo có bằng chứng timeout ở request thứ i. HTTP **504** kèm `error.code = EXECUTION_TIMEOUT` là lỗi chờ execution ở cấp API. Không tự gửi lại POST trong cả hai tình huống.
 
 ## Điều kiện trước khi kết nối Portal thật
 

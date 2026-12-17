@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { origin, scope } from "../isolation/contract.js";
-import { maxRequests, type Batch } from "../isolation/plan.js";
+import { origin, scope } from "../../src/isolation/contract.js";
+import { maxRequests, type Batch } from "../../src/isolation/plan.js";
 import {
   normalizeNewmanAssertions, normalizeNewmanResult, type NormalizedNewmanResult,
-} from "../normalizers/newman.normalizer.js";
-import { runNewman, summarize } from "../runners/newman.runner.js";
-import { MAX_RESULT_ASSERTIONS, MAX_RESULT_BYTES, sanitizeResult } from "../sanitizers/result.sanitizer.js";
-import type { GatewayEvent } from "../types/gateway.types.js";
-import { RunnerError } from "../types/newman.types.js";
-import { MAX_INPUT_BYTES, MAX_JSON_DEPTH, MAX_JSON_NODES } from "../validators/input-limits.js";
+} from "../../src/normalizers/newman.normalizer.js";
+import { runNewman, summarize } from "../../src/runners/newman.runner.js";
+import { MAX_RESULT_ASSERTIONS, MAX_RESULT_BYTES, sanitizeResult } from "../../src/sanitizers/result.sanitizer.js";
+import type { GatewayEvent } from "../../src/types/gateway.types.js";
+import { RunnerError } from "../../src/types/newman.types.js";
+import { MAX_INPUT_BYTES, MAX_JSON_DEPTH, MAX_JSON_NODES } from "../../src/validators/input-limits.js";
 
 // Chỉ dùng dấu thử giả. Không đưa object chứa dấu thử vào thông báo lỗi test.
 const marker = "synthetic-only-rs-marker";

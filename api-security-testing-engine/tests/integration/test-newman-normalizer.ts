@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { origin, scope } from "../isolation/contract.js";
-import { maxRequests, type Batch } from "../isolation/plan.js";
+import { origin, scope } from "../../src/isolation/contract.js";
+import { maxRequests, type Batch } from "../../src/isolation/plan.js";
 import {
   normalizeNewmanAssertions, normalizeNewmanResult,
-} from "../normalizers/newman.normalizer.js";
-import { runNewman, summarize } from "../runners/newman.runner.js";
-import type { GatewayEvent } from "../types/gateway.types.js";
-import { failureCodes, RunnerError, type NewmanResult, type StaticReport } from "../types/newman.types.js";
+} from "../../src/normalizers/newman.normalizer.js";
+import { runNewman, summarize } from "../../src/runners/newman.runner.js";
+import type { GatewayEvent } from "../../src/types/gateway.types.js";
+import { failureCodes, RunnerError, type NewmanResult, type StaticReport } from "../../src/types/newman.types.js";
 
 // Tạo dữ liệu từ chính summarize của GĐ 5. Không gọi SDK hoặc mạng ở các ca cục bộ.
 function fixture(...codes: number[]) {

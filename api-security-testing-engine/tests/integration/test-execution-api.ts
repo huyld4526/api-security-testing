@@ -5,15 +5,15 @@ import http from "node:http";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
-import { createApp } from "../app.js";
-import { origin, scope } from "../isolation/contract.js";
-import { dockerProject } from "../isolation/docker-project.js";
-import { normalizeNewmanResult, type NormalizedNewmanResult } from "../normalizers/newman.normalizer.js";
-import { runNewman, summarize } from "../runners/newman.runner.js";
-import { sanitizeResult } from "../sanitizers/result.sanitizer.js";
-import { createExecutionService, type ExecutionService } from "../services/execution.service.js";
-import { RunnerError } from "../types/newman.types.js";
-import { MAX_INPUT_BYTES } from "../validators/input-limits.js";
+import { createApp } from "../../src/app.js";
+import { origin, scope } from "../../src/isolation/contract.js";
+import { checkCleanup, containers } from "../fixtures/docker-state.js";
+import { normalizeNewmanResult, type NormalizedNewmanResult } from "../../src/normalizers/newman.normalizer.js";
+import { runNewman, summarize } from "../../src/runners/newman.runner.js";
+import { sanitizeResult } from "../../src/sanitizers/result.sanitizer.js";
+import { createExecutionService, type ExecutionService } from "../../src/services/execution.service.js";
+import { RunnerError } from "../../src/types/newman.types.js";
+import { MAX_INPUT_BYTES } from "../../src/validators/input-limits.js";
 
 const token = randomBytes(32).toString("hex");
 const marker = "synthetic-only-api-marker";
@@ -509,27 +509,6 @@ test("TC-EX-30 đường lỗi và thành công không ghi log dữ liệu đầ
 });
 
 if (process.argv.includes("--docker")) {
-  // Chỉ đọc tên tài nguyên kiểm thử. Không dọn tài nguyên bằng wildcard.
-  const docker = dockerProject("mock");
-  async function containers() {
-    return docker.docker("ps", "-a", "--filter", "name=vnpt-g5-", "--format", "{{.Names}}");
-  }
-  async function resources() {
-    const names = await containers();
-    const volumes = await docker.docker("volume", "ls", "--filter", "name=vnpt-g5-", "--format", "{{.Name}}");
-    return [names, volumes].map(list => list.split("\n").sort());
-  }
-
-  async function checkCleanup(check: (initial: string[]) => Promise<void>) {
-    await docker.verifyLocal();
-    const before = await resources();
-    try {
-      await check(before[0]);
-    } finally {
-      assert(isDeepStrictEqual(await resources(), before), "Tài nguyên Docker thay đổi sau kiểm thử");
-    }
-  }
-
   test("TC-EX-31 HTTP → Docker → Sanitizer giữ 200 và 403 Backend, cleanup", async () => {
     await checkCleanup(() => withApi(undefined, async call => {
       const safe = result(await call({ body: input("main", "forbidden") }));

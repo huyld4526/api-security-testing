@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { dockerProject, verifyContainer, verifyProject } from "../isolation/docker-project.js";
+import { dockerProject, verifyContainer, verifyProject } from "../../src/isolation/docker-project.js";
 
 const tools = dockerProject("fixture");
 const { compose } = tools;

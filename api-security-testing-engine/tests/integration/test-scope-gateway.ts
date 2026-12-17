@@ -3,8 +3,8 @@ import { once } from "node:events";
 import http from "node:http";
 import { test } from "node:test";
 
-import { createScopeGateway } from "../gateways/scope.gateway.js";
-import type { TestingScope } from "../types/scope.types.js";
+import { createScopeGateway } from "../../src/gateways/scope.gateway.js";
+import type { TestingScope } from "../../src/types/scope.types.js";
 
 const host = "127.0.0.1";
 const servers: http.Server[] = [];

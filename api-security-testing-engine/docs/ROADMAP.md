@@ -66,7 +66,36 @@ Service điều phối input → scope đã duyệt → preflight → execution 
 1. `POST /api/executions` đồng bộ, mặc định tắt, chỉ nhận NEWMAN với khóa cục bộ và scope mock do Engine cấp. Giữ nguyên health. Xem [hợp đồng bàn giao cho Cặp 1](API-CONTRACT.md).
 2. Service cấp một ID cho phiên, giữ chỗ cho đến khi Runner hoàn tất và dọn Docker. Sau lỗi cleanup, dừng nhận phiên. Chỉ xuất báo cáo đã qua Sanitizer, phân biệt lỗi HTTP với trạng thái thực thi và quyết định Gateway.
 3. Typecheck, Build, Docker Build đạt. [Nhật ký](PROGRESS.md) ghi 193/193 hồi quy và 34/34 TC-EX gồm 4 ca HTTP qua Docker. Kiểm tra tài nguyên cuối lượt còn 0 container và 0 volume thử nghiệm.
-4. Chưa thống nhất danh tính, quyền theo dự án và ánh xạ scope với Portal thật. Dừng chờ xác nhận trước GĐ 9.
+4. Chưa thống nhất danh tính, quyền theo dự án và ánh xạ scope với Portal thật. Người dùng đã nghiệm thu GĐ 8 tại `969a8b7`.
 
 ## 9. Kiểm thử đầu cuối và tài liệu
 Tổng hợp unit, integration, regression, E2E và Portal. Xác minh validation, enforcement, script, redirect, isolation, timeout, giới hạn tài nguyên và sanitizer. Cấu hình npm test, hoàn thiện README, sơ đồ, PROGRESS và báo cáo kết quả cùng các giới hạn còn lại.
+
+**Tổ chức GĐ 9** · Sau khi người dùng xác nhận, chuyển 5 bộ sang `tests/unit/` và 8 bộ sang `tests/integration/`. Giữ tên và mã ca cũ. Các đường dẫn trước GĐ 9 trong nhật ký phản ánh thời điểm chạy. Dùng [README](../README.md) cho lệnh hiện hành. Bản chia sẻ dùng mẫu tổng hợp, chế độ đối chiếu crAPI tĩnh dùng file riêng được phép trên máy.
+
+E2E sử dụng backend Portal giả lập gọi bản build qua HTTP ở tiến trình khác. Kiểm tra từ chối cả lô, timeout của mock, kết quả sau lỗi, ngắt kết nối và tái sử dụng cùng Engine sau cleanup. Đối chiếu HTTP, báo cáo được lọc, stdout, stderr và tài nguyên Docker. Xem [kết quả từng bộ](PROGRESS.md) và [hợp đồng HTTP](API-CONTRACT.md).
+
+**Kết quả ngày 17/12/2026** · Typecheck, Build và Docker Build đạt. Hồi quy với crAPI tĩnh đạt 227/227. Lệnh npm run test:all dùng mẫu chia sẻ đạt 230/230 gồm 3 ca E2E mới. Kiểm tra mạng và 5 assertion fixture đạt, không còn container hoặc volume thử nghiệm. Dừng sau GĐ 9, chờ xác nhận.
+
+### Khoảng cách tới crAPI thật
+
+Chỉ phân tích tĩnh bản normalized trên máy. Hai bản JSON cục bộ tương đương sau khi bỏ lớp collection. Các số dưới đây mô tả dữ liệu cụ thể của dự án, không khẳng định đặc tính của mọi phiên bản crAPI.
+
+| Khía cạnh | Hiện trạng và bằng chứng | Điều kiện trước khi mở rộng |
+|---|---|---|
+|Kết nối|Gateway hiện chỉ có socket Unix cố định tới Backend mock. Loopback trong container khác loopback của host.|Thống nhất sơ đồ môi trường lab riêng, chủ sở hữu và điểm đích đã phê duyệt. Phải giữ Runner cô lập, chỉ Gateway được chuyển tiếp. Kiểm chứng lại việc dừng Gateway, không fallback, không theo redirect và không có đường kết nối ngoài kế hoạch.|
+|Target và Testing Scope|API ghim profile mock GET dưới /api. defaultScope cho preflight và kế hoạch Engine không cấp kết nối crAPI. 49/49 chỉ nói về kiểm tra tĩnh.|Cặp 1 cung cấp mã dự án và danh tính đã xác thực. Engine ánh xạ sang phiên bản policy đã duyệt, tách origin, path, method và phạm vi mail. Từ chối quyền hết hạn, thiếu hoặc mâu thuẫn.|
+|HTTP methods|20 GET, 26 POST, 1 PUT, 2 DELETE. Runner có thể xử lý năm method tĩnh trong profile Engine trên mock.|Thống nhất quyền cho từng thao tác, dữ liệu thử có thể phục hồi và quy trình hoàn nguyên. Kiểm chứng trước trên mock.|
+|Authentication và Authorization|35 request khai báo Bearer. Runner tĩnh không nhận auth tùy ý. Khóa local chỉ xác thực người gọi Engine.|Tách danh tính gọi Engine khỏi tài khoản lab. Thống nhất quyền tối thiểu, vòng đời, thu hồi và nơi giữ bí mật theo phiên. Không chuyển khóa của Portal thành thông tin xác thực target.|
+|Header và body|47 request có header bật ngoài danh sách tĩnh. 26 body raw có nội dung, 17 chứa biến. Chỉ đếm request, không trích giá trị.|Đánh giá từng trường cần thiết. Thiết kế schema và giới hạn sau thay biến. Không cho sửa header điều khiển định tuyến, mã một lần, Host hoặc proxy.|
+|Biến giữa các request|15 URL raw có placeholder khác hai biến gốc. 67 event có mẫu gọi set hoặc unset trên nguồn biến. Resolver hiện chỉ phân giải tĩnh một lượt.|Mô hình hóa phụ thuộc và trạng thái riêng từng phiên. Kiểm tra lại giá trị sau phân giải và quyết định của Gateway trước mọi chuyển tiếp. Không chia sẻ giá trị giữa phiên.|
+|Script và assertion|97 event, 58 dòng gọi pm.test, 72 lần xuất hiện console. Chưa thấy chuỗi pm.sendRequest trên bản này. Luồng API vẫn NO_TESTS.|Rà soát và cấp quyền riêng cho từng fixture tin cậy, kiểm soát log, thời gian, tài nguyên và dữ liệu trả về. Cần bằng chứng assertion runtime trước khi mở hợp đồng. Chưa đủ log sạch để giải thích kết quả lịch sử 57/58.|
+|Runtime Enforcement|Mock đối chiếu method và path kèm query theo thứ tự. Chưa chứng thực toàn bộ header và body. Không suy luận quyền từ việc không tìm thấy pm.sendRequest bằng đếm tĩnh.|Giữ cơ chế fail-closed cho cả request chính và mọi request phát sinh, kiểm chứng độc lập ở phía nhận, dừng xuất nếu báo cáo không an toàn.|
+|Portal|POST đồng bộ, một phiên mỗi instance, khóa local. Chưa có quyền người dùng theo dự án hoặc tra cứu trạng thái.|Thống nhất phân quyền, kênh truyền, hạn mức, trách nhiệm sau mất kết nối, thời hạn giữ báo cáo và quy tắc hiển thị COMPLETED, FAILED, INCOMPLETE.|
+
+**Trình tự đề xuất sau GĐ 9, cần phê duyệt riêng**
+
+1. Chốt chủ sở hữu lab, mô hình quyền, dữ liệu thử và tiêu chí nghiệm thu với Cặp 1. Xác nhận riêng từng target, tránh mở rộng defaultScope để xử lý lỗi preflight.
+2. Rà soát khả năng biểu diễn collection bằng dữ liệu giả và mock. Kiểm chứng header, body, biến, quyền thao tác và cơ chế làm sạch trước khi đánh giá script.
+3. Đánh giá thiết kế kết nối giới hạn cho Gateway và kiểm chứng lại ranh giới mạng trên môi trường thử được duyệt. Chỉ xem xét fixture script đã kiểm soát khi có bằng chứng cô lập và kiểm soát mọi request phát sinh.
+4. Nghiệm thu hợp đồng báo cáo, đối chiếu bằng chứng hai phía và điều kiện thu hồi tài nguyên với Portal. Chỉ lên lịch chạy lab sau phê duyệt. Chưa thực hiện bất kỳ thay đổi kết nối hay quyền nào ở các bước đề xuất này.

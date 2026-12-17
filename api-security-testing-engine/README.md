@@ -1,0 +1,213 @@
+# API Security Testing Engine
+
+VNPT N5.2 · Cặp 2 · Automated Testing Engine
+
+Engine nhận Postman Collection và Environment từ backend tin cậy trên cùng máy. Giai đoạn 9 chỉ chạy **Newman với Docker Mock Backend**, dùng GET dưới `/api` tại origin logic `http://127.0.0.1:30080`. Không gửi collection đến crAPI thật. API thực thi mặc định đóng.
+
+- [Hợp đồng HTTP, mẫu JSON, mã lỗi và hướng dẫn cho Cặp 1](docs/API-CONTRACT.md)
+- [Bằng chứng nghiệm thu và checklist 19 chức năng](docs/PROGRESS.md)
+- [Lộ trình và đánh giá khoảng cách với crAPI](docs/ROADMAP.md)
+
+## Kiến trúc
+
+```mermaid
+flowchart TD
+  P[Backend Portal mock] -->|POST /api/executions| R[Routes · khóa, loopback, giới hạn body]
+  R --> C[Controller]
+  C --> S[Service · input, UUID, một phiên]
+  S --> V[runNewman · validation và preflight]
+  V -->|Kế hoạch tĩnh| N
+  subgraph Docker Linux · network none
+    N[Runner Newman] -->|socket edge| G[Scope Gateway]
+    G -->|socket backend| B[Backend mock]
+  end
+  N --> H[Host đối chiếu Runtime Enforcement]
+  G --> H
+  B --> H
+  H --> D[Hạ phiên và volume]
+  D --> M[Normalizer]
+  M --> A[Sanitizer]
+  A -->|Báo cáo đã lọc| C
+  C -->|result hoặc error| P
+```
+
+Gateway kiểm tra kế hoạch, thứ tự và mã dùng một lần trước khi chuyển tiếp. Runner không có socket Backend. Docker chạy ba container tách biệt, không publish cổng và không có mạng IP ngoài. Host kiểm tra cấu hình thực, đối chiếu quan sát Newman, quyết định Gateway và dấu vết method, path, query tại mock. Không có chế độ dự phòng chạy trên host.
+
+| Đường dẫn | Nhiệm vụ |
+|---|---|
+|`src/server.ts`, `src/app.ts`|Khởi động HTTP trên loopback và gắn route|
+|`src/routes/`, `src/controllers/`, `src/services/`|Kiểm tra quyền, ánh xạ HTTP, điều phối phiên|
+|`src/config/`, `src/validators/`, `src/utils/`|Scope, schema, ngân sách dữ liệu, biến, preflight|
+|`src/runners/`, `src/gateways/`, `src/isolation/`|Runner, Gateway, điều phối Docker, xác minh mạng, fixture script cố định bên trong container|
+|`src/types/`, `src/normalizers/`, `src/sanitizers/`|Kiểu dữ liệu, đối chiếu bằng chứng, quy tắc cho phép xuất báo cáo|
+|`tests/unit/`|Kiểm tra scope, input, dữ liệu Postman, biến và collection|
+|`tests/integration/`|Preflight, Gateway, API và các bộ có cả phần cục bộ lẫn Docker|
+|`tests/e2e/`|Portal mock gọi HTTP tới Engine đã build ở tiến trình khác|
+|`tests/fixtures/`|Mẫu tĩnh tổng hợp, khởi động Engine kiểm thử và kiểm tra tài nguyên|
+|`tests/collections/`, `tests/environments/`|Collection mock và Environment mẫu. Bản crAPI cá nhân nằm ngoài bộ dữ liệu chia sẻ|
+|`tests/run.ts`, `tsconfig.tests.json`|Danh sách bộ được chạy, thống kê và typecheck riêng cho test|
+|`docs/`|Hợp đồng API, tiến độ và lộ trình|
+|`Dockerfile`, `compose.yaml`, `.dockerignore`|Image theo lockfile, ràng buộc tài nguyên và danh sách file được phép đưa vào build|
+
+Hai script thử nghiệm cũ trong `src/scripts/` nếu còn trên máy cá nhân nằm ngoài build, typecheck nghiệp vụ và danh sách npm. Không dùng glob để chạy mọi script. TypeScript giữ entrypoint `dist/server.js` và các worker trong `dist/isolation/`. Build không xóa file cũ có sẵn trong dist.
+
+## Môi trường và cài đặt
+
+Đã thử với Node.js 24.17.0, npm 11.13.0, Docker Engine Linux 29.1.3 và Docker Compose 5.0.1. Dùng Docker Desktop chế độ Linux hoặc daemon Linux cục bộ qua npipe hay Unix socket. Không dùng Docker host từ xa. Các lệnh dưới đây chạy bằng Git Bash từ thư mục chứa package.json.
+
+```bash
+node -v
+npm -v
+docker version --format '{{.Server.Os}}'
+docker compose version
+export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
+npm ci --ignore-scripts --no-audit --no-fund
+npm run typecheck && npm run build
+npm run docker:build
+```
+
+Dùng `npm ci` khi cài từ lockfile trên bản clone mới. Lệnh này thay thư mục dependency hiện có. Bước cài và build có thể cần registry hoặc cache được phép. Các bài kiểm thử chỉ dùng dữ liệu nội bộ và mock cục bộ. Image `vnpt-engine-stage5:local` được tái sử dụng. Không tự chạy `docker compose up`. Mỗi phiên tạo project riêng với `--no-build --pull never`.
+
+Nếu host có HTTP_PROXY, HTTPS_PROXY hoặc ALL_PROXY, Runner từ chối chạy. Dùng môi trường kiểm thử cục bộ phù hợp với chính sách của đơn vị. Không chuyển tiếp cổng Engine hoặc đặt reverse proxy trước listener này.
+
+## Khởi động và gọi API
+
+Không đặt khóa vào Git, tham số dòng lệnh, URL, console hoặc frontend. Dùng khóa ngẫu nhiên mới cho phiên local. Tắt shell tracing trước khi nạp khóa.
+
+```bash
+set +x
+export ENGINE_LOCAL_EXECUTION_TOKEN="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
+export PORT=3001
+node dist/server.js &
+```
+
+Sau khi thấy `Engine listening on loopback`, dùng cùng cửa sổ Git Bash để gọi API. Dùng `fg` rồi Ctrl+C khi đã hoàn tất các phiên và `unset ENGINE_LOCAL_EXECUTION_TOKEN` khi kết thúc. Có thể thay lệnh chạy nền bằng `npm start` ở foreground nếu backend mock lấy cùng khóa từ kho bí mật cục bộ.
+
+```bash
+curl --noproxy '*' -fsS http://127.0.0.1:3001/api/health
+```
+
+### JavaScript chạy trên backend
+
+Chạy nguyên khối trong Git Bash sau khi khởi động. Ví dụ đọc hai file mẫu, gửi một POST, không theo redirect và chỉ in trạng thái với số đếm. Endpoint trong collection là địa chỉ logic của mock và được Engine xử lý.
+
+```bash
+node --input-type=module <<'NODE'
+import { readFileSync } from "node:fs";
+const read = path => JSON.parse(readFileSync(path, "utf8"));
+const token = process.env.ENGINE_LOCAL_EXECUTION_TOKEN;
+if (!token) throw new Error("Chưa nạp khóa local");
+const response = await fetch("http://127.0.0.1:3001/api/executions", {
+  method: "POST",
+  redirect: "error",
+  signal: AbortSignal.timeout(190000),
+  headers: {
+    Authorization: "Bearer " + token,
+    "Content-Type": "application/json"
+  },
+  body: JSON.stringify({
+    engine: "NEWMAN",
+    collection: read("tests/collections/mock.postman_collection.json"),
+    environment: read("tests/environments/crAPI.postman_environment.example.json")
+  })
+});
+const { result, error } = await response.json();
+if (!response.ok || !result) {
+  console.error(response.status, error?.code ?? "INVALID_RESPONSE");
+  process.exitCode = 1;
+} else {
+  console.log(response.status, result.status, result.summary.requests?.total,
+    result.summary.assertions?.status);
+}
+NODE
+```
+
+Mẫu này dự kiến in `200 COMPLETED 2 NO_TESTS`. Hai request có mã Backend 200 và 403, đều được Gateway cho phép. HTTP 200 của Engine cũng có thể chứa FAILED hoặc INCOMPLETE.
+
+### Postman Desktop
+
+Dùng workspace cục bộ không đồng bộ khóa. Nạp cùng một khóa từ kho bí mật vào Engine và trường Bearer Token của Postman theo [hướng dẫn Postman và mẫu request đơn](docs/API-CONTRACT.md#postman-desktop). Gửi POST đến Engine, không chạy trực tiếp collection đích. Ví dụ phản hồi đầy đủ ở [Response schema](docs/API-CONTRACT.md#response-schema).
+
+Trong Body → raw → JSON có thể dùng mẫu sau. Engine nhận cả collection và environment trong một body.
+
+```json
+{
+  "engine": "NEWMAN",
+  "collection": {
+    "info": { "name": "Mock" },
+    "item": [
+      { "name": "A", "request": { "method": "GET", "url": "http://127.0.0.1:30080/api/forbidden" } }
+    ]
+  },
+  "environment": { "values": [] }
+}
+```
+
+HTTP 200 trả một object `result`. Với request trên, phần `result.requests[0]` có dạng sau. Thời gian là số minh họa.
+
+```json
+{
+  "index": 0, "method": "GET", "status": "COMPLETED",
+  "response": { "statusCode": 403, "timeMs": 12 },
+  "scope": { "decision": "ALLOWED", "backendStatusCode": 403 },
+  "assertions": []
+}
+```
+
+Phân biệt HTTP 403 của Backend ở trên với HTTP 403 `PREFLIGHT_BLOCKED` của Engine khi từ chối phạm vi. Lỗi API có dạng `{"error":{"code":"UNAUTHORIZED","executionId":null}}`. Xem [toàn bộ bảng mã HTTP và mã lỗi](docs/API-CONTRACT.md#error-schema).
+
+## Kiểm thử
+
+Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi động bản build ở cổng động và tự cấp khóa. Không chạy song song các bộ Docker vì test đối chiếu tài nguyên trước và sau từng phiên.
+
+| Lệnh | Phạm vi |
+|---|---|
+|`npm test`|Các ca cục bộ, gồm HTTP loopback, không cần Docker|
+|`npm run test:unit`|5 bộ unit|
+|`npm run test:integration`|7 bộ tích hợp ở chế độ cục bộ, gồm preflight|
+|`npm run test:suite -- input`|Một bộ theo tên, thay input bằng tên ở bảng dưới|
+|`npm run test:suite -- execution-api --docker`|Kiểm tra mạng rồi chạy bộ chỉ định với Docker|
+|`npm run test:network`|Chỉ kiểm chứng mạng, Gateway dừng và bộ đếm mock|
+|`npm run test:docker`|Kiểm tra mạng, fixture cố định và 4 bộ hỗn hợp có Docker|
+|`npm run test:regression`|Hồi quy GĐ 0–8, gồm Docker, không đếm trùng phần cục bộ|
+|`npm run test:e2e`|Build, kiểm chứng mạng rồi chạy riêng luồng Portal mock|
+|`npm run test:all`|Build, hồi quy và E2E trên dữ liệu chia sẻ|
+|`npm run test:crapi`|Chỉ kiểm tra tĩnh input, bảo toàn JSON và preflight của crAPI cục bộ|
+|`npm run test:all -- --crapi`|Toàn bộ quy trình, chỉ đổi fixture ở ba bài tĩnh kể trên|
+
+| Tên cho `test:suite` | Chế độ |
+|---|---|
+|scope, collection-cases, input, variable-resolver, postman-validation|Unit|
+|collection, scope-gateway, newman-gateway|Tích hợp cục bộ|
+|runtime-enforcement, newman-normalizer, result-sanitizer, execution-api|Cục bộ hoặc thêm `--docker`|
+
+Mặc định ba bài tĩnh dùng fixture tổng hợp mô phỏng số lượng 49 request, 97 event và 58 lời gọi pm.test. Kết quả này không chứng minh nội dung crAPI thật. Khi có quyền sử dụng bản cục bộ, đặt bản normalized tại `tests/collections/crAPI.normalized.json` rồi chọn `--crapi`. Thiếu file khi đã chọn sẽ báo lỗi. Chỉ đọc Environment mẫu, không dùng Environment cá nhân và không chạy script từ collection.
+
+### Nghiệm thu từ bản clone có đủ file GĐ 9
+
+```bash
+export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
+npm run typecheck &&
+npm run docker:build &&
+npm run test:all
+```
+
+Kỳ vọng 214 ca cục bộ trong `npm test`, 227 ca khi chạy hồi quy có Docker và 230 ca sau khi thêm E2E. Không cộng lại các lượt chạy cục bộ. Preflight 49/49, kiểm tra mạng và 5 assertion cố định được ghi riêng. Thiếu Docker hoặc image khi chọn bộ Docker phải dừng kiểm thử.
+
+Kiểm tra chỉ đọc trước và sau khi chạy. Khi không có phiên khác, cả bốn danh sách phải trống.
+
+```bash
+for prefix in vnpt-g4- vnpt-g5-; do
+  docker ps -a --filter "name=$prefix" --format '{{.Names}} {{.Status}}'
+  docker volume ls --filter "name=$prefix" --format '{{.Name}}'
+done
+```
+
+Nếu có tài nguyên còn lại, xác định nhãn project, workspace, trạng thái container và chủ phiên trước khi xử lý. Không xóa hàng loạt volume hoặc project khác. Xem [mã lỗi và cách xử lý](docs/API-CONTRACT.md#error-schema) khi gặp 401, 403, 429, 503, 504.
+
+## Giới hạn
+
+- Chưa tích hợp Web Portal thật hoặc phân quyền theo dự án. Khóa mock chỉ dành cho một máy tin cậy.
+- Tối đa 2 MiB mỗi HTTP body, 256 request trong kế hoạch, một phiên mỗi instance và chờ HTTP 150 giây. Mất kết nối hoặc 504 không hủy Docker. Chưa có hàng đợi, API tra cứu hay lưu báo cáo.
+- Chỉ cho phép dữ liệu tĩnh. Không cấp quyền thực thi script tùy ý. NO_TESTS biểu thị không có assertion. Kết quả không tự kết luận lỗ hổng bảo mật.
+- Chưa chứng minh khả năng dọn tài nguyên khi host hoặc daemon bị tắt đột ngột. Docker, source và image thuộc miền tin cậy.

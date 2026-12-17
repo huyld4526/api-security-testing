@@ -1,0 +1,106 @@
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dockerProject } from "../src/isolation/docker-project.js";
+
+// Không glob thư mục scripts. Mỗi tiến trình độc lập, chạy tuần tự và chỉ
+// xuất số đếm cùng ID lỗi. Không chuyển stdout/stderr thô của test ra log.
+const unit = ["scope", "collection-cases", "input", "variable-resolver", "postman-validation"];
+const integration = ["collection", "scope-gateway", "newman-gateway", "runtime-enforcement",
+  "newman-normalizer", "result-sanitizer", "execution-api"];
+const staticSuites = ["input", "postman-validation", "collection"];
+const dockerSuites = ["runtime-enforcement", "newman-normalizer", "result-sanitizer", "execution-api"];
+const local = [...unit, ...integration];
+const [mode, ...args] = process.argv.slice(2);
+const crapi = args.includes("--crapi");
+process.env.COMPOSE_DISABLE_ENV_FILE = "1";
+process.env.NODE_USE_ENV_PROXY = "0";
+delete process.env.ENGINE_LOCAL_EXECUTION_TOKEN;
+
+function check(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function run(name: string, flags: string[] = []) {
+  const group = unit.includes(name) ? "unit" : name === "portal" ? "e2e" : "integration";
+  const path = "tests/" + group + "/test-" + name + ".ts";
+  check(existsSync(path), "Thiếu " + path);
+  if (crapi && staticSuites.includes(name)) flags.push("--crapi");
+  console.log("RUN " + name + " " + flags.join(" "));
+  const child = spawnSync(process.execPath, ["--import", "tsx", "--test-reporter=tap", path, ...flags], {
+    encoding: "utf8", windowsHide: true, maxBuffer: 2 * 1024 * 1024,
+  });
+  const output = child.stdout ?? "";
+  const failed = [...output.matchAll(/^not ok \d+ - (TC-[A-Z]+-\d+)/gm)].map(m => m[1]);
+  check(child.status === 0, "FAIL " + name + " " + failed.join(" "));
+  if (name === "docker-isolation") {
+    check(output.includes("PASS network checks before scripts"), "Thiếu bằng chứng mạng");
+    if (flags.includes("--network-only")) console.log("PASS isolation");
+    else {
+      check(output.includes("PASS trusted Postman fixture and backend verification") &&
+        output.includes("Newman fixture assertions 5 failed 0"), "Thiếu bằng chứng fixture");
+      console.log("PASS isolation, fixture 5/5, Backend verified");
+    }
+    return 0;
+  }
+  if (name === "collection") {
+    check(output.includes("Final Result: PREFLIGHT PASSED"), "Preflight không đạt");
+    console.log("PASS preflight 49/49");
+    return 0;
+  }
+  const passed = Number(output.match(/^(?:# pass |Passed: )(\d+)\s*$/m)?.[1]);
+  const total = Number(output.match(/^(?:# tests |Total: )(\d+)\s*$/m)?.[1]);
+  check(total > 0 && passed === total, "Thiếu bằng chứng hoặc có ca bị bỏ qua trong " + name);
+  console.log("PASS " + name + " " + passed + "/" + total);
+  return passed;
+}
+
+async function main() {
+  const selection = args.filter(arg => arg !== "--crapi" && arg !== "--docker");
+  const single = mode === "suite";
+  check(["unit", "integration", "local", "static", "suite", "network", "docker",
+    "e2e", "regression", "all", "build"].includes(mode), "Nhóm kiểm thử không hợp lệ");
+  check(single ? selection.length === 1 && local.includes(selection[0]) : !selection.length,
+    "Chọn đúng một tên bộ được phép bằng npm run test:suite -- <tên>");
+  const selected = single ? selection : mode === "unit" ? unit : mode === "integration" ? integration
+    : mode === "static" ? staticSuites : mode === "docker" ? dockerSuites
+    : ["local", "regression", "all"].includes(mode) ? local : [];
+  const e2e = mode === "all" || mode === "e2e";
+  const full = ["docker", "regression", "all"].includes(mode);
+  const useDocker = args.includes("--docker");
+  check(!useDocker || (single && dockerSuites.includes(selection[0])), "Tùy chọn --docker không hợp lệ");
+  if (selected.some(s => staticSuites.includes(s))) {
+    if (crapi) check(existsSync("tests/collections/crAPI.normalized.json"),
+      "Thiếu crAPI.normalized.json cho kiểm tra tĩnh");
+    console.log(crapi ? "Static input: crAPI local" : "Static input: synthetic");
+  } else check(!crapi, "Tùy chọn --crapi chỉ dành cho kiểm tra tĩnh");
+
+  const network = full || e2e || useDocker || mode === "network";
+  if (network || mode === "build") {
+    await dockerProject("mock").verifyLocal().catch(() => {
+      throw new Error("Cần Docker cục bộ và Compose hợp lệ");
+    });
+  }
+  if (mode === "build") {
+    const build = spawnSync("docker", ["compose", "-p", "vnpt-g9-build", "-f", "compose.yaml", "build", "runner"],
+      { windowsHide: true, stdio: "inherit" });
+    check(build.status === 0, "Docker Build thất bại");
+    return;
+  }
+  let count = 0;
+  for (const name of selected) {
+    if (!(full || useDocker) || !dockerSuites.includes(name)) count += run(name);
+  }
+  if (network) run("docker-isolation", ["--network-only"]);
+  if (full) run("docker-isolation");
+  if (full || useDocker) {
+    for (const name of selected.filter(s => dockerSuites.includes(s))) count += run(name, ["--docker"]);
+  }
+  if (mode === "regression" || mode === "all") check(count === 227, "Thiếu ca hồi quy GĐ 0–8");
+  if (e2e) count += run("portal");
+  if (count) console.log("PASS total " + count + "/" + count);
+}
+
+main().catch(error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

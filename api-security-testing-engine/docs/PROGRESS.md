@@ -1,6 +1,8 @@
 # Tiến độ Postman – Newman
 
-Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 8 của [lộ trình](ROADMAP.md) qua HTTP loopback và Docker Linux mock. 227/227 ca riêng biệt. [Hợp đồng API thử nghiệm](API-CONTRACT.md). Dừng trước GĐ 9.
+Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 9 của [lộ trình](ROADMAP.md) qua HTTP loopback và Docker Linux mock. Đạt 230/230 gồm 227 ca hồi quy và 3 E2E. [Hợp đồng API thử nghiệm](API-CONTRACT.md).
+
+**Đường dẫn hiện hành** · Dùng [lệnh npm của GĐ 9](../README.md#kiểm-thử). Các lệnh và đường dẫn src/scripts, dist/scripts của GĐ 0–8 dưới đây là lịch sử trước khi tách thư mục kiểm thử. Không chạy các lệnh cũ hoặc glob toàn bộ script.
 
 ## Checklist 19 chức năng
 
@@ -23,8 +25,8 @@ Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 8 củ
 |15|Execution Service|Đạt trên mock. Một ID, kiểm tra input, Runner, Normalizer, Sanitizer, giới hạn đồng thời và chờ cleanup|
 |16|Execution Controller|Đạt với JSON an toàn, mã HTTP tách khỏi kết quả target, xử lý lỗi và mất kết nối|
 |17|Execution Routes|Đạt POST /api/executions cục bộ, kiểm tra khóa trước JSON, giới hạn 2 MiB, giữ GET /api/health|
-|18|API Web Portal|Đã có hợp đồng thử nghiệm và HTTP mock. Chờ thống nhất phân quyền và tích hợp Portal thật|
-|19|Kiểm thử đầu cuối|Đạt HTTP → Docker mock → báo cáo đã lọc, timeout và ngắt kết nối. Chưa kiểm thử với Portal thật, chưa làm GĐ 9|
+|18|API Web Portal|Đạt với backend Portal mock gọi tiến trình Engine đã build. Chờ thống nhất phân quyền và tích hợp Portal thật|
+|19|Kiểm thử đầu cuối|Đạt 3/3 TC-E2E trên mock tách tiến trình. Có bằng chứng timeout, ngắt kết nối, phục hồi, dữ liệu giả và cleanup. Chưa kết nối crAPI thật|
 
 ## Nhật ký
 
@@ -733,3 +735,78 @@ done
 ```
 
 **Giới hạn** · Chỉ HTTP loopback từ backend mock được tin cậy, khóa dùng chung cục bộ, scope GET dưới /api. Chưa xác minh quyền người dùng hoặc tích hợp Portal thật. Timeout thử bằng mốc ngắn, lỗi cleanup giả lập, không tắt cưỡng bức Docker hoặc host. Giới hạn đồng thời trong một instance Service. Sau 504 hoặc mất kết nối, phiên có thể vẫn chạy, không có chức năng truy xuất báo cáo về sau. Dừng chờ xác nhận trước GĐ 9.
+
+### GĐ 9 · 17/12/2026 · E2E và bàn giao
+
+HEAD ban đầu `969a8b7`, nhánh `feature/newman-engine`. Người dùng đã nghiệm thu GĐ 8 với 227/227 ca. Không thay đổi scope, mã Gateway, mạng Docker, quyền script hay hợp đồng ExecutionResult. Chỉ bổ sung export của listener từ `src/server.ts` để test có thể nhận cổng động và đóng đúng tiến trình HTTP đã build. Mọi trao đổi nghiệp vụ Portal → Engine đi qua HTTP.
+
+#### Cấu trúc được duyệt
+
+Người dùng đã xác nhận chuyển 13 file. Giữ nguyên tên `test-<tên>.ts`, sửa import sang `../../src/`. Chín đường dẫn cũ đã được Git theo dõi sẽ hiện D cùng các file mới chưa stage. Bốn đường dẫn cũ còn lại vốn untracked. Không xóa bài kiểm thử. Các bộ có cả phần cục bộ và Docker vẫn ở cùng file để bảo toàn định danh từng ca.
+
+| Đích | Tên bộ hoặc file | Phạm vi |
+|---|---|---|
+|`tests/unit/`|scope, collection-cases, input, variable-resolver, postman-validation|65 ca, không dùng Docker|
+|`tests/integration/`|collection, scope-gateway, newman-gateway, docker-isolation, runtime-enforcement, newman-normalizer, result-sanitizer, execution-api|149 ca cục bộ, thêm 13 ca khi có Docker. Preflight và fixture script được kiểm tra riêng|
+|`tests/e2e/`|test-portal.ts|Backend Portal mock gọi tiến trình Engine đã build, kiểm tra hợp đồng và tài nguyên|
+|`tests/fixtures/`|static-input.ts, docker-state.ts, engine-host.mjs|Mẫu tổng hợp, chọn fixture tĩnh, dùng chung kiểm tra Docker GĐ 8–9 và khởi động listener cổng động|
+|`tests/collections/`|mock.postman_collection.json|Hai GET giả lập, có folder và biến url. Chỉ gửi vào Execution API|
+|`tests/environments/`|crAPI.postman_environment.example.json|File mẫu sẵn có, chỉ có hai URL loopback|
+|`tests/run.ts`, `package.json`|Bộ điều phối npm|Danh sách tường minh, đếm kết quả, không chạy glob, dừng khi lỗi, kiểm tra mạng trước script|
+|`tsconfig.json`, `tsconfig.tests.json`|Build nghiệp vụ và typecheck cả test|Giữ dist/server.js và worker. Dockerfile cùng .dockerignore đã loại test và fixture nên không cần đổi|
+
+#### Phân loại file cục bộ
+
+| File có trước GĐ 9 | Đánh giá và xử lý |
+|---|---|
+|`src/scripts/test-scope.ts`, `test-collection-cases.ts`, `test-input.ts`, `test-collection.ts`|Cần để tái hiện đầy đủ. Đã chuyển ba file đầu vào tests/unit, file cuối vào tests/integration. Hai bộ dùng dữ liệu tĩnh nay không đọc Environment cá nhân, không in lỗi Zod, tên request hoặc lỗi JSON gốc. Cần bàn giao cả bốn file ở đích mới|
+|`src/scripts/test-newman.ts`, `test-newman-events.ts`|Thử nghiệm cũ, một file in toàn bộ kết quả, một file gọi Newman trực tiếp. Giữ nguyên, không chạy và không đưa vào npm|
+|`tests/collections/crAPI.normalized.json`|Chỉ cần để đối chiếu dữ liệu cục bộ với --crapi. Có auth, body và script. Cần xem như dữ liệu nhạy cảm, không đưa vào bộ chia sẻ|
+|`tests/collections/crAPI.postman_collection.json`|Bản bọc tương đương. Không cần cho bộ test, giữ nguyên ngoài Git|
+|`tests/environments/crAPI.postman_environment.json`, `.env`|Đã bị ignore, có khả năng chứa thông tin xác thực. Không đọc giá trị, không chia sẻ|
+|`src/runners/zap.runner.ts`, `src/runners/schemathesis.runner.ts`|Hai file rỗng ngoài phạm vi Newman, không thay đổi|
+|`một số vấn đề gặp phải khi triển khai.md`|Ghi chú cá nhân ngoài phạm vi, không thay đổi|
+
+Không stage hoặc commit. Để nhóm tái hiện từ bản clone mới, khi người phụ trách duyệt thay đổi cần bao gồm cả vị trí cũ và mới của 13 bộ, tests/run.ts, tests/fixtures, tests/e2e, collection mock, cấu hình TypeScript, package.json, src/server.ts và tài liệu. Không đưa toàn bộ thư mục collections hoặc file bí mật vào Git.
+
+#### Kiểm chứng thực tế
+
+| Hạng mục | Quan sát |
+|---|---|
+|TypeScript và Docker|Node 24.17.0, npm 11.13.0, Docker Linux 29.1.3, Compose 5.0.1. Typecheck src và tests, build dist/server.js, kiểm tra cấu hình và build image đạt. Không đổi dependency, lockfile, Dockerfile, compose.yaml hay .dockerignore|
+|Cục bộ mặc định|npm test với fixture tổng hợp đạt 214/214. Preflight mẫu 49/49 ALLOWED. Mẫu được sinh độc lập để tái hiện các phép kiểm tra, không phải bản sao hoặc bằng chứng nội dung của crAPI|
+|Kiểm tra crAPI tĩnh|npm run test:crapi đạt 13/13 Input và 21/21 Postman, gồm TC-IV-13 và TC-PV-01 đọc bản normalized. Bảo toàn 49 request, 97 event, 58 dòng pm.test. Preflight 49/49 ALLOWED. Dùng Environment mẫu, không kết nối crAPI, không chạy script|
+|Hồi quy GĐ 0–8|npm run test:regression -- --crapi đạt 227/227. Scope 8, Collection 9, Input 13, Resolver 14, Postman 21, Gateway 20, Newman–Gateway 20, Runtime Enforcement 20, Normalizer 32, Sanitizer 36, API 34. Đã đối chiếu mã ca cố định của các file theo dõi trước khi chuyển|
+|Cô lập và script cố định|Bài mạng riêng đạt trước fixture script. Kiểm tra network none, dừng Gateway, kết nối trực tiếp, redirect, đối chiếu bộ đếm và 5/5 assertion đạt. Không cộng vào tổng ca có mã|
+|TC-E2E-01|Portal gửi folder có request đầu hợp lệ và request sau thiếu URL. HTTP 422 INPUT_REJECTED. Sửa thành URL ngoài phạm vi nhận 403 PREFLIGHT_BLOCKED, không trả báo cáo từng phần|
+|TC-E2E-02|Backend mock chậm gây timeout thực tế ở Gateway. Engine trả HTTP 200 với FAILED, lỗi REQUEST_TIMEOUT tại index 0, mã quan sát [504, 200, 403], mã Backend [null, 200, 403], 3 ALLOWED|
+|TC-E2E-03|Portal hủy sau khi thấy Docker tạo container. Nhận 429 khi phiên đang chạy, chờ Service nhả chỗ bằng body không thể tạo phiên mới. Cùng tiến trình Engine nhận lô hợp lệ tiếp theo, COMPLETED, hai ALLOWED, NO_TESTS|
+|Rò rỉ và cleanup|npm run test:e2e đạt 3/3. Không thấy khóa ngẫu nhiên hoặc dấu thử trong các phản hồi kiểm tra và stdout/stderr của Engine. So sánh danh sách tên tài nguyên trước và sau từng lượt. Sau hồi quy và sau E2E đều còn 0 container, 0 volume kiểm thử. Không xóa image|
+|Kiểm tra bổ sung|Lệnh test:suite cho scope đạt 8/8. Tên bộ ngoài danh sách bị từ chối. Kiểm tra JSON tài liệu qua prepareNewman và Sanitizer, đối chiếu mẫu README, cú pháp JavaScript và liên kết file nội bộ đạt. Chưa thao tác giao diện Postman Desktop hoặc kết nối Portal thật|
+|Nghiệm thu gộp|Đã chạy lại typecheck và npm run test:all trên fixture tổng hợp. Build đạt, mạng và 5/5 assertion fixture đạt, 227/227 hồi quy cùng 3/3 E2E, tổng 230/230. Lệnh thoát 0. Kiểm tra cuối cùng còn 0 container và 0 volume cho mỗi tiền tố vnpt-g4- và vnpt-g5-|
+
+Các kết quả chạy lặp chỉ dùng đối chiếu. Không cộng 214 ca cục bộ, 34 ca tĩnh, preflight hay assertion fixture lần nữa. Xem [các lệnh kiểm thử Git Bash](../README.md#kiểm-thử) và [đánh giá crAPI](ROADMAP.md#khoảng-cách-tới-crapi-thật).
+
+#### Vấn đề xử lý và giới hạn
+
+- npm test trước đây chỉ báo chưa cấu hình. Danh sách chạy hiện tách dữ liệu tổng hợp và tùy chọn --crapi, chỉ in tổng hợp và mã ca lỗi, từ chối tên ngoài danh sách. Không tự động đọc Environment cá nhân. Sandbox chặn Docker và tsx gặp uv_os_get_passwd. Các lượt có Docker hoặc tsx được chạy lại ngoài sandbox trên host cục bộ.
+- Bản cũ phụ thuộc đường dẫn src/scripts và JSON cá nhân. Tách typecheck test khỏi build ứng dụng, chuyển import, dùng lại fixture kiểm tra Docker và chạy đúng bản dist/server.js trong test E2E. Không xóa dist cũ hoặc file untracked ngoài phạm vi.
+- Chỉ xác minh mô hình được duyệt. Thử dấu giả không bảo đảm phát hiện mọi loại bí mật. Không có thực thi script tài khoản thật, không cấp kết nối mới. Chưa kiểm tra tắt đột ngột host, chưa chốt danh tính và quyền Portal theo dự án. Chưa có log sạch để kết luận về 57/58 assertion crAPI lịch sử.
+
+**Điểm dừng** · Hoàn tất kiểm thử GĐ 9 trên mock. Chờ người dùng nghiệm thu và xác nhận trước khi làm thêm.
+
+#### Bổ sung GĐ 9 · 17/12/2026 · Nhận diện project TypeScript trong VS Code
+
+Trên workspace GĐ 9, `npm run typecheck` chỉ định tường minh `tsconfig.tests.json`. Trước khi sửa, `tsserver` 6.0.3 đi kèm VS Code 1.151.0 xếp test-portal.ts và hai script cũ vào inferred project. Cấu hình gốc chỉ nhận mã nghiệp vụ và loại src/scripts. Mở riêng từng file bằng dịch vụ TypeScript 7.0.2 tái hiện 23 lỗi ở test-portal.ts (10 TS2591, 1 TS7006, 12 TS18047) và 1 TS2591 ở test-newman.ts. Thiếu kiểu Node ở project suy luận khiến callback mất kiểu và assert không thu hẹp được giá trị có thể null. Máy đã có @types/node 26.6.11.
+
+| Cấu hình được nhận diện | Số file gốc | Vai trò |
+|---|---:|---|
+|`tsconfig.json`|37|Giữ nguyên build nghiệp vụ|
+|`tests/tsconfig.json`|17|Kế thừa `../tsconfig.tests.json` để editor tự tìm được cấu hình. Tập file giống hệt lệnh CLI|
+|`src/scripts/tsconfig.json`|2|Kế thừa cấu hình gốc với NodeNext, strict và types node. Đặt rootDir ở src cho các import nội bộ, ghi đè exclude kế thừa trong project con, chỉ kiểm tra kiểu bằng noEmit|
+
+- Đã kiểm tra đủ 56/56 file. tsserver gán đúng cả ba project, không có lỗi cú pháp hoặc kiểu. Dịch vụ TypeScript 7.0.2 báo 0 lỗi, 0 cảnh báo và 7 gợi ý TS6385 mức Hint về req.aborted, Zod finite và url trong 5 file nghiệp vụ không đổi so với HEAD. Không sửa logic hoặc hạ strict.
+- Kiểm tra riêng cả hai script cũ bằng tsc --noEmit đạt. Không chạy script. Danh sách input và output của build không có tests hoặc src/scripts. Hai bản JS cũ đã có sẵn trong dist/scripts vẫn còn vì tsc không dọn kết quả cũ. Không dùng thư mục dist tồn dư để đóng gói.
+- Kiểm tra cấu hình bằng `npx tsc --noEmit -p tests/tsconfig.json` và `npx tsc --noEmit -p src/scripts/tsconfig.json` trên máy có hai script cá nhân. Giữ `tsconfig.tests.json` ở gốc cùng cấu hình mới khi bàn giao. Script cũ tiếp tục nằm ngoài npm test và build.
+- Sau khi sửa, `npm run typecheck` và `npm run build` đạt. Sandbox gặp lỗi uv_os_get_passwd khi khởi động tsx và chặn Docker. Đã chạy lại ngoài sandbox trên host cục bộ. `npm test` đạt 214/214, `npm run test:all` đạt 230/230 gồm 227 hồi quy và 3 E2E. Preflight mẫu 49/49, kiểm tra mạng và 5/5 assertion cố định đạt. Cuối lượt còn 0 container và 0 volume ở cả hai nhóm vnpt-g4- và vnpt-g5-.
+- Xác minh bằng dịch vụ ngôn ngữ chạy độc lập, chưa kiểm tra được bảng Problems trong cửa sổ VS Code đang mở. Dùng `TypeScript: Restart TS Server`, sau đó `TypeScript: Go to Project Configuration` từng file và kiểm tra Problems. Nếu cần, dùng `Developer: Reload Window`.
