@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.1 trên nền `f3e01c5`. Ràng buộc phiên **8/8**, cục bộ **271/271**. Chưa chạy lại bộ đầy đủ, dự kiến 287 ca. Dừng chờ nghiệm thu trước 10.7.2. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.2 trên nền `c32a834`. Gateway Runtime **10/10**, cục bộ **273/273**, đầy đủ **289/289** trên mock và trong bộ nhớ. Dừng chờ nghiệm thu trước 10.7.3. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
 **Mốc lịch sử** · GĐ 9 đạt 230/230 và GĐ 10.2 đạt 236/236 trên mock. GĐ 10.5 đạt 250/250 cục bộ, dự kiến 266 ca đầy đủ. GĐ 10.6 đã chạy lại đủ 266 ca này cùng 13 ca mới. Các lượt chạy riêng không cộng lặp vào tổng.
 
@@ -15,7 +15,7 @@ Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.1 trên nền `f3e0
 - [x] 10.5 · [Input Integration](../src/validators/input-integration.validator.ts) ngoại tuyến, 12/12 TC-II. Đối chiếu toàn lô, không lập kế hoạch thực thi.
 - [x] 10.6 · [Execution Plan](../src/services/execution-plan.ts) ngoại tuyến, 13/13 TC-EP. Giữ Policy và thứ tự tuyến đã xác thực, chưa cấp quyền chạy.
 - [x] 10.7.1 · [Hợp đồng và phiên](TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding) trong bộ nhớ. TC-GR-01–07 và 10 đạt 8/8.
-- [ ] 10.7.2 · Kiểm tra quyền hiện hành, nonce và deadline mỗi request. TC-GR-08 và 09 chưa triển khai.
+- [x] 10.7.2 · [Runtime Authorization](TARGET-CONTRACT.md#11-runtime-authorization) trong cùng host. TC-GR-08 và 09 đạt 2/2, toàn bộ TC-GR ngoại tuyến đạt 10/10.
 - [ ] 10.7.3–10.7.5 · Kiểm chứng kênh Docker Exec riêng, tích hợp Gateway trên mock và nghiệm thu. TC-GR-11–26 dự kiến.
 - [ ] 10.8–10.9 · Phê duyệt riêng mô hình kết nối, kiểm chứng cô lập và bằng chứng phía nhận trên mock.
 - [ ] 10.10–10.11 · Chỉ thử kết nối lab sau cấp phép riêng, hồi quy và nghiệm thu GĐ 10.
@@ -1075,3 +1075,43 @@ git status --short --branch
 ```
 
 **Điểm dừng** · REGISTERED chỉ xác nhận đăng ký trong tiến trình. Chưa xét quyền trước từng request, tính thời gian còn lại hoặc tiêu thụ nonce của quyết định. Chờ xác nhận GĐ 10.7.2.
+
+### GĐ 10.7.2 · 19/12/2026 · Runtime Authorization
+
+**Mốc nghiệm thu trước** · Người dùng xác nhận `c32a834`, Gateway Runtime 8/8, cục bộ 271/271, đầy đủ 287/287, cô lập và cleanup Docker đạt. Đợt này chỉ bổ sung kiểm tra quyền trong cùng tiến trình. [Hợp đồng mục 11](TARGET-CONTRACT.md#11-runtime-authorization) ghi đầu vào, thời hạn, trạng thái và giới hạn.
+
+- [Runtime Session](../src/services/runtime-session.ts) nhận diện phiên gốc qua WeakMap, so lại tuyến đã đăng ký với plan bất biến. Chỉ kích hoạt một lần. Giữ chỗ trước khi chờ, kiểm tra VERIFY, phát DECISION và tiêu thụ theo thứ tự. Dừng phiên khi có cạnh tranh, hủy hoặc đóng. Giữ nguyên khóa theo phiên.
+- [Runtime Authorization](../src/services/runtime-authorization.ts) đối chiếu Policy của host, đọc Scope hiện hành, sau đó kiểm tra Subject Grant khi kích hoạt và trước mỗi quyết định hợp lệ. Dùng UTC và thời gian đơn điệu, giữ hạn execution, tính cả thời gian chờ nguồn vào request, ngừng chờ khi hết giờ hoặc phiên dừng.
+- [Scope Policy Validator](../src/validators/scope-policy.validator.ts) tách phần xét bản duyệt chung. GĐ 10.4 tiếp tục đòi đủ thời gian cho cả lô ở lúc lập kế hoạch. GĐ 10.7.2 dùng phần ngân sách còn lại và chỉ có thể rút ngắn hạn phiên. [Giao thức](../src/isolation/runtime-policy.ts) kiểm tra thêm nonce, index, requestKey của DECISION theo yêu cầu đang chờ. Không đổi schema thông điệp.
+- [Bộ kiểm thử](../tests/e2e/test-gateway-runtime.ts) và [danh sách chạy](../tests/run.ts) bổ sung đúng hai mã TC-GR-08 và 09. Giữ nguyên kỳ vọng tám ca cũ. Bảng sau ghi các nhánh trong cùng hai ca, không cộng thêm vào tổng.
+
+| Mã | Kết quả | Tình huống đã kiểm tra |
+|---|---|---|
+| TC-GR-08 | PASS | Quyền còn hiệu lực, kích hoạt và 3 lần đọc độc lập, gồm request lặp. Còn 1 ms của execution vẫn xét được khi hợp lệ |
+| TC-GR-08 | PASS | Scope hoặc Grant chưa hiệu lực, hết hạn hoặc bị thu hồi. Đổi chủ thể, dự án, runId, executionId, giới hạn, origin, hai revision, nội dung hoặc thời hạn Scope cùng revision |
+| TC-GR-08 | PASS | NOT_FOUND, CONFLICT, UNAVAILABLE, phản hồi sai schema, lỗi nguồn, mất quyền hoặc thay Policy khi đang chờ. Không dùng lại ALLOW của request trước |
+| TC-GR-08 | PASS | UTC hoặc đồng hồ đơn điệu lùi, lỗi hoặc không hữu hạn. Hết hạn phiên, request, phản hồi muộn, nguồn không trả kết quả lúc kích hoạt hoặc xác minh, không đặt lại hay gia hạn deadline |
+| TC-GR-09 | PASS | ALLOW, DENY, sai HMAC, sai khóa, thay nội dung, JSON sai dạng. Kiểm tra DECISION có HMAC hợp lệ bằng khóa giả riêng nhưng sai nonce, phiên, execution, challenge, digest, index hoặc requestKey |
+| TC-GR-09 | PASS | Phiên giả, sai tuyến, sai thứ tự, phát lại VERIFY cũ và nonce cũ, phát lại DECISION, tráo phiên, nhân đôi yêu cầu kích hoạt hoặc xác minh, hủy hoặc đóng trong khi chờ, nhận sau hạn hoặc sau đóng |
+
+**Kiểm tra đã chạy**
+
+- Typecheck ban đầu báo TS2304 do thiếu import kiểu Target khi tách hàm dùng chung. Đã bổ sung `import type`. Typecheck nghiệp vụ và test cùng Build TypeScript sau sửa thoát 0. Sandbox chặn Docker và làm tsx dừng tại `uv_os_get_passwd`. Đã chạy lại trên host cục bộ với quyền phù hợp.
+- `npm run test:suite -- gateway-runtime` đạt **10/10**. `npm test` đạt **273/273** gồm 214 ca GĐ 0–9, 6 TC-TS, 7 TC-TV, 11 TC-SP, 12 TC-II, 13 TC-EP và 10 TC-GR. Preflight tổng hợp 49/49 ALLOWED ghi riêng.
+- Kiểm tra bổ sung với bản build, 8 mẫu JSON và đồng hồ đơn điệu `performance.now()`. Một lần đọc không phản hồi có giới hạn request 250 ms. Bộ hẹn giờ của Node kết thúc chờ và phiên về ABORTED, không trả quyết định cho phép. Không cộng phép kiểm tra này vào tổng.
+- Đã kiểm tra thêm nhánh thành công của ví dụ mục 11 trên bản build. Lô GET một tuyến có ba lần đọc Scope gồm lập plan, kích hoạt và VERIFY. Đã đối chiếu nguyên nội dung tám ca TC-GR cũ với HEAD và đủ 10 mã trong bộ mới cùng danh sách chạy.
+- Docker Linux 29.1.3 cục bộ có sẵn image nền. `npm run docker:build` thành công, bước `npm ci` dùng cache. `npm run test:all` thoát 0 và đạt **289/289**. Mốc 227 ca GĐ 0–8 gồm Runtime Enforcement 20/20, Normalizer 32/32, Sanitizer 36/36 và Execution API 34/34. Portal E2E 3/3 đưa tổng GĐ 0–9 lên 230/230. Cộng 59 ca ngoại tuyến, bảo toàn 287 ca GĐ 10.7.1 và bổ sung đúng 2 ca. Không cộng số lượt chạy lặp.
+- Cô lập mạng đạt trước khi chạy fixture cố định. Fixture 5/5 assertion và đối chiếu Backend đạt. Trước và sau lượt Docker, tiền tố `vnpt-g` đều có 0 container và 0 volume. Không chạy Collection cá nhân hoặc kết nối crAPI. Đây là hồi quy đường Docker đã có. Chưa có TC-GR-11–26, chưa kiểm chứng việc Gateway sử dụng quyết định mới.
+- `git diff --check` và kiểm tra khoảng trắng riêng file mới đạt. Git cảnh báo chuyển LF sang CRLF trên Windows.
+
+Git Bash tại thư mục Engine có sẵn dependency. Hai lệnh Docker cuối yêu cầu Docker Linux cục bộ. Kiểm tra tài nguyên trước và sau theo [README](../README.md#kiểm-thử).
+
+```bash
+export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
+npm run typecheck && npm run build &&
+npm run test:suite -- gateway-runtime &&
+npm test && git diff --check &&
+npm run docker:build && npm run test:all
+```
+
+**Điểm dừng GĐ 10.7.2** · ALLOW chỉ có giá trị trong mô phỏng ngoại tuyến. Việc nhận quyền và đọc nguồn chưa nguyên tử. Hủy chỉ dừng chờ, không bảo đảm hủy I/O ở adapter. Chờ xác nhận trước GĐ 10.7.3. Chưa triển khai kênh Docker Exec, thay đổi Gateway hoặc hoàn thành toàn bộ GĐ 10.7.

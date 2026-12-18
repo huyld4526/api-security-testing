@@ -45,7 +45,7 @@ const registration = z.strictObject({
     new Set(routes.map(entry => entry.requestKey)).size === routes.length;
 }).refine(data => planDigest(data.policyBinding, data.routes) === data.planDigest);
 
-// Chỉ mô tả dữ liệu. Chưa có xử lý yêu cầu xác minh hoặc cấp quyền runtime.
+// Định dạng trên dây. Nonce và hạn dùng thuộc trạng thái chờ của phiên.
 const verification = z.strictObject({
   ...binding, kind: z.literal("VERIFY"), nonce: hex256, route,
 });
@@ -113,4 +113,16 @@ export function decodeRuntimeFrame(
   } catch {
     return null;
   }
+}
+
+// Đầu nhận đã giữ độc lập yêu cầu đang chờ, không lấy nonce hoặc
+// vị trí dự kiến từ chính DECISION. Chưa tiêu thụ hoặc chuyển tiếp ở đây.
+export function decodeRuntimeDecision(
+  key: Buffer, expected: ExpectedMessage, frame: unknown,
+  pending: { nonce: string; index: number; requestKey: string },
+): "ALLOW" | "DENY" | null {
+  const data = decodeRuntimeFrame(key, { ...expected, kind: "DECISION" }, frame);
+  if (data?.kind !== "DECISION" || data.nonce !== pending.nonce ||
+      data.index !== pending.index || data.requestKey !== pending.requestKey) return null;
+  return data.decision;
 }

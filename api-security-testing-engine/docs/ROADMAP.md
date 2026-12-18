@@ -2,7 +2,7 @@
 
 Đây là kế hoạch. Kết quả thực tế và phạm vi đã duyệt nằm trong [PROGRESS.md](PROGRESS.md).
 
-**Mốc `f3e01c5`** · Đã hoàn thành GĐ 0–9 trên mock và GĐ 10.1–10.6. GĐ 10.7.1 chỉ kiểm tra hợp đồng và ràng buộc phiên ngoại tuyến. Giữ [API đồng bộ hiện có](API-CONTRACT.md), toàn bộ ca cũ và mô hình Docker hiện tại.
+**Mốc `c32a834`** · Đã nghiệm thu GĐ 0–9 trên mock và GĐ 10.1–10.7.1. GĐ 10.7.2 bổ sung kiểm tra quyền theo phiên ngoại tuyến. Giữ [API đồng bộ hiện có](API-CONTRACT.md), toàn bộ ca cũ và mô hình Docker hiện tại.
 
 ## 0. Tài liệu và mốc kiểm thử ban đầu
 Tạo AGENTS.md, ROADMAP.md và PROGRESS.md. Kiểm tra Git, typecheck và chạy các test validator, preflight ngoại tuyến. Đối chiếu kết quả lịch sử. Xác minh cảnh báo dependency riêng khi được phép truy cập registry.
@@ -107,11 +107,11 @@ Chỉ phân tích tĩnh bản normalized trên máy. Hai bản JSON cục bộ t
 | 10.4 · Scope Policy Validator | [Validator ngoại tuyến](../src/validators/scope-policy.validator.ts) đối chiếu quyền chủ thể độc lập, bản duyệt, hiệu lực, thu hồi, revision, cặp method và path, hạn mức. [TC-SP](../tests/e2e/test-scope-policy-validator.ts) đạt 11/11, cục bộ 238/238 tại `81d43ec` |
 | 10.5 · Input Integration | [Kiểm tra đầu vào](../src/validators/input-integration.validator.ts) theo [hợp đồng nội bộ](TARGET-CONTRACT.md#8-input-integration). Giữ biến Target cho Engine, đối chiếu origin sau phân giải và xét toàn lô qua GĐ 10.4. [TC-II](../tests/e2e/test-input-integration.ts) đạt 12/12, cục bộ 250/250 tại `bfdde02` |
 | 10.6 · Execution Plan | [Lập kế hoạch ngoại tuyến](../src/services/execution-plan.ts) từ cùng lô đã xét, gắn một Policy và một Target với phiên. [Hợp đồng](TARGET-CONTRACT.md#9-execution-plan) giữ thứ tự và từng tuyến, kiểm tra hạn mức, khóa bản sao, từ chối plan tự khai. [TC-EP](../tests/e2e/test-execution-plan.ts) đạt 13/13, cục bộ 263/263, đầy đủ 279/279 tại `f3e01c5` |
-| 10.7.1 · Runtime Policy Contract & Session Binding | [Hợp đồng ngoại tuyến](TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding), plan gốc, Policy độc lập, HMAC theo phiên và sổ ID. [TC-GR-01–07 và 10](../tests/e2e/test-gateway-runtime.ts) đạt 8/8, cục bộ 271/271. Dừng chờ nghiệm thu |
-| 10.7.2 · Runtime Authorization | Chưa triển khai. Host xét quyền hiện hành trước mỗi request, xử lý thu hồi, revision, mất nguồn và giới hạn thời gian. TC-GR-08 và 09 dự kiến kiểm tra deadline, nonce, quyết định trễ hoặc lặp |
+| 10.7.1 · Runtime Policy Contract & Session Binding | [Hợp đồng ngoại tuyến](TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding), plan gốc, Policy độc lập, HMAC theo phiên và sổ ID. TC-GR-01–07 và 10 đạt 8/8, cục bộ 271/271, đầy đủ 287/287 tại `c32a834` |
+| 10.7.2 · Runtime Authorization | [Host kiểm tra quyền ngoại tuyến](TARGET-CONTRACT.md#11-runtime-authorization) trước mỗi quyết định, xử lý thu hồi, revision, mất nguồn, giới hạn thời gian, nonce và phát lại. [TC-GR-08 và 09](../tests/e2e/test-gateway-runtime.ts) đạt 2/2 trong 10/10 ca Gateway Runtime. Cục bộ 273/273, đầy đủ 289/289. Dừng chờ nghiệm thu |
 | 10.7.3 · Docker Control Channel | Chưa triển khai. Kiểm chứng riêng khả năng sử dụng Docker Exec hai chiều, danh tính phiên, cấp khóa độc lập, ngắt kênh và dừng an toàn trước khi cho phép chuyển tiếp. Không đổi mô hình cô lập mạng |
 | 10.7.4 · Gateway Runtime Enforcement | Chưa triển khai. Sau khi kênh đạt yêu cầu, tích hợp Gateway trên mock cố định, GET theo tuyến chính xác đã duyệt, không query hoặc payload. Kiểm tra thứ tự, giới hạn, redirect và mất quyền giữa phiên |
-| 10.7.5 · Nghiệm thu | Chưa triển khai. Các bước Docker dự kiến dùng TC-GR-11–26, đối chiếu độc lập với Backend, kiểm chứng lỗi, dừng Gateway, cô lập và cleanup. Bảo toàn 279 ca cũ |
+| 10.7.5 · Nghiệm thu | Chưa triển khai. Các bước Docker dự kiến dùng TC-GR-11–26, đối chiếu độc lập với Backend, kiểm chứng lỗi, dừng Gateway, cô lập và cleanup. Giữ 279 ca qua GĐ 10.6 và 10 ca TC-GR ngoại tuyến |
 | 10.8 · Mô hình kết nối | Xin phê duyệt kiến trúc riêng trước khi thử Target Connector trên mock. Chứng minh Runner và Gateway cô lập, đường kết nối giới hạn, không fallback hoặc Host Network |
 | 10.9 · Bằng chứng | Đối chiếu độc lập phía nhận với Newman và Gateway. Kiểm tra lỗi giữa phiên, timeout, mất kết nối và cleanup. Không suy ra bằng chứng Backend từ quyết định Gateway |
 | 10.10 · Kết nối lab | Chỉ sau khi duyệt chủ sở hữu, địa chỉ, DNS, cổng, TLS, phương thức, dữ liệu và thời gian. Giới hạn ở phép kiểm tra kết nối đã cho phép, chưa chạy cả Collection |

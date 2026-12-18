@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10.1–10.7.1 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan và đăng ký phiên ngoại tuyến. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
+**GĐ 10.1–10.7.2 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -478,7 +478,7 @@ Chạy [TC-EP-01–13](../tests/e2e/test-execution-plan.ts) bằng `npm run test
 
 ## 10. Runtime Policy Contract & Session Binding
 
-GĐ 10.7.1 mô phỏng hai đầu đăng ký trong **cùng tiến trình**. [Host](../src/services/runtime-session.ts) giữ khóa riêng. [Hợp đồng thông điệp](../src/isolation/runtime-policy.ts) định nghĩa định dạng cho ba mục đích. Chỉ REGISTER có xử lý trạng thái. Không nhận thông điệp này qua HTTP, không chuyển cho Runner và không thay thế đăng ký Docker GĐ 5.
+GĐ 10.7.1 mô phỏng hai đầu đăng ký trong **cùng tiến trình**. [Host](../src/services/runtime-session.ts) giữ khóa riêng. [Hợp đồng thông điệp](../src/isolation/runtime-policy.ts) định nghĩa định dạng cho ba mục đích. Mục 10 mô tả REGISTER. Mục 11 mô tả VERIFY và DECISION. Không nhận thông điệp này qua HTTP, không chuyển cho Runner và không thay thế đăng ký Docker GĐ 5.
 
 ### Điều kiện lập phiên
 
@@ -532,7 +532,7 @@ Một frame là JSON có đúng `message` và `integrityTag`. `GatewayPlanRegist
 | Chung | `version: 1`, `kind`, `sessionId`, `challenge`, `executionId`, `planDigest` |
 | REGISTER | Thêm `policyBinding`, `origin`, `validFrom`, `expiresAt`, `limits` và `routes`. Mỗi phần tử có `index` liên tiếp từ 0, `requestKey` không trùng, `method`, `origin`, `path`, `query`. Giữ nguyên thứ tự và lần lặp |
 | VERIFY | Thêm `nonce` và `route` cùng cấu trúc một phần tử của `routes` |
-| DECISION | Thêm `nonce`, `index`, `requestKey`, `decision` nhận ALLOW hoặc DENY. Chưa có logic cấp hoặc dùng quyền |
+| DECISION | Thêm `nonce`, `index`, `requestKey`, `decision` nhận ALLOW hoặc DENY. Thời hạn và trạng thái tiêu thụ do host giữ ở mục 11 |
 
 ### Biểu diễn và kiểm tra tính toàn vẹn
 
@@ -547,6 +547,81 @@ frame         = J({message, integrityTag})
 
 Khóa K gồm 32 byte ngẫu nhiên từ `node:crypto`, riêng mỗi phiên. Khóa nằm trong bộ nhớ của host, tách khỏi thông điệp. Không ghi vào Collection, Environment, argv, log, volume, báo cáo hoặc Runner. Không ghi frame vì có path và mã request. `policyBinding` ràng buộc Policy đầy đủ mà không gửi tên chủ thể hoặc toàn bộ bản duyệt. `planDigest` liên kết cả lô có thứ tự. Digest riêng lẻ không chứng minh nguồn gốc. Bên nhận kiểm tra schema, digest của REGISTER, cách biểu diễn, loại và thông tin phiên dự kiến giữ riêng, rồi so sánh tag 32 byte bằng `timingSafeEqual`. Lỗi mã hóa hoặc giải mã trả `null`.
 
-**Giới hạn** · Khóa dùng chung được mô phỏng trong bộ nhớ. Chưa kiểm chứng việc cấp khóa, challenge do Gateway sinh, kênh Docker Exec hay bảo vệ khi host bị chiếm quyền. HMAC không mã hóa nội dung. Chỉ dùng đường dẫn giả không chứa bí mật. Chưa xét nonce theo request đang chờ, độ mới của quyền, timeout thực tế hoặc bằng chứng phía Backend. REGISTERED không cho phép chuyển tiếp.
+**Giới hạn** · Khóa dùng chung được mô phỏng trong bộ nhớ. Chưa kiểm chứng việc cấp khóa, challenge do Gateway sinh, kênh Docker Exec hay bảo vệ khi host bị chiếm quyền. HMAC không mã hóa nội dung. Chỉ dùng đường dẫn giả không chứa bí mật. REGISTERED không cho phép chuyển tiếp.
 
-Chạy [TC-GR-01–07 và 10](../tests/e2e/test-gateway-runtime.ts) bằng `npm run test:suite -- gateway-runtime`. TC-GR-08 và 09 thuộc GĐ 10.7.2, chưa triển khai. Xem [lộ trình](ROADMAP.md) và [kết quả thực tế](PROGRESS.md).
+Chạy [TC-GR-01–10](../tests/e2e/test-gateway-runtime.ts) bằng `npm run test:suite -- gateway-runtime`. Các ca 01–07 và 10 kiểm tra bước đăng ký. Hai ca 08 và 09 kiểm tra quyền và quyết định. Xem [lộ trình](ROADMAP.md) và [kết quả thực tế](PROGRESS.md).
+
+## 11. Runtime Authorization
+
+GĐ 10.7.2 mô phỏng một yêu cầu xác minh và quyết định tương ứng trong cùng host. Chỉ dùng nguồn và đồng hồ do Engine kiểm soát. Không có riêng một endpoint xác minh quyền.
+
+### Dữ liệu và vòng đời
+
+- [activateRuntimeSession(session, context)](../src/services/runtime-session.ts) tra đối tượng gốc trong WeakMap của host, chỉ nhận phiên REGISTERED một lần. Bản sao, proxy và phiên đã đóng không kích hoạt được. Phiên giữ plan gốc bất biến, registration đã xác thực và khóa riêng của mục 10.
+- [RuntimeContext](../src/services/runtime-authorization.ts) kế thừa InputIntegrationContext ở mục 8, gồm `policy`, `source`, `readSubjectGrant()`, `now()`. Bổ sung `monotonic()` trả thời gian đơn điệu theo mili giây. Không lấy các giá trị này từ Collection hoặc thông điệp. Nguồn Scope có thể bất đồng bộ. Hàm lấy Subject Grant là đồng bộ theo mục 6.
+- Từ chối kích hoạt trả `null`. Khi thành công, host trả ba thao tác được đóng băng. Chỉ một vị trí được xử lý tại một thời điểm, đánh dấu trạng thái trước khi chờ. Bên gọi phải `close()` trong `finally` kể cả khi có lỗi. `abort()` hoặc `close()` vô hiệu hóa chờ, xóa nội dung Buffer khóa và ngăn mọi lần cấp phép tiếp theo.
+
+| Thao tác | Điều kiện và kết quả |
+|---|---|
+| `begin(route)` | ACTIVE → AWAITING_VERIFY. Ghi mốc request, đối chiếu tuyến với đúng vị trí vừa đăng ký. Phát VERIFY có nonce ngẫu nhiên 32 byte mới, một nonce cho mỗi lần lặp. Sai tuyến hoặc quá số lượng trả null |
+| `await verify(frame)` | AWAITING_VERIFY → VERIFYING → DECIDED. Kiểm tra frame, nonce, toàn bộ tuyến, hạn và quyền. Trả DECISION có HMAC cho ALLOW hoặc DENY khi đã nhận VERIFY đúng và còn hạn. Không phát quyết định khi frame sai, đóng phiên hoặc quá hạn |
+| `consume(frame)` | Chỉ ở DECIDED. Lấy thông tin đang chờ ra một lần trước khi xét. Kiểm tra HMAC, liên kết phiên, nonce, index, requestKey, giá trị quyết định đã cấp và thời gian còn lại. ALLOW tăng chỉ số rồi về ACTIVE hoặc COMPLETED. DENY trả DENY và hủy phiên. Sai dữ liệu trả null và dừng |
+
+Trạng thái COMPLETED ở đây chỉ nói rằng đã tiêu thụ đủ quyết định mô phỏng. Không suy ra đã chuyển tiếp, có HTTP response, kết quả Newman hay `ExecutionResult`. Chỉ so sánh tường minh với chuỗi `"ALLOW"`. Không dùng điều kiện truthy vì `"DENY"` cũng là chuỗi khác rỗng.
+
+Ví dụ mô phỏng trong test với `session` vừa tạo theo mục 10 và `context` tin cậy của mục 8. Dùng khối dưới đây thay cho phần `try/finally` trong ví dụ mục 10. Trường `routes` lấy từ frame đã đăng ký để mô phỏng đầu gửi. Khi nhận, host luôn đối chiếu với bản riêng của phiên.
+
+```ts
+try {
+  const frame = session.issue();
+  if (!frame || !session.register(frame)) throw new Error("REGISTRATION_REJECTED");
+  const auth = await activateRuntimeSession(session, {
+    ...context,
+    monotonic: () => performance.now(),
+  });
+  if (!auth) throw new Error("ACTIVATION_REJECTED");
+  for (const route of JSON.parse(frame).message.routes) {
+    const verify = auth.begin(route);
+    if (!verify) throw new Error("REQUEST_REJECTED");
+    const decision = await auth.verify(verify);
+    if (!decision || auth.consume(decision) !== "ALLOW") throw new Error("DENIED");
+  }
+} finally {
+  session.close();
+}
+```
+
+```mermaid
+flowchart TD
+    R[REGISTERED] --> A[ACTIVATING · giữ deadline]
+    A --> S[Đọc Scope và kiểm tra quyền cả lô]
+    S -->|Đạt| B[ACTIVE]
+    B --> V[begin · tuyến tiếp theo và nonce mới]
+    V --> H[VERIFY · schema, HMAC, phiên, thứ tự]
+    H --> C[VERIFYING · đọc Scope hiện hành]
+    C --> P[Đối chiếu Policy, Subject Grant, cặp method và path]
+    P --> D[DECIDED · HMAC của ALLOW hoặc DENY]
+    D --> T[consume · đúng yêu cầu, còn hạn, một lần]
+    T -->|ALLOW và còn tuyến| B
+    T -->|ALLOW cuối| E[COMPLETED]
+    T -->|DENY| X[ABORTED]
+    F[Lỗi, cạnh tranh, quá hạn hoặc hủy] --> X
+    X --> Z[CLOSED]
+    E --> Z
+```
+
+### Đọc lại quyền hiện hành
+
+1. Host đối chiếu Policy độc lập với Policy của plan. Kiểm tra cả executionId, runId, subjectId, các ID dự án, Target, Scope, hai revision, origin, thời gian, routes và hạn mức. Không lấy Policy mới từ thông điệp.
+2. Khi kích hoạt và với mỗi VERIFY đúng, còn thời gian và khớp Policy, thực hiện một lần `readValidatedScope` bằng Target và tham chiếu của plan. Không dùng lại kết quả đọc trước. Mất nguồn, phản hồi mâu thuẫn, không tìm thấy, trạng thái khác FOUND hoặc dữ liệu sai đều không thể tạo ALLOW.
+3. [assessCurrentScope](../src/validators/scope-policy.validator.ts) dùng chung với mục 6. Đối chiếu toàn bộ Scope kể cả thứ tự tuyến và nội dung cùng revision. Đọc bằng chứng chủ thể sau khi chờ nguồn. Xét lại cửa sổ hiệu lực, định danh, hai revision, hạn mức và các cặp method/path. Khi kích hoạt xét cả lô. Khi chạy chỉ xét request ở vị trí hiện tại trong lô đã ràng buộc.
+4. Mỗi lần nhận VERIFY hoặc DECISION phải khớp loại, phiên bản, sessionId, challenge, executionId và planDigest. Phát lại, sai HMAC, sai nonce hoặc gửi hai lần khi còn yêu cầu đang chờ khiến phiên dừng. Chỉ quyết định do đúng phiên cấp cho đúng vị trí mới có thể được tiêu thụ.
+
+### Thời hạn
+
+- GĐ 10.4 yêu cầu đủ thời gian cho toàn bộ lô ở thời điểm lập kế hoạch. Khi kích hoạt, GĐ 10.7.2 giữ mốc bắt đầu trước khi đọc nguồn. Hạn phiên là mốc sớm nhất giữa timeout execution tính từ mốc này, hết hạn Scope và hết hạn Subject Grant. Hạn quyền mới chỉ có thể rút ngắn hạn phiên. Không cộng lại toàn bộ timeout sau từng request.
+- Dùng hai trục UTC và đơn điệu. UTC là số mili giây Unix nguyên hợp lệ. Đồng hồ đơn điệu phải hữu hạn, không âm, nằm trong miền tính được deadline. Một trong hai đồng hồ lùi, ném lỗi hoặc trả số không hợp lệ thì không cấp ALLOW.
+- Lần kích hoạt có riêng giới hạn chờ nguồn bằng timeout request, trong hạn phiên. Mỗi request bắt đầu tính giờ tại `begin`, gồm cả chờ đọc nguồn, xét quyền và chờ tiêu thụ. Thời gian còn lại bằng giá trị nhỏ nhất trong bốn khoảng đến hạn phiên và hạn request trên hai đồng hồ. Tại đúng hạn hoặc muộn hơn thì từ chối.
+- Kiểm tra lại khi nhận kết quả bất đồng bộ, trước khi phát và khi tiêu thụ quyết định. Mốc hạn gắn với trạng thái đang chờ, không tin thời gian do frame tự khai. Hẹn giờ và AbortSignal kết thúc chờ kể cả khi nguồn không trả kết quả. Xóa timer và listener sau khi dừng chờ. Không dùng kết quả đến muộn để phục hồi phiên.
+
+**Giới hạn** · Chỉ phát hiện thay đổi tại lần đọc. Nguồn và bằng chứng quyền chưa có giao dịch nguyên tử. Không thể thu hồi một hành động đã xảy ra. Interface nguồn chưa có thao tác hủy I/O nên host dừng chờ và bỏ kết quả trễ. Không thể ngắt mã đồng bộ treo event loop. Chưa đo thời gian vận chuyển qua Docker hoặc chứng minh chặn tại Backend. TC-GR-11–26 chưa triển khai.

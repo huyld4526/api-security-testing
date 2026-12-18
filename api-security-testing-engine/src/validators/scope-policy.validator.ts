@@ -3,7 +3,7 @@ import { z } from "zod";
 import { limits as engineTimeouts, maxRequests } from "../isolation/plan.js";
 import type { TrustedApprovalSource } from "../types/approval-source.types.js";
 import type { ExecutionPolicy } from "../types/execution-policy.types.js";
-import type { ApprovedRoute, ApprovedScope, ScopeReference } from "../types/target.types.js";
+import type { ApprovedRoute, ApprovedScope, ScopeReference, Target } from "../types/target.types.js";
 import { MAX_RESOLVED_BYTES } from "../utils/variable-resolver.js";
 import { strictBoundedJson } from "./input-limits.js";
 import {
@@ -123,6 +123,50 @@ function exactRoutes(scope: ApprovedScope): Set<string> | null {
   return keys;
 }
 
+// Cùng quy tắc cho bản hiện hành vừa đọc. Chỉ GĐ 10.4 đòi đủ thời gian
+// cho toàn bộ lô mới. Khi đang chạy, host giữ deadline riêng không gia hạn.
+export function assessCurrentScope(
+  input: {
+    scopeReference: ScopeReference;
+    policy: ExecutionPolicy;
+    requests: readonly (ApprovedRoute & { target: Target })[];
+  },
+  scope: ApprovedScope,
+  context: ScopePolicyContext,
+): Extract<ScopePolicyValidationResult, { valid: false }> |
+  { valid: true; checkedAt: number; expiresAt: number } {
+  const { scopeReference, policy, requests } = input;
+  const target = requests[0].target;
+  if (!isDeepStrictEqual(scope, policy.scope)) return { valid: false, code: "SCOPE_MISMATCH" };
+
+  const grant = readGrant(context, policy.subjectId, scopeReference);
+  if (!grant) return { valid: false, code: "SUBJECT_DENIED" };
+  const routes = exactRoutes(scope);
+  if (!routes) return { valid: false, code: "INVALID_ROUTES" };
+  for (const request of requests) {
+    if (!isDeepStrictEqual(target, request.target) || !routes.has(routeKey(request))) {
+      return { valid: false, code: "ROUTE_DENIED" };
+    }
+  }
+
+  const start = utc(scope.validFrom);
+  const end = utc(scope.expiresAt);
+  if (start === null || end === null || start >= end) return { valid: false, code: "INVALID_WINDOW" };
+  const grantStart = utc(grant.validFrom);
+  const grantEnd = utc(grant.expiresAt);
+  const now = readTime(context);
+  if (now === null) return { valid: false, code: "CLOCK_UNAVAILABLE" };
+  if (now < start) return { valid: false, code: "NOT_YET_VALID" };
+  if (now >= end) return { valid: false, code: "EXPIRED" };
+  if (grantStart === null || grantEnd === null || now < grantStart || now >= grantEnd) {
+    return { valid: false, code: "SUBJECT_DENIED" };
+  }
+  if (!within(policy.limits, grant.limits) || requests.length > policy.limits.maxRequests) {
+    return { valid: false, code: "INVALID_LIMITS" };
+  }
+  return { valid: true, checkedAt: now, expiresAt: Math.min(end, grantEnd) };
+}
+
 // Chỉ đánh giá ngoại tuyến. Không cấp quyền thực thi hay lưu lại quyết định.
 export async function validateScopePolicy(
   input: unknown,
@@ -131,39 +175,15 @@ export async function validateScopePolicy(
   try {
     const parsed = inputSchema.safeParse(input);
     if (!parsed.success) return { valid: false, code: "INVALID_INPUT" };
-    const { scopeReference, policy, requests } = parsed.data;
+    const { scopeReference, requests } = parsed.data;
     // Lô không rỗng. Đối chiếu Target đầu với nguồn, rồi yêu cầu mọi
     // request có cùng dự án, Target, revision và origin với bản đã kiểm tra.
     const target = requests[0].target;
     const current = await readValidatedScope({ target, scopeReference }, context.source);
     if (!current.valid) return current;
-    const { scope } = current;
-    if (!isDeepStrictEqual(scope, policy.scope)) return { valid: false, code: "SCOPE_MISMATCH" };
-
-    const grant = readGrant(context, policy.subjectId, scopeReference);
-    if (!grant) return { valid: false, code: "SUBJECT_DENIED" };
-    const routes = exactRoutes(scope);
-    if (!routes) return { valid: false, code: "INVALID_ROUTES" };
-    for (const request of requests) {
-      if (!isDeepStrictEqual(target, request.target) || !routes.has(routeKey(request))) {
-        return { valid: false, code: "ROUTE_DENIED" };
-      }
-    }
-
-    const start = utc(scope.validFrom);
-    const end = utc(scope.expiresAt);
-    if (start === null || end === null || start >= end) return { valid: false, code: "INVALID_WINDOW" };
-    const grantStart = utc(grant.validFrom);
-    const grantEnd = utc(grant.expiresAt);
-    const now = readTime(context);
-    if (now === null) return { valid: false, code: "CLOCK_UNAVAILABLE" };
-    if (now < start) return { valid: false, code: "NOT_YET_VALID" };
-    if (now >= end) return { valid: false, code: "EXPIRED" };
-    if (grantStart === null || grantEnd === null || now < grantStart || now >= grantEnd) {
-      return { valid: false, code: "SUBJECT_DENIED" };
-    }
-    if (!within(policy.limits, grant.limits) || requests.length > policy.limits.maxRequests ||
-        policy.limits.executionTimeoutMs > Math.min(end, grantEnd) - now) {
+    const result = assessCurrentScope(parsed.data, current.scope, context);
+    if (!result.valid) return result;
+    if (parsed.data.policy.limits.executionTimeoutMs > result.expiresAt - result.checkedAt) {
       return { valid: false, code: "INVALID_LIMITS" };
     }
     return { valid: true };

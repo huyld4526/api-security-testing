@@ -37,7 +37,7 @@ Gateway kiểm tra kế hoạch, thứ tự và mã dùng một lần trước k
 | Đường dẫn | Nhiệm vụ |
 |---|---|
 |`src/server.ts`, `src/app.ts`|Khởi động HTTP trên loopback và gắn route|
-|`src/routes/`, `src/controllers/`, `src/services/`|Kiểm tra quyền, ánh xạ HTTP, điều phối phiên. `execution-plan.ts` và `runtime-session.ts` chỉ dùng ngoại tuyến, tách khỏi API mock|
+|`src/routes/`, `src/controllers/`, `src/services/`|Kiểm tra quyền, ánh xạ HTTP, điều phối phiên. `execution-plan.ts`, `runtime-session.ts` và `runtime-authorization.ts` chỉ dùng ngoại tuyến, tách khỏi API mock|
 |`src/config/`, `src/validators/`, `src/utils/`|Scope, schema, ngân sách dữ liệu, biến, preflight|
 |`src/runners/`, `src/gateways/`, `src/isolation/`|Runner, Gateway, điều phối Docker, xác minh mạng, fixture script cố định bên trong container|
 |`src/types/`, `src/normalizers/`, `src/sanitizers/`|Kiểu dữ liệu, đối chiếu bằng chứng, quy tắc cho phép xuất báo cáo|
@@ -163,13 +163,13 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 
 | Lệnh | Phạm vi |
 |---|---|
-|`npm test`|271 ca cục bộ, gồm 214 ca GĐ 0–9 và 57 ca ngoại tuyến GĐ 10.2–10.7.1. Các bộ cũ dùng mock loopback, không cần Docker|
+|`npm test`|273 ca cục bộ, gồm 214 ca GĐ 0–9 và 59 ca ngoại tuyến GĐ 10.2–10.7.2. Các bộ cũ dùng mock loopback, không cần Docker|
 |`npm run test:suite -- approval-source`|Chỉ chạy TC-TS-01–06 trong bộ nhớ, không cần HTTP, Docker hoặc khóa|
 |`npm run test:suite -- target-validator`|Chỉ chạy TC-TV-01–07 ngoại tuyến với Target giả, không phân giải DNS hoặc kết nối Target|
 |`npm run test:suite -- scope-policy-validator`|Chỉ chạy TC-SP-01–11 với nguồn, quyền chủ thể và đồng hồ giả trong bộ nhớ|
 |`npm run test:suite -- input-integration`|Chỉ chạy TC-II-01–12 với Collection, Environment và Policy tổng hợp, không gửi request|
 |`npm run test:suite -- execution-plan`|Chỉ chạy TC-EP-01–13, gồm ràng buộc Policy, thứ tự, giới hạn, tính bất biến, nguồn gốc và dữ liệu nhạy cảm giả|
-|`npm run test:suite -- gateway-runtime`|TC-GR-01–07 và 10 kiểm tra ràng buộc phiên, schema, HMAC và chống phát lại trong bộ nhớ. Chưa chạy Gateway bằng plan mới|
+|`npm run test:suite -- gateway-runtime`|TC-GR-01–10 kiểm tra đăng ký, ràng buộc phiên, quyền hiện hành, deadline, nonce và chống phát lại bằng bộ nhớ. Không cần Docker|
 |`npm run test:unit`|5 bộ unit|
 |`npm run test:integration`|7 bộ tích hợp ở chế độ cục bộ, gồm preflight|
 |`npm run test:suite -- input`|Một bộ theo tên, thay input bằng tên ở bảng dưới|
@@ -178,7 +178,7 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 |`npm run test:docker`|Kiểm tra mạng, fixture cố định và 4 bộ hỗn hợp có Docker|
 |`npm run test:regression`|Hồi quy GĐ 0–8, gồm Docker, không đếm trùng phần cục bộ|
 |`npm run test:e2e`|Build, kiểm chứng mạng rồi chạy riêng luồng Portal mock|
-|`npm run test:all`|Build, hồi quy, E2E Portal trên mock và sáu bộ ngoại tuyến GĐ 10.2–10.7.1|
+|`npm run test:all`|Build, hồi quy, E2E Portal trên mock và sáu bộ ngoại tuyến GĐ 10.2–10.7.2|
 |`npm run test:crapi`|Chỉ kiểm tra tĩnh input, bảo toàn JSON và preflight của crAPI cục bộ|
 |`npm run test:all -- --crapi`|Toàn bộ quy trình, chỉ đổi fixture ở ba bài tĩnh kể trên|
 
@@ -197,9 +197,11 @@ Mặc định ba bài tĩnh dùng fixture tổng hợp mô phỏng số lượng
 
 [Execution Plan](src/services/execution-plan.ts) dùng chung bước xác thực GĐ 10.5 để giữ bản sao Policy và thứ tự tuyến đã xét, kể cả request lặp. [Hợp đồng GĐ 10.6](docs/TARGET-CONTRACT.md#9-execution-plan) chỉ cho URL không có query. Plan không chứa header, body hay biến Postman. Chỉ dùng trong bộ nhớ. Không gửi plan tới API hoặc dùng để chạy Newman.
 
-[Ràng buộc phiên GĐ 10.7.1](docs/TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding) chỉ nhận plan gốc của lô không có header nghiệp vụ hoặc body. Host đối chiếu Policy độc lập và mô phỏng đăng ký một lần bằng HMAC. `REGISTERED` chỉ xác nhận đăng ký trong bộ nhớ. Chưa nối vào `runNewman`, chưa truyền khóa qua Docker hoặc xét quyền hiện hành trước từng request.
+[Ràng buộc phiên GĐ 10.7.1](docs/TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding) chỉ nhận plan gốc của lô không có header nghiệp vụ hoặc body. Host đối chiếu Policy độc lập và mô phỏng đăng ký một lần bằng HMAC.
 
-### Nghiệm thu từ bản clone có đủ file GĐ 10.7.1
+[Runtime Authorization GĐ 10.7.2](docs/TARGET-CONTRACT.md#11-runtime-authorization) kích hoạt phiên đã đăng ký, kiểm tra lại bản duyệt và quyền chủ thể khi xác minh từng request. Chỉ chấp nhận quyết định đúng phiên, đúng tuyến, còn thời gian và chưa dùng. Mọi bước mới đều ở cùng tiến trình. Chưa nối vào `runNewman`, chưa truyền khóa qua Docker và chưa chuyển tiếp request từ plan này.
+
+### Nghiệm thu từ bản clone có đủ file GĐ 10.7.2
 
 ```bash
 export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
@@ -208,7 +210,7 @@ npm run docker:build &&
 npm run test:all
 ```
 
-Kỳ vọng `npm test` đạt 271 ca (214 + 6 + 7 + 11 + 12 + 13 + 8). `npm run test:regression` có 227 ca GĐ 0–8, gồm các ca Docker. `npm run test:all` kiểm tra mốc 230 ca (227 + 3 E2E Portal) trước khi thêm 57 ca ngoại tuyến, dự kiến 287 ca. GĐ 10.7.1 chưa chạy lại bộ đầy đủ. Xem [các lượt đã chạy](docs/PROGRESS.md). Không cộng lại lượt cục bộ. Preflight 49/49, kiểm tra mạng và 5 assertion cố định được ghi riêng. Thiếu Docker hoặc image khi chọn bộ Docker phải dừng kiểm thử.
+Kỳ vọng `npm test` đạt 273 ca (214 + 6 + 7 + 11 + 12 + 13 + 10). `npm run test:regression` có 227 ca GĐ 0–8, gồm các ca Docker. `npm run test:all` kiểm tra mốc 230 ca (227 + 3 E2E Portal) trước khi thêm 59 ca ngoại tuyến, tổng 289 ca. Xem [các lượt đã chạy](docs/PROGRESS.md). Không cộng lại lượt cục bộ. Preflight 49/49, kiểm tra mạng và 5 assertion cố định được ghi riêng. Thiếu Docker hoặc image khi chọn bộ Docker phải dừng kiểm thử.
 
 Kiểm tra chỉ đọc trước và sau khi chạy. Khi không có phiên khác, cả bốn danh sách phải trống.
 
