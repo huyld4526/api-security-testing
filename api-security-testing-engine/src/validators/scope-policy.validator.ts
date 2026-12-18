@@ -33,7 +33,7 @@ const limitsSchema = z.strictObject({
   requestTimeoutMs: z.number(),
   executionTimeoutMs: z.number(),
 });
-const policySchema = z.strictObject({
+export const policySchema = z.strictObject({
   runId: identifierSchema,
   executionId: z.uuidv4(),
   subjectId: identifierSchema,

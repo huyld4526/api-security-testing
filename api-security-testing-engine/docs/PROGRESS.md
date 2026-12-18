@@ -1,8 +1,8 @@
 # Tiến độ Postman – Newman
 
-Ngày 18/12/2026 · Nhánh feature/newman-engine · Hoàn thành kiểm thử ngoại tuyến GĐ 10.4 trên nền `d46acd4`. Lượt cục bộ đạt **238/238**, gồm 227 ca trước và 11 ca Scope Policy Validator. Chờ xác nhận trước 10.5. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 18/12/2026 · Nhánh feature/newman-engine · Hoàn thành kiểm thử GĐ 10.5 trên nền `81d43ec`. Lượt cục bộ đạt **250/250**, gồm 238 ca trước và 12 ca Input Integration. Chờ xác nhận trước 10.6. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
-**Mốc lịch sử** · GĐ 9 đạt 230/230. Lần chạy đầy đủ gần nhất ở GĐ 10.2 đạt 236/236 trên mock. GĐ 10.3 đạt 227/227 cục bộ. Chưa chạy lại Docker hoặc E2E Portal trong GĐ 10.3–10.4. Tổng đầy đủ dự kiến tăng từ 243 lên **254 ca** (230 + 6 + 7 + 11).
+**Mốc lịch sử** · GĐ 9 đạt 230/230. Lần chạy đầy đủ gần nhất ở GĐ 10.2 đạt 236/236 trên mock. GĐ 10.4 đạt 238/238 cục bộ. Chưa chạy lại Docker hoặc E2E Portal trong GĐ 10.3–10.5. Tổng đầy đủ dự kiến tăng từ 254 lên **266 ca** (230 + 6 + 7 + 11 + 12).
 
 **Đường dẫn hiện hành** · Dùng [lệnh npm của GĐ 9](../README.md#kiểm-thử). Các lệnh và đường dẫn src/scripts, dist/scripts của GĐ 0–8 dưới đây là lịch sử trước khi tách thư mục kiểm thử. Không chạy các lệnh cũ hoặc glob toàn bộ script.
 
@@ -12,7 +12,8 @@ Ngày 18/12/2026 · Nhánh feature/newman-engine · Hoàn thành kiểm thử ng
 - [x] 10.2 · Nguồn phê duyệt giả lập và 6/6 ca TC-TS. Chỉ tra cứu bản hiện hành, chưa cấp quyền thực thi.
 - [x] 10.3 · [Target Validator](../src/validators/target.validator.ts) ngoại tuyến, 7/7 TC-TV. Kết quả không cấp quyền thực thi.
 - [x] 10.4 · [Scope Policy Validator](../src/validators/scope-policy.validator.ts) ngoại tuyến, 11/11 TC-SP. Chỉ xét quyền giả tại thời điểm kiểm tra.
-- [ ] 10.5–10.7 · Input, kế hoạch và kiểm soát quyền tại Gateway trên mock.
+- [x] 10.5 · [Input Integration](../src/validators/input-integration.validator.ts) ngoại tuyến, 12/12 TC-II. Đối chiếu toàn lô, không lập kế hoạch thực thi.
+- [ ] 10.6–10.7 · Kế hoạch và kiểm soát quyền tại Gateway trên mock.
 - [ ] 10.8–10.9 · Phê duyệt riêng mô hình kết nối, kiểm chứng cô lập và bằng chứng phía nhận trên mock.
 - [ ] 10.10–10.11 · Chỉ thử kết nối lab sau cấp phép riêng, hồi quy và nghiệm thu GĐ 10.
 - [ ] 11.1–11.8 · Ma trận Postman, biến theo phiên, header, body, xác thực và dữ liệu giữa các bước.
@@ -954,3 +955,45 @@ git status --short --branch
 ```
 
 **Giới hạn và điểm dừng** · Quyền trong test là dữ liệu tổng hợp. Chưa xác thực production hoặc đảm bảo hai nguồn cập nhật đồng thời. Một kết quả hợp lệ không cho phép chuyển tiếp request. Chờ xác nhận GĐ 10.5 trước khi liên kết dữ liệu Postman với phạm vi đã duyệt.
+
+### GĐ 10.5 · 18/12/2026 · Input Integration
+
+GĐ 10.4 đã được nghiệm thu tại `81d43ec`. [Validator mới](../src/validators/input-integration.validator.ts) kiểm tra dữ liệu theo [hợp đồng nội bộ](TARGET-CONTRACT.md#8-input-integration). Chỉ xuất thêm `policySchema` từ Scope Policy Validator để kiểm tra Policy của Engine trước khi lấy origin. Giữ nguyên API mock, profile, Runner, Gateway, Docker và các ca cũ.
+
+- Preflight mock dùng `TestingScope` với các danh sách rời, đổi method sang chữ hoa và cho phép path con. GĐ 10.5 dùng lại schema Postman, ngân sách JSON, bộ phân giải biến và kiểm tra URL. Chỉ chuyển Target, method và path của toàn bộ lô cho GĐ 10.4. Mỗi quyết định có tối đa một lần đọc bản phê duyệt.
+- Không chấp nhận Postman khai báo `url` và `url_mail`. Chỉ Engine gán `url` theo Policy cần xác minh. Dừng khi có lỗi, không trả dữ liệu từng request. `valid: true` không cho phép chạy Newman.
+- [Bộ kiểm thử](../tests/e2e/test-input-integration.ts) dùng [fixture tổng hợp](../tests/fixtures/integrated-input.ts). [Danh sách chạy](../tests/run.ts) kiểm tra đủ 12 mã sau mốc cũ. Không gắn nguồn giả vào ứng dụng.
+
+| Mã | Kết quả | Bằng chứng |
+|---|---|---|
+| TC-II-01 | PASS | Hai dự án trùng ID cục bộ, folder lồng, noauth, header và body raw tĩnh, không đổi input |
+| TC-II-02 | PASS | Environment ưu tiên hơn Collection, bỏ qua biến tắt, thay biến method, URL chuỗi và có cấu trúc. Chặn path lẫn trong host hoặc tách segment sau phân giải |
+| TC-II-03 | PASS | Chặn origin khác, hostname có cùng tiền tố, protocol, port, userinfo, URL không chuẩn, query và fragment |
+| TC-II-04 | PASS | Chặn khai báo lại url và url_mail ở Collection, Environment, folder, item và URL, kể cả biến tắt |
+| TC-II-05 | PASS | Chặn biến thiếu, động, lồng, vòng, object che biến trước, biến mail chưa cấp và biến cục bộ |
+| TC-II-06 | PASS | Chặn ghép method và path, sai hoa thường, path con, wildcard và method không hỗ trợ |
+| TC-II-07 | PASS | Lô hợp lệ và lô sai route đều đọc nguồn một lần mỗi lô. Sai origin dừng trước tra cứu. Không có kết quả từng phần |
+| TC-II-08 | PASS | Đối chiếu Project, Target, các revision, thời hạn, Scope thay nội dung, thu hồi và mất nguồn |
+| TC-II-09 | PASS | Từ chối thiếu quyền, quyền dự án khác và dữ liệu tự khai trong input |
+| TC-II-10 | PASS | Kiểm tra giới hạn JSON, 16 cấp folder, 256 request, hạn mức Policy, timeout, URL 8 KiB, getter, proxy, vòng, script, tùy chọn, header, auth và body |
+| TC-II-11 | PASS | So khớp toàn bộ kết quả lỗi khi có dấu thử giả trong exception, tên Collection, header, query, path và biến |
+| TC-II-12 | PASS | Kiểm tra tĩnh sự khác biệt giữa prefix GET của mock cũ và từng cặp method, path của GĐ 10.5 |
+
+#### Xác minh và khắc phục
+
+- Trong sandbox, tsx dừng ở `uv_os_get_passwd`. Chạy lại trên máy cục bộ. Lượt đầu 11/12. TC-II-10 nhận `UNRESOLVED_VARIABLE` vì tổng giá trị thay thế đã vượt 8 KiB. Bổ sung trường hợp dùng origin literal để riêng URL cuối vượt 8 KiB và kiểm tra `INVALID_URL`. Giữ nguyên resolver và các ca cũ.
+- Thử bổ sung bằng bản build cho thấy `host` sau thay biến có thể chứa cả prefix API mà vẫn khớp `raw`. Đã buộc host và cổng khi không tách protocol phải khớp đúng origin. TC-II-02 kiểm chứng từ chối trường hợp này. Không đổi cách phân giải trong profile mock.
+- Sau sửa, `npm run typecheck` và `npm run build` thoát 0. `npm run test:suite -- input-integration` đạt **12/12**. `npm test` đạt **250/250** gồm 214 ca GĐ 0–9, 6 TC-TS, 7 TC-TV, 11 TC-SP và 12 TC-II. Preflight tổng hợp 49/49 ALLOWED ghi riêng. Không cộng lượt chạy lặp.
+- Đã kiểm tra 6 ví dụ của mục 8 bằng bản build, đối chiếu số lần đọc và tính bất biến của input. Không cộng các phép kiểm tra tài liệu vào tổng ca. `git diff --check` đạt với cảnh báo LF sang CRLF trên Windows.
+- Bộ mới chỉ dùng bộ nhớ. Theo xác nhận của người dùng, chỉ các bộ hồi quy cũ dùng HTTP loopback. Không tra DNS Target, không kết nối crAPI hoặc Internet. Không chạy Docker Regression hay E2E Portal vì chưa thay đổi đường thực thi Docker. 266 là số ca dự kiến khi chạy đầy đủ.
+
+Chạy lại bằng Git Bash từ thư mục Engine có sẵn dependency.
+
+```bash
+npm run typecheck && npm run build &&
+npm run test:suite -- input-integration &&
+npm test && git diff --check
+git status --short --branch
+```
+
+**Điểm dừng** · Chưa lập Execution Plan, chưa thực thi dữ liệu GĐ 10.5. Cần xác nhận GĐ 10.6 trước khi gắn dữ liệu đã kiểm tra với phiên và xử lý thay đổi sau bước kiểm tra.

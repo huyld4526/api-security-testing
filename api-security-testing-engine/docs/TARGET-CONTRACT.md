@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10.1–10.4 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator và Scope Policy Validator ngoại tuyến. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
+**GĐ 10.1–10.5 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator và Input Integration ngoại tuyến. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -343,3 +343,88 @@ Chạy [TC-TS-01–06](../tests/e2e/test-approval-source.ts) bằng `npm run tes
 | TC-SP-11 | 10.4 | Hạn mức không dương, không nguyên, vượt trần hoặc timeout request lớn hơn timeout lô bị từ chối |
 
 Các ca 10.4 chỉ đánh giá dữ liệu và quyết định ngoại tuyến. Kiểm chứng việc Gateway thực sự chặn chuyển tiếp, bằng chứng Backend và cleanup thuộc bước tích hợp sau.
+
+## 8. Input Integration
+
+[validateIntegratedInput(input, context)](../src/validators/input-integration.validator.ts) kiểm tra toàn bộ Collection trong bộ nhớ. Không đọc đường dẫn file, phân giải DNS, gọi mạng, chạy Newman hoặc tạo Execution Plan. Không gắn hàm này vào [Execution API mock](API-CONTRACT.md).
+
+### Đầu vào nội bộ
+
+`input: unknown` chỉ có ba khóa. Mẫu dưới đây dùng hai route và thời gian của mục 6. Biến `part` lấy giá trị `demo` từ Environment, `verb` lấy giá trị `GET` từ Collection. Engine gán `url` riêng.
+
+```json
+{
+  "scopeReference": {
+    "projectId": "demo-project",
+    "targetId": "demo-api",
+    "targetRevision": "2",
+    "scopeId": "demo-scope",
+    "scopeRevision": "7"
+  },
+  "collection": {
+    "info": { "name": "Demo" },
+    "variable": [
+      { "key": "part", "value": "old" },
+      { "key": "verb", "value": "GET" }
+    ],
+    "item": [
+      {
+        "name": "A",
+        "request": { "method": "{{verb}}", "url": "{{url}}/api/{{part}}" }
+      },
+      {
+        "name": "B",
+        "request": { "method": "POST", "url": "{{url}}/api/sample" }
+      }
+    ]
+  },
+  "environment": { "values": [{ "key": "part", "value": "demo" }] }
+}
+```
+
+`context: InputIntegrationContext` do Engine cấp gồm `policy` theo `ExecutionPolicy` ở mục 6, `source`, `readSubjectGrant()` và `now()`. Không đặt các giá trị này trong input. Bộ thử dùng [fixture tổng hợp](../tests/fixtures/integrated-input.ts). Thay đổi ScopeReference không tự cấp quyền. Đối chiếu định danh, phiên bản và bản chụp với nguồn có thẩm quyền vẫn bắt buộc.
+
+### Luồng kiểm tra
+
+```mermaid
+flowchart TD
+    A[Collection, Environment và ScopeReference] --> B[Ngân sách JSON và schema Postman]
+    C[Policy nội bộ] --> D[Kiểm tra Policy và gán biến url]
+    B --> D
+    D --> E[Duyệt từng folder, kiểm tra tính năng tĩnh]
+    E --> F[Thay biến trong method và URL một lượt]
+    F --> G[So sánh raw, thành phần URL và origin chuẩn]
+    G --> H[Xét một lô qua validateScopePolicy]
+    I[Nguồn duyệt, quyền chủ thể và đồng hồ] --> H
+    H --> J[Chỉ trả quyết định chung]
+```
+
+1. Dùng `strictBoundedJson` cho input và Policy. Mỗi phần tối đa 2 MiB JSON gọn, sâu 64, tối đa 50.000 nút. Từ chối vòng tham chiếu, getter, proxy và trường ngoài schema gốc. Dùng lại `collectionSchema` và `environmentSchema` để kiểm tra cấu trúc, URL và tối đa 16 cấp folder. Metadata Postman được phép giữ dưới dạng dữ liệu, không cấp quyền.
+2. Từ chối khai báo `url` hoặc `url_mail` trong biến Collection, Environment, folder, item và URL, kể cả giá trị trùng hay bị tắt. So tên bảo vệ sau khi bỏ khoảng trắng biên và không phân biệt hoa thường. Tên biến khi phân giải vẫn phân biệt hoa thường. `{{url}}` lấy origin từ Policy cần đối chiếu. Không gán `{{url_mail}}` vì Target mail cần quyền riêng.
+3. [Variable Resolver](../src/utils/variable-resolver.ts) ưu tiên Environment hơn Collection. Trong cùng nguồn, giá trị hợp lệ bật cuối cùng thắng. Bỏ qua biến bị tắt và null. Object hay mảng không thay thế được biến tĩnh và che giá trị trước. Chỉ thay một lượt trong method và URL. Không hỗ trợ nguồn biến cục bộ, biến động, script, proxy, chứng thư hay auth ngoài `noauth`. Giữ header tĩnh trong danh sách của Engine và body raw tĩnh theo schema hiện hành. Bỏ qua header và body đã tắt.
+4. Kiểm tra URL tối đa 8 KiB trước và sau phân giải. Nếu URL có cấu trúc, kiểm tra `raw` khớp trước và sau thay biến. Khi host chứa cả giao thức, host và cổng đã phân giải chỉ được biểu diễn origin. Dùng `URL.parse` và so sánh nguyên chuỗi với origin chuẩn hoặc origin cộng pathname. Origin đứng riêng tương ứng path `/`, vẫn cần duyệt cặp cụ thể. Không bỏ qua credentials, query hay fragment, kể cả dấu phân cách rỗng. Từng origin phải bằng `policy.scope.baseUrl`.
+5. Chỉ gửi danh sách nội bộ gồm Target, method và path sang [Scope Policy Validator](../src/validators/scope-policy.validator.ts). Giữ nguyên chữ hoa thường của method. Không dùng quy tắc prefix của `TestingScope` mock. Dừng sớm nếu input sai. Nếu tới bước tra cứu, xét cả lô với đúng một lần đọc bản hiện hành. Áp dụng điều kiện và trần ở mục 6, kể cả ngân sách JSON của dữ liệu sau phân giải.
+
+### Kết quả, ví dụ và mã lỗi
+
+`Promise<InputIntegrationResult>` chỉ trả `{"valid":true}` hoặc `{"valid":false,"code":"…"}`. Không trả một phần lô, URL, dữ liệu Postman, Policy hay lỗi gốc. Dùng lại 20 mã ở mục 5–6 và thêm 4 mã dưới đây.
+
+| Mã mới | Khi nào từ chối |
+|---|---|
+| `PROTECTED_TARGET_VARIABLE` | Có khai báo biến Target được bảo vệ |
+| `UNSUPPORTED_FEATURE` | Tính năng ngoài phạm vi tĩnh, biến cục bộ, tùy chọn định tuyến hoặc trường điều khiển bị cấm |
+| `UNRESOLVED_VARIABLE` | Method hoặc URL còn placeholder, kể cả khi bộ phân giải giữ nguyên biến do vượt ngân sách thay thế |
+| `INVALID_URL` | URL sau phân giải quá dài, mơ hồ, không chuẩn hoặc lệch cấu trúc |
+
+| Thay đổi độc lập với mẫu trên tại 08:10 UTC | Kết quả |
+|---|---|
+| Giữ nguyên | `valid: true` |
+| Thêm `{"key":"url","value":"https://other.test"}` vào `environment.values` | `PROTECTED_TARGET_VARIABLE` |
+| Đổi URL thứ hai thành `https://other.test/api/sample` | `BASE_URL_MISMATCH` |
+| Đổi method thứ hai thành `GET` | `ROUTE_DENIED` cho cả lô |
+| Thêm `policy` vào input | `INVALID_INPUT` |
+| Giới hạn Policy chỉ còn một request | `INVALID_LIMITS` |
+
+Quyết định chỉ có giá trị tại lần đánh giá. Không dùng kết quả để chạy lại dữ liệu đầu vào có thể đã thay đổi. GĐ 10.6 cần gắn đúng dữ liệu đã kiểm tra với phiên khi lập kế hoạch. Chưa triển khai bước đó.
+
+Chạy [TC-II-01–12](../tests/e2e/test-input-integration.ts) bằng `npm run test:suite -- input-integration`. [Nhật ký](PROGRESS.md) ghi kết quả từng nhóm và phân biệt các bộ đã chạy với số ca dự kiến.
