@@ -10,6 +10,8 @@ const integration = ["collection", "scope-gateway", "newman-gateway", "runtime-e
 const staticSuites = ["input", "postman-validation", "collection"];
 const dockerSuites = ["runtime-enforcement", "newman-normalizer", "result-sanitizer", "execution-api"];
 const local = [...unit, ...integration];
+// Chạy riêng sau khi đối chiếu mốc GĐ 0–9. Các ca này chỉ dùng fixture bộ nhớ.
+const offline = ["approval-source"];
 const [mode, ...args] = process.argv.slice(2);
 const crapi = args.includes("--crapi");
 process.env.COMPOSE_DISABLE_ENV_FILE = "1";
@@ -21,7 +23,8 @@ function check(condition: unknown, message: string): asserts condition {
 }
 
 function run(name: string, flags: string[] = []) {
-  const group = unit.includes(name) ? "unit" : name === "portal" ? "e2e" : "integration";
+  const group = unit.includes(name) ? "unit"
+    : name === "portal" || offline.includes(name) ? "e2e" : "integration";
   const path = "tests/" + group + "/test-" + name + ".ts";
   check(existsSync(path), "Thiếu " + path);
   if (crapi && staticSuites.includes(name)) flags.push("--crapi");
@@ -50,6 +53,11 @@ function run(name: string, flags: string[] = []) {
   const passed = Number(output.match(/^(?:# pass |Passed: )(\d+)\s*$/m)?.[1]);
   const total = Number(output.match(/^(?:# tests |Total: )(\d+)\s*$/m)?.[1]);
   check(total > 0 && passed === total, "Thiếu bằng chứng hoặc có ca bị bỏ qua trong " + name);
+  if (name === "approval-source") {
+    const ids = new Set([...output.matchAll(/^ok \d+ - (TC-TS-\d+)\b/gm)].map(m => m[1]));
+    const expected = ["TC-TS-01", "TC-TS-02", "TC-TS-03", "TC-TS-04", "TC-TS-05", "TC-TS-06"];
+    check(total === expected.length && expected.every(id => ids.has(id)), "Thiếu hoặc trùng ca TC-TS");
+  }
   console.log("PASS " + name + " " + passed + "/" + total);
   return passed;
 }
@@ -59,7 +67,7 @@ async function main() {
   const single = mode === "suite";
   check(["unit", "integration", "local", "static", "suite", "network", "docker",
     "e2e", "regression", "all", "build"].includes(mode), "Nhóm kiểm thử không hợp lệ");
-  check(single ? selection.length === 1 && local.includes(selection[0]) : !selection.length,
+  check(single ? selection.length === 1 && [...local, ...offline].includes(selection[0]) : !selection.length,
     "Chọn đúng một tên bộ được phép bằng npm run test:suite -- <tên>");
   const selected = single ? selection : mode === "unit" ? unit : mode === "integration" ? integration
     : mode === "static" ? staticSuites : mode === "docker" ? dockerSuites
@@ -97,6 +105,12 @@ async function main() {
   }
   if (mode === "regression" || mode === "all") check(count === 227, "Thiếu ca hồi quy GĐ 0–8");
   if (e2e) count += run("portal");
+  if (mode === "local" || mode === "all") {
+    const baseline = mode === "local" ? 214 : 230;
+    check(count === baseline, "Thiếu ca GĐ 0–9");
+    console.log("PASS baseline " + count + "/" + baseline);
+    for (const name of offline) count += run(name);
+  }
   if (count) console.log("PASS total " + count + "/" + count);
 }
 

@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 18/12/2026 · Nhánh feature/newman-engine · Đã hoàn thành phần hợp đồng và kiểu dữ liệu GĐ 10.1 trên nền `216de52`. Chờ xác nhận trước 10.2. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 18/12/2026 · Nhánh feature/newman-engine · Hoàn thành GĐ 10.2 trên nền `06ba7bc`. Đạt 220/220 ca cục bộ và 236/236 ca tổng hợp. Chờ xác nhận trước 10.3. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
 **Mốc đã nghiệm thu GĐ 9** · Ngày 17/12/2026, bộ mock đạt 230/230 gồm 227 ca GĐ 0–8 và 3 E2E. Lượt 10.1 chỉ chạy bộ cục bộ 214/214 và kiểm tra hợp đồng tĩnh. Không cộng hai lượt.
 
@@ -9,7 +9,7 @@ Ngày 18/12/2026 · Nhánh feature/newman-engine · Đã hoàn thành phần h�
 ## Checklist GĐ 10–12
 
 - [x] 10.1 · Phân định Portal, bên phê duyệt, Engine. Mô tả Target, Approved Scope, Execution Policy và vòng đời. Có kiểu TypeScript riêng, ví dụ giả và 24 ca trong kế hoạch.
-- [ ] 10.2 · Nguồn phê duyệt giả lập và 6 ca TC-TS. Đây là bước tiếp theo sau khi có xác nhận.
+- [x] 10.2 · Nguồn phê duyệt giả lập và 6/6 ca TC-TS. Chỉ tra cứu bản hiện hành, chưa cấp quyền thực thi.
 - [ ] 10.3 · Target Validator và 7 ca TC-TV.
 - [ ] 10.4 · Scope Policy Validator và 11 ca TC-SP.
 - [ ] 10.5–10.7 · Input, kế hoạch và kiểm soát quyền tại Gateway trên mock.
@@ -851,3 +851,35 @@ git status --short --branch
 ```
 
 **Điểm dừng** · Chờ xác nhận 10.2. Chưa có fixture nguồn phê duyệt, chưa phát sinh quyền truy cập Target mới.
+
+### GĐ 10.2 · 18/12/2026 · Trusted Approval Source Mock
+
+Người dùng xác nhận GĐ 10.1 tại `06ba7bc`. Đã thêm [interface chỉ đọc](../src/types/approval-source.types.ts), [nguồn giả lập trong bộ nhớ](../tests/fixtures/mock-approval-source.ts), [dữ liệu hai dự án](../tests/fixtures/approved-targets.ts) và [sáu ca ngoại tuyến](../tests/e2e/test-approval-source.ts). Không gắn nguồn giả vào API, Runner, Gateway hoặc Docker. Hai project cùng dùng ID cục bộ và revision, khác địa chỉ và route.
+
+| Mã | Kết quả | Bằng chứng |
+|---|---|---|
+| TC-TS-01 | PASS | Chọn đúng bản hiện hành, thay riêng từng ID không còn tìm thấy bản tương ứng |
+| TC-TS-02 | PASS | Đọc hai dự án trùng ID cục bộ trả đúng hai cặp Target và Scope |
+| TC-TS-03 | PASS | Không có dữ liệu, mất nguồn sau khi đã đọc, trùng bản hiện hành hoặc Target và Scope mâu thuẫn đều trả mã riêng, không có bản dự phòng |
+| TC-TS-04 | PASS | Bản tự khai APPROVED, thêm route hoặc getter bị từ chối. Bản được công bố vẫn giữ nguyên |
+| TC-TS-05 | PASS | Sửa fixture đầu vào, bản công bố hoặc kết quả lồng nhau không làm đổi bản chụp đang giữ |
+| TC-TS-06 | PASS | Đổi Scope, đổi Target và duyệt lại, sau đó thu hồi. Từ chối tham chiếu cũ, bản thu hồi không có route |
+
+`tests/run.ts` kiểm tra đủ sáu mã TC-TS trong TAP. Giữ nguyên `test:regression` cho 227 ca GĐ 0–8 và `test:e2e` cho 3 ca Portal. Chỉ cộng bộ ngoại tuyến mới sau khi đối chiếu mốc cục bộ hoặc mốc đầy đủ.
+
+- Typecheck và Build đạt. Đầu ra của interface không có logic chạy. Không thấy fixture hoặc test mới trong dist. Đối chiếu 6 mã ca với [danh mục](TARGET-CONTRACT.md) đạt.
+- Sandbox gặp `uv_os_get_passwd` khi tsx khởi động. Chạy lại trên host với fixture tổng hợp. Bộ riêng đạt 6/6, `npm test` đạt 214/214 cũ và 6/6 mới, tổng 220/220. Preflight mẫu đạt 49/49.
+- Docker Desktop ban đầu tắt. Đã khởi động Docker Linux, trước khi chạy có 0 container và 0 volume thử nghiệm tại mỗi tiền tố vnpt-g4- và vnpt-g5-. Docker Build đạt. Lượt `test:all` đầu tìm nhầm docker-isolation trong tests/e2e và dừng trước kiểm tra mạng. Đã sửa cách chọn thư mục để giữ bộ này trong tests/integration và chạy lại từ đầu.
+- Lượt cuối `npm run test:all` thoát 0. Đạt 227/227 ca GĐ 0–8 gồm Runtime Enforcement 20/20, Normalizer 32/32, Sanitizer 36/36 và API 34/34. Portal 3/3 đưa tổng cũ lên 230/230. Thêm TC-TS 6/6 đạt **236/236**. Đạt kiểm tra mạng, đối chiếu Backend và 5/5 assertion fixture cố định, không cộng vào tổng. Cuối lượt cả hai tiền tố đều còn 0 container và 0 volume kiểm thử. Không dùng Collection hoặc Environment cá nhân.
+- Nguồn mock chỉ trả bản ghi theo tham chiếu. FOUND không xác nhận quyền chủ thể, khoảng hiệu lực hoặc quyền từng route. Chưa xây dựng Target Validator, Scope Policy Validator, xác thực nguồn thật hoặc đường kết nối lab.
+
+Chạy từ Git Bash tại thư mục Engine. Hai lệnh cuối cần Docker Linux cục bộ. Các bộ chạy lặp chỉ dùng để đối chiếu.
+
+```bash
+npm run typecheck && npm run build
+npm run test:suite -- approval-source
+npm test
+npm run docker:build && npm run test:all
+```
+
+**Điểm dừng** · Chờ xác nhận GĐ 10.3 để triển khai Target Validator và 7 ca TC-TV.

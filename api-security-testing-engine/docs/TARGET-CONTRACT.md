@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10.1 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Giai đoạn này chỉ định nghĩa kiểu và quy tắc. Chưa có nguồn phê duyệt, bộ kiểm tra Target, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả để đọc ngoại tuyến. Không gửi chúng tới Engine.
+**GĐ 10.1–10.2 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu và nguồn phê duyệt giả trong bộ kiểm thử. Chưa tích hợp nguồn cấp quyền thật, bộ kiểm tra Target, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả để đọc ngoại tuyến. Không gửi chúng tới Engine.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -9,7 +9,7 @@
 | Bên | Dữ liệu và trách nhiệm | Giới hạn |
 |---|---|---|
 | Portal · Cặp 1 | Quản lý dự án, thành viên, thông tin Target, đề nghị phạm vi, Collection và Environment. Gắn `runId` với một lần bấm Run Test | Dữ liệu do người dùng nhập chỉ là đề nghị. Biết ID hoặc gửi một bản ghi có chữ APPROVED không chứng minh quyền |
-| Chủ sở hữu môi trường hoặc đơn vị được ủy quyền | Xác nhận quyền sử dụng Target, duyệt đúng phiên bản địa chỉ, các cặp method và path, thời hạn, đối tượng được thực thi. Công bố phiên bản hiện hành và thu hồi | Đây là vai trò có thẩm quyền. Cặp 1 và chủ sở hữu cần chốt hệ thống cung cấp bằng chứng. GĐ 10.2 dự kiến mô phỏng nguồn này trong test |
+| Chủ sở hữu môi trường hoặc đơn vị được ủy quyền | Xác nhận quyền sử dụng Target, duyệt đúng phiên bản địa chỉ, các cặp method và path, thời hạn, đối tượng được thực thi. Công bố phiên bản hiện hành và thu hồi | Đây là vai trò có thẩm quyền. Cặp 1 và chủ sở hữu cần chốt hệ thống cung cấp bằng chứng. GĐ 10.2 mô phỏng nguồn này trong test |
 | Engine · Cặp 2 | Xác minh danh tính và quyền chạy theo dự án, tra bản duyệt hiện hành từ nguồn tin cậy, đối chiếu tham chiếu, giới hạn phiên, cấp một `executionId` | Có thể thu hẹp hoặc từ chối. Không tự phê duyệt, ghép quyền, tin dữ liệu từ Collection hay dùng cấu hình mock khi thiếu bằng chứng |
 
 Engine cần xác nhận đồng thời quyền chạy của chủ thể trên dự án và Target cụ thể, cùng quyền gửi từng request theo phạm vi đang có hiệu lực. Việc xác minh danh tính, quyền chủ thể và độ tin cậy của nguồn diễn ra ngoài các kiểu dữ liệu bên dưới.
@@ -145,9 +145,30 @@ Không đưa khóa, token, cookie, dữ liệu đăng nhập, mã JavaScript ho�
 - **Cần chốt với Cặp 1 và chủ sở hữu lab** về định dạng ID, nguồn cấp và thu hồi quyền, xác thực dịch vụ và chủ thể, ràng buộc phiên bản input, cửa sổ hiệu lực, quy tắc query và path động, xử lý lặp `runId`, mất kết nối, lưu báo cáo và hợp đồng HTTP nội bộ. Chưa chốt endpoint hay mã lỗi v2.
 - **Cần phê duyệt riêng** cho Target Connector, giới hạn địa chỉ và cổng, DNS, TLS, cơ chế xác nhận phía nhận và môi trường lab. Runner và Gateway vẫn cô lập. Không có Host Network hoặc fallback về host.
 
-## 4. Danh mục kiểm thử dự kiến cho 10.2–10.4
+## 4. Đọc bản hiện hành trong thử nghiệm GĐ 10.2
 
-Các mã sau là kế hoạch. Chưa viết test, chưa có kết quả và không cộng vào 230 ca cũ. Dùng dữ liệu giả, đồng hồ cố định, không tra DNS hoặc gửi HTTP. Mỗi dòng nêu kết quả mong đợi của mô hình mới.
+[TrustedApprovalSource](../src/types/approval-source.types.ts) chỉ có `readCurrent(reference)` trả về `Promise<ApprovalLookup>`. [Bộ dữ liệu mẫu](../tests/fixtures/approved-targets.ts) có hai dự án cố ý trùng targetId, scopeId và revision. [Nguồn giả](../tests/fixtures/mock-approval-source.ts) chỉ dùng bộ nhớ của từng ca. Không cần tài khoản, DNS, HTTP, Docker hoặc đồng hồ hệ thống.
+
+1. Bộ kiểm thử tạo nguồn từ một bản chụp gồm danh sách Target và Scope hiện hành. Chỉ bộ kiểm thử giữ `replaceSnapshot` để thay cả hai danh sách hoặc mô phỏng mất nguồn bằng `null`. Không có thao tác ghi trên interface đọc.
+2. Nguồn chỉ nhận đúng năm trường chuỗi của ScopeReference. Dữ liệu có thêm `status`, `baseUrl`, `routes` hoặc trường tự khai khác bị từ chối ngay cả khi các ID đúng. Quy tắc cấu trúc và chuẩn hóa Target chi tiết thuộc 10.3.
+3. Tìm Target theo cặp projectId và targetId, tìm Scope theo cùng cặp và scopeId. Kiểm tra số bản hiện hành trước khi so revision, không chọn theo thứ tự mảng hoặc lấy revision lớn nhất.
+4. Đối chiếu revision của Target và Scope với nhau và với tham chiếu. Với bản duyệt, kiểm tra thêm địa chỉ Target. Sao chép sâu khi nạp, thay và trả dữ liệu, kể cả các route lồng nhau. Lần đọc mới luôn dùng bản công bố hiện tại.
+
+| `ApprovalLookup.status` | Ý nghĩa và dữ liệu trả về |
+|---|---|
+| `FOUND` | Có đúng Target và ApprovedScope khớp, trả hai bản sao. Chưa xét quyền chủ thể, thời hạn hay quyền gửi request |
+| `REVOKED` | Phiên bản tham chiếu đã bị thu hồi. Chỉ trả bản ghi thu hồi, không có Target hoặc route thực thi |
+| `INVALID_REFERENCE` | Tham chiếu sai cấu trúc hoặc có trường ngoài hợp đồng |
+| `NOT_FOUND` | Không có Target hoặc Scope tương ứng |
+| `CONFLICT` | Nhiều bản cùng hiện hành, kể cả duyệt và thu hồi đồng thời, hoặc bản duyệt mâu thuẫn với Target |
+| `REVISION_MISMATCH` | Tham chiếu sai phiên bản Target hoặc Scope. Không tự cấp bản mới |
+| `UNAVAILABLE` | Mất nguồn. Không dùng lại kết quả đọc trước |
+
+Năm trạng thái lỗi chỉ mang mã. Đây là trạng thái đọc nội bộ, không thay đổi mã HTTP. Bộ giả lập chỉ mô phỏng dữ liệu hiện hành do test kiểm soát. Nguồn thật phải có cơ chế xác minh danh tính bên công bố, tính toàn vẹn, độ mới và lịch sử thu hồi được phê duyệt riêng.
+
+## 5. Danh mục kiểm thử 10.2–10.4
+
+[TC-TS-01–06](../tests/e2e/test-approval-source.ts) đã có trong `npm run test:suite -- approval-source`. TC-TV và TC-SP còn là kế hoạch. Dùng dữ liệu giả, mốc thời gian cố định, không tra DNS hoặc gửi HTTP. Xem [tiến độ](PROGRESS.md) để phân biệt kết quả với kỳ vọng.
 
 | Mã | Giai đoạn | Đầu vào và kết quả mong đợi |
 |---|---|---|

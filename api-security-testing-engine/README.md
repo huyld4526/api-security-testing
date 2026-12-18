@@ -5,6 +5,7 @@ VNPT N5.2 · Cặp 2 · Automated Testing Engine
 Engine nhận Postman Collection và Environment từ backend tin cậy trên cùng máy. Giai đoạn 9 chỉ chạy **Newman với Docker Mock Backend**, dùng GET dưới `/api` tại origin logic `http://127.0.0.1:30080`. Không gửi collection đến crAPI thật. API thực thi mặc định đóng.
 
 - [Hợp đồng HTTP, mẫu JSON, mã lỗi và hướng dẫn cho Cặp 1](docs/API-CONTRACT.md)
+- [Hợp đồng Target và nguồn phê duyệt giả lập ngoại tuyến](docs/TARGET-CONTRACT.md)
 - [Bằng chứng nghiệm thu và checklist 19 chức năng](docs/PROGRESS.md)
 - [Lộ trình và đánh giá khoảng cách với crAPI](docs/ROADMAP.md)
 
@@ -42,8 +43,8 @@ Gateway kiểm tra kế hoạch, thứ tự và mã dùng một lần trước k
 |`src/types/`, `src/normalizers/`, `src/sanitizers/`|Kiểu dữ liệu, đối chiếu bằng chứng, quy tắc cho phép xuất báo cáo|
 |`tests/unit/`|Kiểm tra scope, input, dữ liệu Postman, biến và collection|
 |`tests/integration/`|Preflight, Gateway, API và các bộ có cả phần cục bộ lẫn Docker|
-|`tests/e2e/`|Portal mock gọi HTTP tới Engine đã build ở tiến trình khác|
-|`tests/fixtures/`|Mẫu tĩnh tổng hợp, khởi động Engine kiểm thử và kiểm tra tài nguyên|
+|`tests/e2e/`|Luồng Portal mock qua HTTP và bộ đọc nguồn phê duyệt ngoại tuyến, chạy riêng theo tên|
+|`tests/fixtures/`|Dữ liệu tổng hợp, nguồn phê duyệt giả, khởi động Engine kiểm thử và kiểm tra tài nguyên|
 |`tests/collections/`, `tests/environments/`|Collection mock và Environment mẫu. Bản crAPI cá nhân nằm ngoài bộ dữ liệu chia sẻ|
 |`tests/run.ts`, `tsconfig.tests.json`|Danh sách bộ được chạy, thống kê và typecheck riêng cho test|
 |`docs/`|Hợp đồng API, tiến độ và lộ trình|
@@ -162,7 +163,8 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 
 | Lệnh | Phạm vi |
 |---|---|
-|`npm test`|Các ca cục bộ, gồm HTTP loopback, không cần Docker|
+|`npm test`|214 ca cục bộ GĐ 0–9 và 6 ca nguồn phê duyệt, không cần Docker|
+|`npm run test:suite -- approval-source`|Chỉ chạy TC-TS-01–06 trong bộ nhớ, không cần HTTP, Docker hoặc khóa|
 |`npm run test:unit`|5 bộ unit|
 |`npm run test:integration`|7 bộ tích hợp ở chế độ cục bộ, gồm preflight|
 |`npm run test:suite -- input`|Một bộ theo tên, thay input bằng tên ở bảng dưới|
@@ -171,19 +173,22 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 |`npm run test:docker`|Kiểm tra mạng, fixture cố định và 4 bộ hỗn hợp có Docker|
 |`npm run test:regression`|Hồi quy GĐ 0–8, gồm Docker, không đếm trùng phần cục bộ|
 |`npm run test:e2e`|Build, kiểm chứng mạng rồi chạy riêng luồng Portal mock|
-|`npm run test:all`|Build, hồi quy và E2E trên dữ liệu chia sẻ|
+|`npm run test:all`|Build, hồi quy, E2E Portal trên mock và bộ nguồn phê duyệt ngoại tuyến|
 |`npm run test:crapi`|Chỉ kiểm tra tĩnh input, bảo toàn JSON và preflight của crAPI cục bộ|
 |`npm run test:all -- --crapi`|Toàn bộ quy trình, chỉ đổi fixture ở ba bài tĩnh kể trên|
 
 | Tên cho `test:suite` | Chế độ |
 |---|---|
 |scope, collection-cases, input, variable-resolver, postman-validation|Unit|
+|approval-source|Ngoại tuyến, dùng hai dự án tổng hợp có ID cục bộ trùng nhau|
 |collection, scope-gateway, newman-gateway|Tích hợp cục bộ|
 |runtime-enforcement, newman-normalizer, result-sanitizer, execution-api|Cục bộ hoặc thêm `--docker`|
 
 Mặc định ba bài tĩnh dùng fixture tổng hợp mô phỏng số lượng 49 request, 97 event và 58 lời gọi pm.test. Kết quả này không chứng minh nội dung crAPI thật. Khi có quyền sử dụng bản cục bộ, đặt bản normalized tại `tests/collections/crAPI.normalized.json` rồi chọn `--crapi`. Thiếu file khi đã chọn sẽ báo lỗi. Chỉ đọc Environment mẫu, không dùng Environment cá nhân và không chạy script từ collection.
 
-### Nghiệm thu từ bản clone có đủ file GĐ 9
+GĐ 10.2 chỉ thêm [interface đọc](src/types/approval-source.types.ts) vào `src/`. [Nguồn giả lập](tests/fixtures/mock-approval-source.ts) thuộc bộ kiểm thử và không tham gia Execution API. Kết quả FOUND xác nhận có bản ghi hiện hành khớp tham chiếu. Các bước xác minh quyền chủ thể, thời gian và route chưa được tích hợp.
+
+### Nghiệm thu từ bản clone có đủ file GĐ 10.2
 
 ```bash
 export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
@@ -192,7 +197,7 @@ npm run docker:build &&
 npm run test:all
 ```
 
-Kỳ vọng 214 ca cục bộ trong `npm test`, 227 ca khi chạy hồi quy có Docker và 230 ca sau khi thêm E2E. Không cộng lại các lượt chạy cục bộ. Preflight 49/49, kiểm tra mạng và 5 assertion cố định được ghi riêng. Thiếu Docker hoặc image khi chọn bộ Docker phải dừng kiểm thử.
+Kỳ vọng `npm test` đạt 220 ca (214 + 6). `npm run test:regression` giữ nguyên 227 ca. `npm run test:all` kiểm tra mốc 230 ca (227 + 3 E2E Portal) trước khi thêm 6 ca TC-TS, tổng 236. Không cộng lại lượt cục bộ. Preflight 49/49, kiểm tra mạng và 5 assertion cố định được ghi riêng. Thiếu Docker hoặc image khi chọn bộ Docker phải dừng kiểm thử.
 
 Kiểm tra chỉ đọc trước và sau khi chạy. Khi không có phiên khác, cả bốn danh sách phải trống.
 

@@ -2,7 +2,7 @@
 
 Đây là kế hoạch. Kết quả thực tế và phạm vi đã duyệt nằm trong [PROGRESS.md](PROGRESS.md).
 
-**Mốc 216de52** · Người dùng đã nghiệm thu GĐ 0–9 trên mock. Đã thống nhất hướng GĐ 10–12, chỉ cho phép thực hiện GĐ 10.1 trong đợt này. Xem [hợp đồng Target](TARGET-CONTRACT.md). Giữ [API đồng bộ hiện có](API-CONTRACT.md), 230 ca hồi quy và mô hình Docker hiện tại.
+**Mốc 06ba7bc** · Người dùng đã nghiệm thu GĐ 0–9 trên mock và hợp đồng GĐ 10.1. Đợt này chỉ triển khai 10.2. Xem [hợp đồng Target](TARGET-CONTRACT.md). Giữ [API đồng bộ hiện có](API-CONTRACT.md), 230 ca hồi quy và mô hình Docker hiện tại.
 
 ## 0. Tài liệu và mốc kiểm thử ban đầu
 Tạo AGENTS.md, ROADMAP.md và PROGRESS.md. Kiểm tra Git, typecheck và chạy các test validator, preflight ngoại tuyến. Đối chiếu kết quả lịch sử. Xác minh cảnh báo dependency riêng khi được phép truy cập registry.
@@ -101,8 +101,8 @@ Chỉ phân tích tĩnh bản normalized trên máy. Hai bản JSON cục bộ t
 
 | Bước | Sản phẩm và tiêu chí kiểm tra |
 |---|---|
-| 10.1 · Target Contract & Approved Scope Model | [Hợp đồng nội bộ](TARGET-CONTRACT.md), kiểu Target, Approved Scope và Execution Policy, trách nhiệm các bên, vòng đời và danh mục ca 10.2–10.4. Không tích hợp runtime. Dừng chờ xác nhận |
-| 10.2 · Nguồn phê duyệt giả lập | Fixture xác định được phiên bản hiện hành, mô phỏng thu hồi, thiếu, mâu thuẫn và mất nguồn. Kiểm thử TC-TS trên dữ liệu giả, không gọi mạng |
+| 10.1 · Target Contract & Approved Scope Model | [Hợp đồng nội bộ](TARGET-CONTRACT.md), kiểu Target, Approved Scope và Execution Policy, trách nhiệm các bên, vòng đời và danh mục ca 10.2–10.4. Đã nghiệm thu tại `06ba7bc` |
+| 10.2 · Nguồn phê duyệt giả lập | Đã có interface chỉ đọc, hai dự án giả, bản chụp dữ liệu, xử lý mất nguồn, mâu thuẫn, đổi phiên bản và thu hồi. [Sáu ca TC-TS](../tests/e2e/test-approval-source.ts) chạy ngoại tuyến. Dừng trước 10.3 |
 | 10.3 · Target Validator | Kiểm tra cấu trúc, origin chuẩn, ràng buộc dự án và phiên bản Target. Kiểm thử TC-TV ngoại tuyến |
 | 10.4 · Scope Policy Validator | Kiểm tra chủ thể, hiệu lực, thu hồi, revision, cặp method và path, giới hạn. Kiểm thử TC-SP với đồng hồ cố định |
 | 10.5 · Input | Liên kết dữ liệu đầu vào với bản đã duyệt. Từ chối biến thay đổi đích hoặc quyền. Giữ API mock cũ |
