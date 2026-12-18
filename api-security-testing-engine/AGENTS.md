@@ -8,6 +8,13 @@
 - `src/routes/execution.routes.ts` kiểm tra truy cập trước khi đọc JSON. `src/controllers/execution.controller.ts` ánh xạ kết quả và lỗi HTTP. `src/services/execution.service.ts` nhận scope từ host, kiểm tra input, cấp một UUID v4, gọi runNewman, chuẩn hóa và lọc kết quả. Chỉ hỗ trợ NEWMAN, scope GET của mock trong `src/isolation/contract.ts`.
 - Sau Runner, `src/normalizers/newman.normalizer.ts` nhận NewmanResult hoặc exception nội bộ và trả ExecutionResult định nghĩa trong `src/types/execution.types.ts`. Truyền ID do Service cấp, chỉ tự sinh khi gọi độc lập. Dùng mã lỗi giới hạn theo engine. Giữ nguyên hợp đồng runNewman. `src/sanitizers/result.sanitizer.ts` lọc báo cáo đã chuẩn hóa trên host. Chưa triển khai ZAP, Schemathesis hoặc cơ sở dữ liệu riêng.
 
+## Target và Testing Scope
+- Đọc [hợp đồng Target](docs/TARGET-CONTRACT.md) khi làm việc với GĐ 10–12. GĐ 10.1 chỉ có tài liệu và kiểu dữ liệu nội bộ trong `src/types/target.types.ts`, `src/types/execution-policy.types.ts`. Không gắn chúng vào API mock hoặc thay đổi `TestingScope` hiện tại.
+- Portal quản lý dự án và thông tin Target. Chủ sở hữu hoặc đơn vị được ủy quyền duyệt phạm vi. Engine phải xác minh độc lập quyền của chủ thể và bản duyệt hiện hành từ nguồn tin cậy. Không nhận quyền tự khai qua ID, URL, Collection, Environment hoặc ép kiểu TypeScript.
+- Mỗi Approved Scope gắn đúng một dự án, phiên bản Target, origin và phiên bản Scope với từng cặp method và path. Không tách thành danh sách độc lập, gộp nhiều Target hoặc tự chuyển phiên bản. Thay đổi địa chỉ phải được duyệt lại.
+- Chỉ lập Execution Policy cho một phiên còn quyền. Thiếu bằng chứng, mất nguồn xác minh, hết hạn, thu hồi hoặc sai phiên bản thì từ chối. Thiết kế tích hợp sau này phải kiểm tra lại trước khi chuyển tiếp, giữ cleanup và không ghi bí mật hoặc Policy vào kết quả.
+- Chỉ dùng dữ liệu giả cho các bước ngoại tuyến. Bảo toàn 230 ca GĐ 0–9, đếm riêng ca mới. Cần phê duyệt riêng trước khi thêm Target Connector, mở quyền mạng hoặc chạy lab. Không dùng Host Network hoặc fallback về host. API nội bộ mới còn chờ thống nhất với Cặp 1.
+
 ## Quy trình
 - Đầu nhiệm vụ đọc file này, docs/PROGRESS.md, phần liên quan trong docs/ROADMAP.md và source cần thiết. Kiểm tra git status, bảo toàn thay đổi người dùng kể cả untracked. Không tự chuyển branch, commit hoặc push.
 - Tái sử dụng code, giữ tên file, hàm, interface và kiến trúc. Giải thích và thống nhất thay đổi kiến trúc trước khi làm. Chỉ thực hiện giai đoạn đã được duyệt.

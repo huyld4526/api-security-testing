@@ -1,0 +1,179 @@
+# Target, Approved Scope và Execution Policy
+
+**GĐ 10.1 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Giai đoạn này chỉ định nghĩa kiểu và quy tắc. Chưa có nguồn phê duyệt, bộ kiểm tra Target, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả để đọc ngoại tuyến. Không gửi chúng tới Engine.
+
+[API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
+
+## 1. Ai quyết định điều gì?
+
+| Bên | Dữ liệu và trách nhiệm | Giới hạn |
+|---|---|---|
+| Portal · Cặp 1 | Quản lý dự án, thành viên, thông tin Target, đề nghị phạm vi, Collection và Environment. Gắn `runId` với một lần bấm Run Test | Dữ liệu do người dùng nhập chỉ là đề nghị. Biết ID hoặc gửi một bản ghi có chữ APPROVED không chứng minh quyền |
+| Chủ sở hữu môi trường hoặc đơn vị được ủy quyền | Xác nhận quyền sử dụng Target, duyệt đúng phiên bản địa chỉ, các cặp method và path, thời hạn, đối tượng được thực thi. Công bố phiên bản hiện hành và thu hồi | Đây là vai trò có thẩm quyền. Cặp 1 và chủ sở hữu cần chốt hệ thống cung cấp bằng chứng. GĐ 10.2 dự kiến mô phỏng nguồn này trong test |
+| Engine · Cặp 2 | Xác minh danh tính và quyền chạy theo dự án, tra bản duyệt hiện hành từ nguồn tin cậy, đối chiếu tham chiếu, giới hạn phiên, cấp một `executionId` | Có thể thu hẹp hoặc từ chối. Không tự phê duyệt, ghép quyền, tin dữ liệu từ Collection hay dùng cấu hình mock khi thiếu bằng chứng |
+
+Engine cần xác nhận đồng thời quyền chạy của chủ thể trên dự án và Target cụ thể, cùng quyền gửi từng request theo phạm vi đang có hiệu lực. Việc xác minh danh tính, quyền chủ thể và độ tin cậy của nguồn diễn ra ngoài các kiểu dữ liệu bên dưới.
+
+```mermaid
+flowchart TD
+    P[Portal quản lý Target] --> A[Chủ sở hữu duyệt phiên bản]
+    A --> S[Nguồn phê duyệt tin cậy]
+    P --> R[Tham chiếu dự án, Target và Scope]
+    R --> E[Engine đối chiếu quyền và phiên bản]
+    S --> E
+    E -->|Thiếu hoặc mâu thuẫn| D[Từ chối]
+    E -->|Hợp lệ| X[Execution Policy của một phiên]
+    X --> V[Kiểm tra từng request theo cùng quy tắc]
+```
+
+## 2. Hợp đồng dữ liệu
+
+Các trường bắt buộc nằm trong [target.types.ts](../src/types/target.types.ts) và [execution-policy.types.ts](../src/types/execution-policy.types.ts). Kiểu `readonly` giúp tránh ghi nhầm khi biên dịch. JSON bên ngoài vẫn cần được kiểm tra nghiêm ngặt, sao chép độc lập và xác minh nguồn trước khi dùng. Ép kiểu TypeScript không cung cấp các bảo đảm đó.
+
+### Target và tham chiếu
+
+| Kiểu | Trường | Quy ước nội bộ đề xuất |
+|---|---|---|
+| `TargetReference` | `projectId`, `targetId`, `targetRevision` | Khóa của một phiên bản Target trong dự án |
+| `Target` | `TargetReference` và `baseUrl` | Một origin HTTP(S) chuẩn gồm giao thức, host và cổng hiệu lực. Không có userinfo, path, dấu gạch cuối, query hoặc fragment. Tiền tố API thuộc quy tắc path |
+| `ScopeReference` | `TargetReference`, `scopeId`, `scopeRevision` | Năm trường cần đối chiếu với nguồn có thẩm quyền. Không mang địa chỉ, thời hạn, danh sách quyền hoặc giới hạn |
+
+ID và revision là chuỗi định danh không rỗng, không có khoảng trắng ở biên. So khớp chính xác, phân biệt hoa thường, không ép kiểu, không suy ra bản mới nhất bằng cách sắp xếp chuỗi. Khi địa chỉ thay đổi, phải có `targetRevision` mới và duyệt lại Scope. Không áp dụng quyền cũ cho địa chỉ mới dù giữ nguyên `targetId`.
+
+Ví dụ bản ghi Target do Portal quản lý, chỉ dùng minh họa offline.
+
+```json
+{
+  "projectId": "demo-project",
+  "targetId": "demo-api",
+  "targetRevision": "2",
+  "baseUrl": "http://127.0.0.1:30080"
+}
+```
+
+Ví dụ tham chiếu cần đối chiếu khi có yêu cầu thực thi.
+
+```json
+{
+  "projectId": "demo-project",
+  "targetId": "demo-api",
+  "targetRevision": "2",
+  "scopeId": "demo-scope",
+  "scopeRevision": "7"
+}
+```
+
+### Approved Scope
+
+`ApprovedScope` chứa bản chụp Target đã được duyệt và các trường của `ScopeReference` trong cùng một bản ghi. Nguồn phê duyệt cấp `status`, `validFrom`, `expiresAt` và `routes`. Một Scope chỉ thuộc một phiên bản Target. Target mail, nếu có, cần quyết định riêng.
+
+```json
+{
+  "projectId": "demo-project",
+  "targetId": "demo-api",
+  "targetRevision": "2",
+  "baseUrl": "http://127.0.0.1:30080",
+  "scopeId": "demo-scope",
+  "scopeRevision": "7",
+  "status": "APPROVED",
+  "validFrom": "2026-12-18T08:00:00.000Z",
+  "expiresAt": "2026-12-18T09:00:00.000Z",
+  "routes": [
+    { "method": "GET", "path": "/api/demo" },
+    { "method": "POST", "path": "/api/sample" }
+  ]
+}
+```
+
+Mỗi `ApprovedRoute` là một cặp không thể tách rời. Đề xuất ban đầu cho 10.2–10.4 chỉ so khớp path chính xác, phân biệt hoa thường. Ví dụ trên cho phép xét `GET /api/demo` và `POST /api/sample`. Từ chối `POST /api/demo`, `GET /api/sample`, `GET /api/demo/child` và cùng path ở Target khác. Đây là ví dụ xét quyền trên giấy. API mock vẫn chỉ chạy GET.
+
+- Mô hình ban đầu dùng năm method trong [báo cáo Newman](../src/normalizers/newman.normalizer.ts) gồm GET, POST, PUT, PATCH, DELETE. Mỗi method phải được duyệt riêng và còn phải nằm trong khả năng của profile thực thi.
+- Danh sách gồm ít nhất một cặp, không trùng. Dùng path tuyệt đối bắt đầu bằng một dấu `/`. Chưa hỗ trợ wildcard, mẫu động, segment tương đối, dấu phân cách mơ hồ, path mã hóa, query hoặc fragment trong mô hình ban đầu. Từ chối dữ liệu ngoài hợp đồng trước khi phép chuẩn hóa URL có thể làm mất khác biệt.
+- Mọi trường ngoài schema đều bị từ chối tại biên dữ liệu của mô hình mới. Không âm thầm cắt bỏ phần chưa hỗ trợ để khớp quyền. Thay đổi route hoặc khoảng hiệu lực cần một `scopeRevision` mới.
+
+### Vòng đời và quyết định
+
+`ScopeRecord` biểu diễn bản duyệt hoặc bản ghi thu hồi. Ví dụ nguồn phê duyệt đánh dấu thu hồi ngay phiên bản trên. `revokedAt` ghi nhận thời điểm quyết định, không cho phép hẹn giờ để tiếp tục chạy.
+
+```json
+{
+  "projectId": "demo-project",
+  "targetId": "demo-api",
+  "targetRevision": "2",
+  "scopeId": "demo-scope",
+  "scopeRevision": "7",
+  "status": "REVOKED",
+  "revokedAt": "2026-12-18T08:30:00.000Z"
+}
+```
+
+Dùng đồng hồ tin cậy của Engine. Mốc thời gian UTC có dạng `YYYY-MM-DDTHH:mm:ss.sssZ` và phải là thời điểm thực. Hết hạn và sai phiên bản được tính từ dữ liệu hiện hành. Client không tự khai các trạng thái này.
+
+| Tình huống | Quyết định dự kiến |
+|---|---|
+| Không xác minh được danh tính, quyền, nguồn, thời gian hoặc bản hiện hành duy nhất | Từ chối. Không dùng bản cũ, giá trị mặc định hay chọn một trong các bản mâu thuẫn |
+| Chưa duyệt, bị từ chối, trạng thái lạ, thiếu trường hoặc thời gian không hợp lệ | Từ chối. Bản nháp của Portal nằm ngoài `ScopeRecord` |
+| Có bản thu hồi cùng khóa | Từ chối ngay cả khi bản duyệt cũ còn hạn. Cấp lại cần revision mới |
+| Khác dự án, Target, revision, Scope hoặc địa chỉ so với bản duyệt | Từ chối. Không tự đổi sang phiên bản mới, không ghép quyền giữa hai phiên bản |
+| `validFrom >= expiresAt` hoặc `now < validFrom` | Khoảng thời gian sai hoặc chưa có hiệu lực |
+| `now >= expiresAt` | Hết hạn kể từ đúng thời điểm kết thúc |
+| `validFrom <= now < expiresAt`, đúng phiên bản, APPROVED và đủ quyền | Có thể lập chính sách cho phiên sau khi kiểm tra các giới hạn của Engine |
+| Hết hạn, bị thu hồi, thay phiên bản hoặc mất khả năng xác minh giữa phiên | Ngừng cho phép request tiếp theo, giữ cleanup và bằng chứng đã có. Không tự chuyển sang Scope mới |
+
+Quyết định phải được kiểm tra lại trước khi chuyển tiếp trong thiết kế runtime tương lai. Cách truyền tín hiệu thu hồi vào môi trường cô lập cần được duyệt riêng. Nếu không bảo đảm được độ mới của quyền, không mở luồng lab.
+
+### Execution Policy
+
+`ExecutionPolicy` là dữ liệu nội bộ do Engine lập cho **một** phiên sau khi xác minh. Ví dụ tại 08:10 UTC, trước khi nguồn ghi nhận thu hồi, dùng bản `ApprovedScope` ở trên làm trường `scope`.
+
+| Trường | Nguồn và ví dụ giả |
+|---|---|
+| `runId` | Portal liên kết thao tác Run Test, ví dụ `run-demo-01`. Không tự bảo đảm chống chạy trùng |
+| `executionId` | UUID v4 duy nhất do Service cấp. Runner và Normalizer dùng lại ID này |
+| `subjectId` | Định danh nội bộ của chủ thể đã xác thực, ví dụ `actor-demo`. Không lấy danh tính từ Collection |
+| `scope` | Bản chụp độc lập của đúng `ApprovedScope`, chỉ có một nguồn route và origin. Bản chụp không duy trì quyền sau thu hồi |
+| `limits` | Engine giới hạn `maxRequests`, `requestTimeoutMs`, `executionTimeoutMs`. Ví dụ 2 request, 5.000 ms mỗi request và 15.000 ms cả lô |
+
+Các giới hạn phải là số nguyên dương và không vượt trần tương ứng trong [plan.ts](../src/isolation/plan.ts) (256, 10.000 ms và 90.000 ms). Timeout mỗi request không vượt timeout lô. Áp dụng giới hạn chặt hơn nếu quyền chủ thể hoặc thời hạn còn lại ngắn hơn. Thời gian chờ HTTP của Service là giới hạn riêng.
+
+Không đưa khóa, token, cookie, dữ liệu đăng nhập, mã JavaScript hoặc tham số mở mạng vào các kiểu này. Không xuất Policy hay bản duyệt vào báo cáo. Chỉ dùng kết quả qua Sanitizer hiện hành.
+
+## 3. Tương thích và điểm cần chốt
+
+- Giữ nguyên [TestingScope](../src/types/scope.types.ts), [profile mock](../src/isolation/contract.ts), `defaultScope`, `runNewman()` và `ExecutionResult`. Không tách các cặp thành ba danh sách của TestingScope vì có thể tạo tổ hợp quyền chưa duyệt. Quy tắc path chính xác của mô hình mới không đổi cách khớp prefix của mock.
+- Kế hoạch mở rộng sẽ kiểm tra cùng một bản duyệt ở preflight và runtime, giữ giới hạn đầu vào, mã request một lần, bằng chứng phía nhận và cleanup. Việc lập Policy không cấp kết nối mạng. Các biến `url`, `url_mail` và thông tin tự khai trong HTTP không được ghi đè đích đã duyệt.
+- **Cần chốt với Cặp 1 và chủ sở hữu lab** về định dạng ID, nguồn cấp và thu hồi quyền, xác thực dịch vụ và chủ thể, ràng buộc phiên bản input, cửa sổ hiệu lực, quy tắc query và path động, xử lý lặp `runId`, mất kết nối, lưu báo cáo và hợp đồng HTTP nội bộ. Chưa chốt endpoint hay mã lỗi v2.
+- **Cần phê duyệt riêng** cho Target Connector, giới hạn địa chỉ và cổng, DNS, TLS, cơ chế xác nhận phía nhận và môi trường lab. Runner và Gateway vẫn cô lập. Không có Host Network hoặc fallback về host.
+
+## 4. Danh mục kiểm thử dự kiến cho 10.2–10.4
+
+Các mã sau là kế hoạch. Chưa viết test, chưa có kết quả và không cộng vào 230 ca cũ. Dùng dữ liệu giả, đồng hồ cố định, không tra DNS hoặc gửi HTTP. Mỗi dòng nêu kết quả mong đợi của mô hình mới.
+
+| Mã | Giai đoạn | Đầu vào và kết quả mong đợi |
+|---|---|---|
+| TC-TS-01 | 10.2 | Nguồn giả trả đúng một bản hiện hành theo dự án, Target và Scope đã đăng ký |
+| TC-TS-02 | 10.2 | Hai dự án dùng trùng ID cục bộ vẫn lấy đúng bản thuộc dự án |
+| TC-TS-03 | 10.2 | Nguồn không có bản, không sẵn sàng hoặc trả nhiều bản hiện hành thì không chọn bản mặc định |
+| TC-TS-04 | 10.2 | Dữ liệu tự khai APPROVED từ Portal không thay thế nguồn tin cậy |
+| TC-TS-05 | 10.2 | Sửa bản trả về hoặc dữ liệu phiên trước không làm đổi bản gốc hay lần đọc sau |
+| TC-TS-06 | 10.2 | Sau cập nhật phiên bản hoặc thu hồi, đọc lại thấy trạng thái mới, không dùng bản cache cũ |
+| TC-TV-01 | 10.3 | Target mẫu và tham chiếu đúng schema được chấp nhận ở bước kiểm tra cấu trúc |
+| TC-TV-02 | 10.3 | ID hoặc revision thiếu, rỗng, sai kiểu, thừa khoảng trắng hoặc khóa ngoài hợp đồng bị từ chối |
+| TC-TV-03 | 10.3 | Origin sai giao thức, host, cổng hoặc dạng chuẩn bị từ chối |
+| TC-TV-04 | 10.3 | Origin có thông tin xác thực, path, query hoặc fragment bị từ chối, không phản chiếu dữ liệu |
+| TC-TV-05 | 10.3 | Đổi địa chỉ nhưng giữ nguyên Target và revision không khớp bản duyệt |
+| TC-TV-06 | 10.3 | Sai project, target hoặc targetRevision đều bị từ chối, kể cả khi địa chỉ giống nhau |
+| TC-TV-07 | 10.3 | Dữ liệu quá giới hạn, JSON vòng hoặc getter bị từ chối an toàn, không làm đổi nguồn |
+| TC-SP-01 | 10.4 | Chủ thể đúng quyền, bản hiện hành và route chính xác được chấp nhận để xét Policy |
+| TC-SP-02 | 10.4 | Thiếu quyền chủ thể hoặc quyền thuộc dự án khác bị từ chối dù Scope hợp lệ |
+| TC-SP-03 | 10.4 | Thiếu duyệt, trạng thái lạ, bản bị thu hồi hoặc xung đột duyệt và thu hồi đều bị từ chối |
+| TC-SP-04 | 10.4 | Trước thời điểm bắt đầu bị từ chối, đúng lúc bắt đầu được xét, đúng lúc hết hạn và sau đó bị từ chối |
+| TC-SP-05 | 10.4 | Thời điểm sai dạng, không tồn tại, cửa sổ rỗng hoặc đảo ngược bị từ chối |
+| TC-SP-06 | 10.4 | Sai scopeId hoặc scopeRevision bị từ chối, không tự nâng hoặc hạ phiên bản |
+| TC-SP-07 | 10.4 | Không ghép method của route này với path của route khác hoặc quyền Target mail |
+| TC-SP-08 | 10.4 | Không khớp ngầm path con, path khác hoa thường, wildcard, path mơ hồ, query hoặc fragment |
+| TC-SP-09 | 10.4 | Danh sách route rỗng, trùng, sai method hoặc trường không được phép bị từ chối cả bản |
+| TC-SP-10 | 10.4 | Khi đánh giá lại sau thu hồi, đổi revision hoặc hết hạn, quyết định cũ không còn hiệu lực |
+| TC-SP-11 | 10.4 | Hạn mức không dương, không nguyên, vượt trần hoặc timeout request lớn hơn timeout lô bị từ chối |
+
+Các ca 10.4 chỉ đánh giá dữ liệu và quyết định ngoại tuyến. Kiểm chứng việc Gateway thực sự chặn chuyển tiếp, bằng chứng Backend và cleanup thuộc bước tích hợp sau.

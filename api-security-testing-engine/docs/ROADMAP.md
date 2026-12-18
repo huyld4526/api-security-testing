@@ -2,6 +2,8 @@
 
 Đây là kế hoạch. Kết quả thực tế và phạm vi đã duyệt nằm trong [PROGRESS.md](PROGRESS.md).
 
+**Mốc 216de52** · Người dùng đã nghiệm thu GĐ 0–9 trên mock. Đã thống nhất hướng GĐ 10–12, chỉ cho phép thực hiện GĐ 10.1 trong đợt này. Xem [hợp đồng Target](TARGET-CONTRACT.md). Giữ [API đồng bộ hiện có](API-CONTRACT.md), 230 ca hồi quy và mô hình Docker hiện tại.
+
 ## 0. Tài liệu và mốc kiểm thử ban đầu
 Tạo AGENTS.md, ROADMAP.md và PROGRESS.md. Kiểm tra Git, typecheck và chạy các test validator, preflight ngoại tuyến. Đối chiếu kết quả lịch sử. Xác minh cảnh báo dependency riêng khi được phép truy cập registry.
 
@@ -93,9 +95,54 @@ Chỉ phân tích tĩnh bản normalized trên máy. Hai bản JSON cục bộ t
 |Runtime Enforcement|Mock đối chiếu method và path kèm query theo thứ tự. Chưa chứng thực toàn bộ header và body. Không suy luận quyền từ việc không tìm thấy pm.sendRequest bằng đếm tĩnh.|Giữ cơ chế fail-closed cho cả request chính và mọi request phát sinh, kiểm chứng độc lập ở phía nhận, dừng xuất nếu báo cáo không an toàn.|
 |Portal|POST đồng bộ, một phiên mỗi instance, khóa local. Chưa có quyền người dùng theo dự án hoặc tra cứu trạng thái.|Thống nhất phân quyền, kênh truyền, hạn mức, trách nhiệm sau mất kết nối, thời hạn giữ báo cáo và quy tắc hiển thị COMPLETED, FAILED, INCOMPLETE.|
 
-**Trình tự đề xuất sau GĐ 9, cần phê duyệt riêng**
+## 10. Target Integration
 
-1. Chốt chủ sở hữu lab, mô hình quyền, dữ liệu thử và tiêu chí nghiệm thu với Cặp 1. Xác nhận riêng từng target, tránh mở rộng defaultScope để xử lý lỗi preflight.
-2. Rà soát khả năng biểu diễn collection bằng dữ liệu giả và mock. Kiểm chứng header, body, biến, quyền thao tác và cơ chế làm sạch trước khi đánh giá script.
-3. Đánh giá thiết kế kết nối giới hạn cho Gateway và kiểm chứng lại ranh giới mạng trên môi trường thử được duyệt. Chỉ xem xét fixture script đã kiểm soát khi có bằng chứng cô lập và kiểm soát mọi request phát sinh.
-4. Nghiệm thu hợp đồng báo cáo, đối chiếu bằng chứng hai phía và điều kiện thu hồi tài nguyên với Portal. Chỉ lên lịch chạy lab sau phê duyệt. Chưa thực hiện bất kỳ thay đổi kết nối hay quyền nào ở các bước đề xuất này.
+**Mục tiêu** · Xác minh quyền của người chạy và phạm vi của từng Target trước khi xem xét kết nối lab. Tách nguồn phê duyệt khỏi dữ liệu Portal tự khai. Giữ luồng mock phục vụ hồi quy.
+
+| Bước | Sản phẩm và tiêu chí kiểm tra |
+|---|---|
+| 10.1 · Target Contract & Approved Scope Model | [Hợp đồng nội bộ](TARGET-CONTRACT.md), kiểu Target, Approved Scope và Execution Policy, trách nhiệm các bên, vòng đời và danh mục ca 10.2–10.4. Không tích hợp runtime. Dừng chờ xác nhận |
+| 10.2 · Nguồn phê duyệt giả lập | Fixture xác định được phiên bản hiện hành, mô phỏng thu hồi, thiếu, mâu thuẫn và mất nguồn. Kiểm thử TC-TS trên dữ liệu giả, không gọi mạng |
+| 10.3 · Target Validator | Kiểm tra cấu trúc, origin chuẩn, ràng buộc dự án và phiên bản Target. Kiểm thử TC-TV ngoại tuyến |
+| 10.4 · Scope Policy Validator | Kiểm tra chủ thể, hiệu lực, thu hồi, revision, cặp method và path, giới hạn. Kiểm thử TC-SP với đồng hồ cố định |
+| 10.5 · Input | Liên kết dữ liệu đầu vào với bản đã duyệt. Từ chối biến thay đổi đích hoặc quyền. Giữ API mock cũ |
+| 10.6 · Execution Plan | Gắn một policy với một execution, bảo toàn các tuyến chính xác và kiểm tra giới hạn. Không tự ghép profile |
+| 10.7 · Gateway | Đối chiếu request sau phân giải với kế hoạch và quyền hiện hành, chặn redirect, dừng nếu quyền thay đổi. Kiểm thử trên mock |
+| 10.8 · Mô hình kết nối | Xin phê duyệt kiến trúc riêng trước khi thử Target Connector trên mock. Chứng minh Runner và Gateway cô lập, đường kết nối giới hạn, không fallback hoặc Host Network |
+| 10.9 · Bằng chứng | Đối chiếu độc lập phía nhận với Newman và Gateway. Kiểm tra lỗi giữa phiên, timeout, mất kết nối và cleanup. Không suy ra bằng chứng Backend từ quyết định Gateway |
+| 10.10 · Kết nối lab | Chỉ sau khi duyệt chủ sở hữu, địa chỉ, DNS, cổng, TLS, phương thức, dữ liệu và thời gian. Giới hạn ở phép kiểm tra kết nối đã cho phép, chưa chạy cả Collection |
+| 10.11 · Nghiệm thu | Đạt 230 ca gốc và các ca mới, xác minh giới hạn mạng, số request thực nhận, xử lý mất quyền và tài nguyên. Ghi riêng mọi bước chưa kiểm chứng |
+
+Nếu chưa chốt nguồn xác minh, kiến trúc hoặc quyền lab, dừng ở mức mock tương ứng. Không mở rộng `defaultScope` để xử lý lỗi preflight. Quản lý riêng Target API và mail.
+
+## 11. Newman Execution Enhancement
+
+**Mục tiêu** · Biểu diễn các kịch bản cần thiết bằng dữ liệu và hành vi được duyệt. Giữ toàn bộ kiểm soát của GĐ 10. Triển khai từng nhóm trên fixture tổng hợp sau khi được xác nhận.
+
+| Bước | Công việc |
+|---|---|
+| 11.1–11.4 | Lập ma trận tính năng Postman. Phân biệt biến Collection, Environment, biến theo phiên và biến động được phép. Bảo vệ biến Target, tách trạng thái giữa các phiên |
+| 11.5–11.8 | Kiểm tra header, body, kích thước sau thay biến. Tách xác thực Portal, Engine và tài khoản lab. Chỉ truyền các trường response được duyệt giữa các bước |
+| 11.9–11.10 | Hỗ trợ quy tắc khai báo trước request và assertion có bằng chứng. Từ chối hành vi chưa hỗ trợ. Không thực thi JavaScript tùy ý từ Collection |
+| 11.11–11.13 | Đối chiếu lại payload và route trước mỗi chuyển tiếp. Mở rộng NewmanResult, Normalizer và Sanitizer đồng bộ. Giữ NO_TESTS cho lô tĩnh và INCOMPLETE khi thiếu bằng chứng |
+| 11.14 | Kiểm thử giới hạn tài nguyên, cách ly biến, thay đổi sau preflight, bí mật giả, lỗi và thống kê assertion. Hồi quy toàn bộ mốc trước |
+
+**Nghiệm thu** · Có bằng chứng từng assertion, phân biệt kết quả assertion với trạng thái execution, HTTP và quyết định Gateway. Không bỏ qua script rồi báo đạt. Không lộ dữ liệu thử, không mở đường mạng mới, không nhận báo cáo thô khi lọc thất bại.
+
+## 12. Integration & Acceptance
+
+**Mục tiêu** · Đối chiếu Newman với Postman trong lab có phép và thống nhất bàn giao với Cặp 1. Người dùng bấm Run Test tại Portal, chưa yêu cầu chọn engine.
+
+| Bước | Công việc |
+|---|---|
+| 12.1–12.4 | Xác nhận quyền, phiên bản Collection, ma trận tính năng, tài khoản thử và cách khôi phục dữ liệu. Đối chiếu mốc tĩnh 49 request, 58 lời gọi pm.test với bản được phê duyệt |
+| 12.5–12.7 | Kiểm tra cô lập trước, chỉ thực hiện các nhóm kịch bản đã duyệt trong lab. Đối chiếu xác thực và phân quyền theo vai trò, dùng mock kiểm tra chặn ngoài phạm vi |
+| 12.8–12.9 | So sánh với bản tham chiếu Postman đã rà soát trên dữ liệu có thể phục hồi. Ghi rõ bước thiếu, khác biệt, bằng chứng, bảo vệ dữ liệu, thu hồi và cleanup |
+| 12.10–12.11 | Chốt với Cặp 1 hợp đồng API nội bộ có phiên bản, kênh tin cậy, quyền theo dự án, giới hạn, xử lý lặp và mất kết nối. Thử đồng bộ qua backend. Chuẩn bị ánh xạ runId, executionId và mã ca ổn định |
+| 12.12 | Nghiệm thu kết quả đã lọc, hành vi Portal với COMPLETED, FAILED và INCOMPLETE, hồi quy và tài liệu bàn giao |
+
+**Nghiệm thu** · Truy vết đủ danh mục request và assertion, giải thích sai khác và phần chưa hỗ trợ. Chỉ tính assertion có bằng chứng runtime. Không tự kết luận lỗ hổng từ HTTP. Chưa xây dựng database riêng, đồng bộ Kiwi TCMS, ZAP, Schemathesis hoặc Orchestrator.
+
+## Duy trì hồi quy qua các giai đoạn
+
+Giữ riêng 227 ca GĐ 0–8 và 3 ca E2E GĐ 9. Đăng ký tường minh các bộ mới khi triển khai từng bước. Đối chiếu mã ca và số lượng của từng nhóm. Không cộng lặp 214 ca local, preflight hay 5 assertion fixture. Mặc định chỉ dùng mock. Trước nghiệm thu mỗi giai đoạn, kiểm tra TypeScript, build, các bộ cũ và mới, isolation và tài nguyên Docker trước/sau. Mọi lượt lab cần phê duyệt riêng và nằm ngoài bộ chạy mặc định.

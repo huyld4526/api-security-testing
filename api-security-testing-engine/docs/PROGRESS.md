@@ -1,8 +1,24 @@
 # Tiến độ Postman – Newman
 
-Ngày 17/12/2026 · Nhánh feature/newman-engine · Đã kiểm thử GĐ 9 của [lộ trình](ROADMAP.md) qua HTTP loopback và Docker Linux mock. Đạt 230/230 gồm 227 ca hồi quy và 3 E2E. [Hợp đồng API thử nghiệm](API-CONTRACT.md).
+Ngày 18/12/2026 · Nhánh feature/newman-engine · Đã hoàn thành phần hợp đồng và kiểu dữ liệu GĐ 10.1 trên nền `216de52`. Chờ xác nhận trước 10.2. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+
+**Mốc đã nghiệm thu GĐ 9** · Ngày 17/12/2026, bộ mock đạt 230/230 gồm 227 ca GĐ 0–8 và 3 E2E. Lượt 10.1 chỉ chạy bộ cục bộ 214/214 và kiểm tra hợp đồng tĩnh. Không cộng hai lượt.
 
 **Đường dẫn hiện hành** · Dùng [lệnh npm của GĐ 9](../README.md#kiểm-thử). Các lệnh và đường dẫn src/scripts, dist/scripts của GĐ 0–8 dưới đây là lịch sử trước khi tách thư mục kiểm thử. Không chạy các lệnh cũ hoặc glob toàn bộ script.
+
+## Checklist GĐ 10–12
+
+- [x] 10.1 · Phân định Portal, bên phê duyệt, Engine. Mô tả Target, Approved Scope, Execution Policy và vòng đời. Có kiểu TypeScript riêng, ví dụ giả và 24 ca trong kế hoạch.
+- [ ] 10.2 · Nguồn phê duyệt giả lập và 6 ca TC-TS. Đây là bước tiếp theo sau khi có xác nhận.
+- [ ] 10.3 · Target Validator và 7 ca TC-TV.
+- [ ] 10.4 · Scope Policy Validator và 11 ca TC-SP.
+- [ ] 10.5–10.7 · Input, kế hoạch và kiểm soát quyền tại Gateway trên mock.
+- [ ] 10.8–10.9 · Phê duyệt riêng mô hình kết nối, kiểm chứng cô lập và bằng chứng phía nhận trên mock.
+- [ ] 10.10–10.11 · Chỉ thử kết nối lab sau cấp phép riêng, hồi quy và nghiệm thu GĐ 10.
+- [ ] 11.1–11.8 · Ma trận Postman, biến theo phiên, header, body, xác thực và dữ liệu giữa các bước.
+- [ ] 11.9–11.14 · Kịch bản có kiểm soát, assertion, bằng chứng runtime, chuẩn hóa, lọc và hồi quy.
+- [ ] 12.1–12.9 · Duyệt lab, đối chiếu Collection và Postman, quyền theo vai trò, dữ liệu và cleanup.
+- [ ] 12.10–12.12 · Thống nhất hợp đồng với Cặp 1, nghiệm thu tích hợp và bàn giao.
 
 ## Checklist 19 chức năng
 
@@ -810,3 +826,28 @@ Trên workspace GĐ 9, `npm run typecheck` chỉ định tường minh `tsconfig
 - Kiểm tra cấu hình bằng `npx tsc --noEmit -p tests/tsconfig.json` và `npx tsc --noEmit -p src/scripts/tsconfig.json` trên máy có hai script cá nhân. Giữ `tsconfig.tests.json` ở gốc cùng cấu hình mới khi bàn giao. Script cũ tiếp tục nằm ngoài npm test và build.
 - Sau khi sửa, `npm run typecheck` và `npm run build` đạt. Sandbox gặp lỗi uv_os_get_passwd khi khởi động tsx và chặn Docker. Đã chạy lại ngoài sandbox trên host cục bộ. `npm test` đạt 214/214, `npm run test:all` đạt 230/230 gồm 227 hồi quy và 3 E2E. Preflight mẫu 49/49, kiểm tra mạng và 5/5 assertion cố định đạt. Cuối lượt còn 0 container và 0 volume ở cả hai nhóm vnpt-g4- và vnpt-g5-.
 - Xác minh bằng dịch vụ ngôn ngữ chạy độc lập, chưa kiểm tra được bảng Problems trong cửa sổ VS Code đang mở. Dùng `TypeScript: Restart TS Server`, sau đó `TypeScript: Go to Project Configuration` từng file và kiểm tra Problems. Nếu cần, dùng `Developer: Reload Window`.
+
+### GĐ 10.1 · 18/12/2026 · Target Contract & Approved Scope Model
+
+Người dùng xác nhận mốc GĐ 9 tại `216de52`. Đợt này chỉ thêm [hợp đồng Target](TARGET-CONTRACT.md), [kiểu Target và Scope](../src/types/target.types.ts), [kiểu Execution Policy](../src/types/execution-policy.types.ts) và cập nhật quy tắc, lộ trình, tiến độ. Không sửa 19 chức năng cũ. Chưa thay đổi API, Docker, Gateway, Validator, Runner, kiểm thử hoặc dependency.
+
+Đề xuất cho mô hình mới dùng tham chiếu dự án và phiên bản Target, Scope. Bản duyệt gắn một origin với từng cặp method và path chính xác. Engine còn phải kiểm tra quyền chủ thể và hiệu lực của nguồn. Kiểu tĩnh không quyết định quyền runtime. API nội bộ, cơ chế cấp và thu hồi quyền, Target Connector và môi trường lab còn chờ thống nhất.
+
+| Kiểm tra lần này | Kết quả thực tế |
+|---|---|
+| Typecheck và Build | PowerShell chặn launcher `npm.ps1`. Dùng `npm.cmd run typecheck` và `npm.cmd run build` đạt, không đổi Execution Policy của PowerShell. Hai module mới chỉ xuất module rỗng khi biên dịch |
+| Hợp đồng | Đọc 4 ví dụ JSON và đối chiếu kiểu bằng TypeScript strict, ghép một ExecutionPolicy giả hợp lệ. Kiểm tra kiểu xác nhận bản thu hồi và tham chiếu không đủ để dùng làm ApprovedScope, danh sách rỗng không hợp lệ và ApprovedScope không gán trực tiếp cho TestingScope. Đây là kiểm tra tạm thời, không đăng ký ca mới |
+| Bộ cục bộ | Lượt đầu dừng khi tsx gặp `uv_os_get_passwd` trong sandbox. Chạy lại `npm.cmd test` trên host với fixture tổng hợp đạt 214/214, gồm 30/30 API cục bộ. Preflight mẫu 49/49 kiểm tra riêng |
+| Phạm vi chưa chạy | Không chạy Docker Build, các bộ Docker, E2E hoặc crAPI trong đợt chỉ đổi tài liệu và kiểu. 230/230 là kết quả GĐ 9. 24 ca TC-TS, TC-TV, TC-SP mới nằm trong danh mục dự kiến |
+
+Lệnh Git Bash kiểm tra lại tại thư mục Engine với dependency đã cài.
+
+```bash
+npm run typecheck
+npm run build
+npm test
+git diff --check
+git status --short --branch
+```
+
+**Điểm dừng** · Chờ xác nhận 10.2. Chưa có fixture nguồn phê duyệt, chưa phát sinh quyền truy cập Target mới.
