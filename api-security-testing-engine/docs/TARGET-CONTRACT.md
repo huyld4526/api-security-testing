@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10.1–10.3 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử và Target Validator ngoại tuyến. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
+**GĐ 10.1–10.4 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator và Scope Policy Validator ngoại tuyến. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -85,7 +85,7 @@ Ví dụ tham chiếu cần đối chiếu khi có yêu cầu thực thi.
 }
 ```
 
-Mỗi `ApprovedRoute` là một cặp không thể tách rời. Đề xuất ban đầu cho 10.2–10.4 chỉ so khớp path chính xác, phân biệt hoa thường. Ví dụ trên cho phép xét `GET /api/demo` và `POST /api/sample`. Từ chối `POST /api/demo`, `GET /api/sample`, `GET /api/demo/child` và cùng path ở Target khác. Đây là ví dụ xét quyền trên giấy. API mock vẫn chỉ chạy GET.
+Mỗi `ApprovedRoute` là một cặp không thể tách rời. GĐ 10.4 so khớp path chính xác, phân biệt hoa thường. Ví dụ trên cho phép xét `GET /api/demo` và `POST /api/sample`. Từ chối `POST /api/demo`, `GET /api/sample`, `GET /api/demo/child` và cùng path ở Target khác. API mock vẫn chỉ chạy GET.
 
 - Mô hình ban đầu dùng năm method trong [báo cáo Newman](../src/normalizers/newman.normalizer.ts) gồm GET, POST, PUT, PATCH, DELETE. Mỗi method phải được duyệt riêng và còn phải nằm trong khả năng của profile thực thi.
 - Danh sách gồm ít nhất một cặp, không trùng. Dùng path tuyệt đối bắt đầu bằng một dấu `/`. Chưa hỗ trợ wildcard, mẫu động, segment tương đối, dấu phân cách mơ hồ, path mã hóa, query hoặc fragment trong mô hình ban đầu. Từ chối dữ liệu ngoài hợp đồng trước khi phép chuẩn hóa URL có thể làm mất khác biệt.
@@ -208,9 +208,112 @@ Hàm trả `Promise<TargetValidationResult>`. Kết quả `{"valid":true}` chỉ
 
 Chỉ kiểm tra hình dạng các trường thời gian và route trong bản duyệt. Quyền của chủ thể, thời điểm hiệu lực và quyền gửi từng request thuộc 10.4. Việc phát hiện thay đổi địa chỉ dựa trên bản hiện hành độc lập. Nếu chính nguồn thay đồng thời cả hai bản cùng revision thì cần lịch sử đáng tin cậy để phát hiện. Một lần đọc không thể chứng minh lịch sử đó.
 
-## 6. Danh mục kiểm thử 10.2–10.4
+## 6. Scope Policy Validator ngoại tuyến · GĐ 10.4
 
-Chạy [TC-TS-01–06](../tests/e2e/test-approval-source.ts) bằng `npm run test:suite -- approval-source` và [TC-TV-01–07](../tests/e2e/test-target-validator.ts) bằng `npm run test:suite -- target-validator`. TC-SP còn là kế hoạch. Dùng dữ liệu giả, mốc thời gian cố định, không tra DNS hoặc gửi HTTP. Xem [tiến độ](PROGRESS.md) để phân biệt kết quả với kỳ vọng.
+[validateScopePolicy](../src/validators/scope-policy.validator.ts) nhận hai đối số nội bộ. Hàm không tạo phiên, gọi Runner, kết nối Target hay cập nhật Gateway. Hợp đồng `ExecutionPolicy`, `ApprovedScope`, `ScopeReference` và `TrustedApprovalSource` giữ nguyên.
+
+### Dữ liệu cần xét
+
+`input: unknown` phải có đúng ba trường dưới đây. Đây là dữ liệu để kiểm tra một Policy do Engine dự kiến dùng. Không dùng làm HTTP body.
+
+| Trường | Nội dung |
+|---|---|
+| `scopeReference` | Đúng năm trường của tham chiếu ở mục 2 |
+| `policy` | `ExecutionPolicy` với `runId`, `executionId` UUID v4, `subjectId`, `scope` và `limits`. Kiểm tra định dạng không chứng minh ai cấp ID hay phiên có duy nhất hay không |
+| `requests` | 1–256 phần tử dạng `{ target: Target, method, path }`. Mỗi phần tử mang đủ định danh, revision và origin để phát hiện việc trộn Target. Mỗi lần lặp một request đều tính vào hạn mức |
+
+Ví dụ TypeScript với `target`, `scopeReference`, `scope` lần lượt là ba mẫu JSON đầu tiên ở mục 2.
+
+```ts
+const input = {
+  scopeReference,
+  policy: {
+    runId: "run-demo-01",
+    executionId: "ed34dace-14d0-4933-af85-b7e260b367bf",
+    subjectId: "actor-demo",
+    scope,
+    limits: { maxRequests: 2, requestTimeoutMs: 5000, executionTimeoutMs: 15000 },
+  },
+  requests: [
+    { target, method: "GET", path: "/api/demo" },
+    { target, method: "POST", path: "/api/sample" },
+  ],
+};
+```
+
+### Bằng chứng độc lập
+
+`context: ScopePolicyContext` do mã tin cậy của Engine cung cấp. `subjectId` trong Policy cần đối chiếu, không đủ để xác thực chủ thể. `TrustedApprovalSource` chỉ biết Target và Scope nên không thể tự xác nhận quyền của chủ thể.
+
+- `source` cung cấp bản hiện hành qua `readCurrent(reference)`. Mỗi lần xét hợp lệ về cấu trúc và khóa Target đọc đúng một lần. [readValidatedScope](../src/validators/target.validator.ts) dùng chung bước đối chiếu của GĐ 10.3. Không gọi `validateTarget` rồi đọc nguồn lần thứ hai.
+- `readSubjectGrant()` là hàm đồng bộ gắn với chủ thể đã được xác minh bên ngoài validator. Hàm không nhận ID từ input. Chỉ trả quyền chạy hiện hành của chủ thể này hoặc `null`. Bằng chứng dùng lại các trường của `ScopeReference`, `subjectId`, `validFrom`, `expiresAt` và `limits`. Mọi khóa đều bắt buộc. Quyền khớp đúng năm trường tham chiếu, kể cả hai revision. Thiếu, sai, hết hạn hoặc không đọc được đều từ chối.
+- `now()` trả mili giây Unix nguyên trong miền thời gian của JavaScript. Lấy thời điểm sau khi đọc nguồn. Bài thử có thể đổi giờ giữa hai lần gọi, không cần thay đồng hồ hệ thống.
+
+Ví dụ bằng chứng giả do **bộ kiểm thử** giữ riêng. Đặt giờ tại `2026-12-18T08:10:00.000Z`. Nguồn mock công bố bản APPROVED ở mục 2.
+
+```json
+{
+  "subjectId": "actor-demo",
+  "projectId": "demo-project",
+  "targetId": "demo-api",
+  "targetRevision": "2",
+  "scopeId": "demo-scope",
+  "scopeRevision": "7",
+  "validFrom": "2026-01-01T00:00:00.000Z",
+  "expiresAt": "2027-01-01T00:00:00.000Z",
+  "limits": { "maxRequests": 256, "requestTimeoutMs": 10000, "executionTimeoutMs": 90000 }
+}
+```
+
+Không lấy `context` hoặc bằng chứng từ Portal. Chỉ có [bài thử trong bộ nhớ](../tests/e2e/test-scope-policy-validator.ts) mô phỏng vai trò này. Chưa có cơ chế xác thực production, bảo đảm nguyên tử giữa hai nguồn hoặc bằng chứng về lịch sử cấp lại quyền.
+
+### Quy tắc và kết quả
+
+```mermaid
+flowchart TD
+    I[Tham chiếu, Policy và lô request] --> J[Kiểm tra JSON và schema]
+    J --> T[Đối chiếu Target và tham chiếu]
+    S[Nguồn phê duyệt hiện hành] -->|Một lần đọc| T
+    T --> P[Đối chiếu toàn bộ Scope của Policy]
+    P --> A[Kiểm tra chủ thể và quyền theo phiên bản]
+    G[Bằng chứng độc lập của Engine] --> A
+    A --> R[Kiểm tra mọi route và từng request]
+    R --> L[Kiểm tra hai thời hạn và hạn mức]
+    C[Đồng hồ Engine] --> L
+    L --> V[Đạt tại thời điểm xét]
+    D[Lỗi ở bất kỳ bước nào] --> F[Từ chối cả lô bằng mã cố định]
+```
+
+1. Xác minh JSON và sao chép riêng từng đầu vào, phản hồi nguồn và bằng chứng quyền theo ngân sách mục 5. Dùng schema chặt ở mọi cấp. Đối chiếu Target đầu với tham chiếu và nguồn. So khớp toàn bộ `policy.scope` với bản hiện hành kể cả thời gian và thứ tự route. Không sửa hoặc tự nâng revision.
+2. Kiểm tra chủ thể, quyền gắn với đúng tham chiếu và trần do Engine quy định. Từ chối cả bản nếu bất kỳ route nào sai hoặc có cặp trùng. Hai method khác nhau có thể cùng dùng một path nếu được duyệt riêng.
+3. Chỉ nhận `/` hoặc các segment tĩnh không rỗng sau `/`, gồm `A–Z`, `a–z`, `0–9` và `._~-`. Loại `.` và `..` nguyên segment, dấu gạch cuối ngoài đường dẫn gốc, dấu phân cách lặp, wildcard, biến, mã hóa, query và fragment. Origin cộng path tối đa 8 KiB UTF-8. Không chuẩn hóa path, không đổi hoa thường, không khớp tiền tố. Mỗi request phải giữ nguyên Target và khớp cả cặp method, path. Một request sai làm cả lô bị từ chối.
+4. Xét cả hai cửa sổ `[validFrom, expiresAt)` theo UTC chuẩn. Hạn mức Policy không vượt quyền chủ thể, quyền không vượt trần Engine. Số request thực tế không vượt `maxRequests`. Timeout lô phải nằm trọn trong thời gian còn lại ngắn hơn của Scope và quyền chủ thể. Nếu vượt thì từ chối, không tự thay giá trị.
+5. `Promise<ScopePolicyValidationResult>` chỉ trả `{"valid":true}` hoặc `{"valid":false,"code":"…"}`. Không trả bản duyệt, quyền, dữ liệu request hoặc nguyên nhân thô. Kết quả có giá trị tại lần đánh giá. Không dùng làm quyền chuyển tiếp, không lưu quyết định cho lần sau.
+
+| Ví dụ với dữ liệu trên | Kết quả |
+|---|---|
+| Hai request mẫu lúc 08:10 UTC | `valid: true` |
+| Đổi riêng method thành `POST /api/demo` hoặc đổi thành `GET /api/sample` | `ROUTE_DENIED` |
+| Lúc 08:59:59 UTC với timeout lô 15 giây | `INVALID_LIMITS` vì chỉ còn một giây |
+| Lúc 09:00 UTC ngày 18/12/2026 | `EXPIRED` |
+| Nguồn thay bằng bản REVOKED ở mục 2 | `REVOKED` ngay cả khi đồng hồ đang ở 08:10 UTC |
+
+Mã lỗi nội bộ dùng lại các mã ở mục 5, gồm `INVALID_INPUT` cho sai schema Policy, số request ngoài 1–256 hoặc khóa tự khai và `INVALID_SOURCE_RECORD` cho phản hồi sai schema. Ví dụ, method ngoài năm giá trị hỗ trợ bị từ chối ngay khi kiểm tra schema. Method hợp lệ nhưng không đi cùng path đã duyệt bị từ chối tại bước xét route. Khi có nhiều lỗi, trả mã của bước dừng đầu tiên. Các mã bổ sung dưới đây không thay đổi mã HTTP hiện hành.
+
+| Mã | Điều kiện |
+|---|---|
+| `SCOPE_MISMATCH` | Bản chụp trong Policy khác bản hiện hành |
+| `SUBJECT_DENIED` | Thiếu bằng chứng chủ thể hoặc bằng chứng sai, hết hiệu lực, vượt trần, không khớp tham chiếu |
+| `INVALID_ROUTES` | Bản duyệt có cặp trùng hoặc path không được hỗ trợ |
+| `ROUTE_DENIED` | Có request khác Target đã đối chiếu hoặc cặp method và path chưa duyệt |
+| `INVALID_WINDOW` | Mốc của Scope sai dạng, ngày không tồn tại hoặc khoảng không tăng |
+| `CLOCK_UNAVAILABLE` | Không đọc được thời gian hợp lệ |
+| `NOT_YET_VALID`, `EXPIRED` | Scope chưa bắt đầu hoặc đã hết hiệu lực |
+| `INVALID_LIMITS` | Hạn mức số của Policy sai, vượt quyền, số request vượt Policy hoặc không còn đủ thời gian |
+
+## 7. Danh mục kiểm thử 10.2–10.4
+
+Chạy [TC-TS-01–06](../tests/e2e/test-approval-source.ts) bằng `npm run test:suite -- approval-source`, [TC-TV-01–07](../tests/e2e/test-target-validator.ts) bằng `npm run test:suite -- target-validator` và [TC-SP-01–11](../tests/e2e/test-scope-policy-validator.ts) bằng `npm run test:suite -- scope-policy-validator`. Dùng dữ liệu giả, mốc thời gian cố định, không tra DNS hoặc gửi HTTP. Xem [tiến độ](PROGRESS.md) để phân biệt kết quả với kỳ vọng.
 
 | Mã | Giai đoạn | Đầu vào và kết quả mong đợi |
 |---|---|---|

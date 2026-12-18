@@ -1,8 +1,8 @@
 # Tiến độ Postman – Newman
 
-Ngày 18/12/2026 · Nhánh feature/newman-engine · Hoàn thành GĐ 10.3 trên nền `6002a04`. Lượt cục bộ đạt 227/227, gồm đủ 220 ca trước và 7 ca Target Validator. Chờ xác nhận trước 10.4. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 18/12/2026 · Nhánh feature/newman-engine · Hoàn thành kiểm thử ngoại tuyến GĐ 10.4 trên nền `d46acd4`. Lượt cục bộ đạt **238/238**, gồm 227 ca trước và 11 ca Scope Policy Validator. Chờ xác nhận trước 10.5. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
-**Mốc lịch sử** · GĐ 9 đạt 230/230. Đến GĐ 10.2 đã nghiệm thu 236/236 trên mock, gồm 230 ca cũ và 6 ca TC-TS. GĐ 10.3 chưa chạy lại Docker hoặc E2E Portal. Tổng 243 là kỳ vọng nếu chạy đủ, chưa phải kết quả nghiệm thu.
+**Mốc lịch sử** · GĐ 9 đạt 230/230. Lần chạy đầy đủ gần nhất ở GĐ 10.2 đạt 236/236 trên mock. GĐ 10.3 đạt 227/227 cục bộ. Chưa chạy lại Docker hoặc E2E Portal trong GĐ 10.3–10.4. Tổng đầy đủ dự kiến tăng từ 243 lên **254 ca** (230 + 6 + 7 + 11).
 
 **Đường dẫn hiện hành** · Dùng [lệnh npm của GĐ 9](../README.md#kiểm-thử). Các lệnh và đường dẫn src/scripts, dist/scripts của GĐ 0–8 dưới đây là lịch sử trước khi tách thư mục kiểm thử. Không chạy các lệnh cũ hoặc glob toàn bộ script.
 
@@ -11,7 +11,7 @@ Ngày 18/12/2026 · Nhánh feature/newman-engine · Hoàn thành GĐ 10.3 trên 
 - [x] 10.1 · Phân định Portal, bên phê duyệt, Engine. Mô tả Target, Approved Scope, Execution Policy và vòng đời. Có kiểu TypeScript riêng, ví dụ giả và 24 ca trong kế hoạch.
 - [x] 10.2 · Nguồn phê duyệt giả lập và 6/6 ca TC-TS. Chỉ tra cứu bản hiện hành, chưa cấp quyền thực thi.
 - [x] 10.3 · [Target Validator](../src/validators/target.validator.ts) ngoại tuyến, 7/7 TC-TV. Kết quả không cấp quyền thực thi.
-- [ ] 10.4 · Scope Policy Validator và 11 ca TC-SP.
+- [x] 10.4 · [Scope Policy Validator](../src/validators/scope-policy.validator.ts) ngoại tuyến, 11/11 TC-SP. Chỉ xét quyền giả tại thời điểm kiểm tra.
 - [ ] 10.5–10.7 · Input, kế hoạch và kiểm soát quyền tại Gateway trên mock.
 - [ ] 10.8–10.9 · Phê duyệt riêng mô hình kết nối, kiểm chứng cô lập và bằng chứng phía nhận trên mock.
 - [ ] 10.10–10.11 · Chỉ thử kết nối lab sau cấp phép riêng, hồi quy và nghiệm thu GĐ 10.
@@ -914,3 +914,43 @@ git status --short --branch
 ```
 
 **Điểm dừng** · Chờ xác nhận GĐ 10.4 để xét quyền chủ thể, thời gian, từng route và hạn mức theo 11 ca TC-SP.
+
+### GĐ 10.4 · 18/12/2026 · Scope Policy Validator
+
+Nền GĐ 10.3 tại `d46acd4`. [Target Validator](../src/validators/target.validator.ts) tách `readValidatedScope` và dùng chung schema với [Scope Policy Validator](../src/validators/scope-policy.validator.ts). Mỗi lần xét đến bước tra cứu chỉ đọc nguồn một lần. `validateTarget` vẫn trả đúng kết quả GĐ 10.3, không xuất bản chụp. Giữ nguyên kiểu dữ liệu GĐ 10.1–10.3 và các ca cũ.
+
+`validateScopePolicy(input, context)` kiểm tra tham chiếu, Policy và lô request. Bên gọi tin cậy cung cấp nguồn, hàm đọc quyền độc lập với ID trong input và đồng hồ. Thiếu bằng chứng hoặc có mâu thuẫn thì từ chối cả lô bằng mã cố định. Xem [hợp đồng, ví dụ và mã lỗi](TARGET-CONTRACT.md) và [11 ca ngoại tuyến](../tests/e2e/test-scope-policy-validator.ts).
+
+| Mã | Kết quả | Bằng chứng |
+|---|---|---|
+| TC-SP-01 | PASS | Hai dự án trùng ID cục bộ, một lần đọc cho mỗi lô hợp lệ, giữ nguyên input. Hỗ trợ năm method khi duyệt đúng cặp, kể cả hai method cùng path |
+| TC-SP-02 | PASS | Từ chối quyền thiếu, lỗi đọc, sai chủ thể, sai dự án, Target, Scope, revision, sai hiệu lực và quyền tự khai |
+| TC-SP-03 | PASS | Từ chối bản thiếu, trạng thái lạ, mất nguồn, exception, bản trùng và xung đột. Thu hồi ngay cả khi revokedAt ở tương lai |
+| TC-SP-04 | PASS | Kiểm tra trước và đúng lúc bắt đầu, ngay trước, đúng lúc và sau khi hết hạn. Còn 1 ms chỉ đạt khi timeout phù hợp |
+| TC-SP-05 | PASS | Loại ngày không tồn tại, UTC sai chuẩn, cửa sổ rỗng hoặc đảo, đồng hồ lỗi hoặc trả giá trị sai |
+| TC-SP-06 | PASS | Sai ID hoặc revision, sửa origin, hạn dùng, thứ tự hay nội dung route đều bị từ chối. Không tự đổi phiên bản |
+| TC-SP-07 | PASS | Không ghép method với path khác, không lấy quyền của Target mail hoặc dự án khác. Một request sai làm cả lô bị từ chối |
+| TC-SP-08 | PASS | Không khớp ngầm path con, sai hoa thường, wildcard, biến, mã hóa, query, fragment hoặc path mơ hồ. Kiểm tra biên 8 KiB của origin cộng path |
+| TC-SP-09 | PASS | Từ chối route rỗng, trùng, method sai, trường lạ, UUID sai, vượt ngân sách JSON, vòng, getter và proxy. Không kích hoạt getter hoặc trap được thử |
+| TC-SP-10 | PASS | Đọc lại sau thu hồi, đổi revision, sửa route cùng revision, mất quyền hoặc mất nguồn. Phát hiện hết hạn trong lúc chờ nguồn |
+| TC-SP-11 | PASS | Kiểm tra 256 và 257 request, số không dương, số lẻ, vượt trần, giới hạn chủ thể hẹp hơn và thời gian còn lại |
+
+#### Nghiệm thu lại sau gián đoạn
+
+- Đã đối chiếu HEAD, diff và hai file mới. Không phát hiện lỗi nghiệp vụ cần sửa thêm. Typecheck mã nguồn và kiểm thử, Build TypeScript đều thoát 0. Trong sandbox, tsx dừng ở `uv_os_get_passwd` trước khi chạy ca đầu. Chạy lại trên máy cục bộ, hai bộ riêng đạt 7/7 TC-TV và 11/11 TC-SP.
+- `npm test` với fixture tổng hợp đạt **238/238** gồm 214/214 cũ, 6/6 TC-TS, 7/7 TC-TV và 11/11 TC-SP. [tests/run.ts](../tests/run.ts) đối chiếu mã ca trong từng bộ ngoại tuyến. Preflight 49/49 ALLOWED ghi riêng. Không cộng lượt chạy riêng vào tổng.
+- Đối chiếu 6 mẫu JSON và đoạn input TypeScript trong hợp đồng với bản build. Kiểm tra 10 quyết định và 10 lần đọc, gồm sai origin, ghép sai method và path, path con, thiếu quyền, thiếu thời gian, hết hạn và thu hồi. Đây là kiểm tra bổ sung, không cộng vào số ca có mã.
+- Không thay đổi đường thực thi Docker, API, Runner, Runtime hoặc Gateway. Không chạy Docker Regression, E2E Portal, DNS hay kết nối Target thật. Khi kiểm đếm chỉ đọc trước và sau lượt local, Docker Desktop Linux không có kênh kết nối cục bộ. Không khởi động Docker, chưa xác minh được số container hoặc volume còn lại.
+- Đối chiếu đủ 11 mã TC-SP giữa hợp đồng, bộ kiểm thử, danh sách chạy và nhật ký. Cả 20 mã lỗi đều có trong hợp đồng và bộ TC-SP. Kiểm tra 82 liên kết đến file nội bộ và khoảng trắng ở hai file mới đạt. `git diff --check` đạt với cảnh báo chuyển LF sang CRLF trên Windows.
+
+Kiểm tra bằng Git Bash từ thư mục Engine có sẵn dependency.
+
+```bash
+npm run typecheck && npm run build &&
+npm run test:suite -- target-validator &&
+npm run test:suite -- scope-policy-validator &&
+npm test && git diff --check
+git status --short --branch
+```
+
+**Giới hạn và điểm dừng** · Quyền trong test là dữ liệu tổng hợp. Chưa xác thực production hoặc đảm bảo hai nguồn cập nhật đồng thời. Một kết quả hợp lệ không cho phép chuyển tiếp request. Chờ xác nhận GĐ 10.5 trước khi liên kết dữ liệu Postman với phạm vi đã duyệt.

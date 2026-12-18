@@ -2,7 +2,7 @@
 
 Đây là kế hoạch. Kết quả thực tế và phạm vi đã duyệt nằm trong [PROGRESS.md](PROGRESS.md).
 
-**Mốc 6002a04** · Đã nghiệm thu GĐ 0–9 trên mock, hợp đồng GĐ 10.1 và nguồn giả GĐ 10.2. Đợt này chỉ triển khai Target Validator ngoại tuyến GĐ 10.3. Giữ [API đồng bộ hiện có](API-CONTRACT.md), 236 ca trước đó và mô hình Docker hiện tại.
+**Mốc `d46acd4`** · Đã hoàn thành GĐ 0–9 trên mock và GĐ 10.1–10.3. Đợt này chỉ triển khai Scope Policy Validator ngoại tuyến GĐ 10.4. Giữ [API đồng bộ hiện có](API-CONTRACT.md), toàn bộ ca cũ và mô hình Docker hiện tại.
 
 ## 0. Tài liệu và mốc kiểm thử ban đầu
 Tạo AGENTS.md, ROADMAP.md và PROGRESS.md. Kiểm tra Git, typecheck và chạy các test validator, preflight ngoại tuyến. Đối chiếu kết quả lịch sử. Xác minh cảnh báo dependency riêng khi được phép truy cập registry.
@@ -103,8 +103,8 @@ Chỉ phân tích tĩnh bản normalized trên máy. Hai bản JSON cục bộ t
 |---|---|
 | 10.1 · Target Contract & Approved Scope Model | [Hợp đồng nội bộ](TARGET-CONTRACT.md), kiểu Target, Approved Scope và Execution Policy, trách nhiệm các bên, vòng đời và danh mục ca 10.2–10.4. Đã nghiệm thu tại `06ba7bc` |
 | 10.2 · Nguồn phê duyệt giả lập | Interface chỉ đọc, hai dự án giả, bản chụp dữ liệu, xử lý mất nguồn, mâu thuẫn, đổi phiên bản và thu hồi. [Sáu ca TC-TS](../tests/e2e/test-approval-source.ts) đã nghiệm thu tại `6002a04` |
-| 10.3 · Target Validator | [Validator ngoại tuyến](../src/validators/target.validator.ts) kiểm tra cấu trúc, origin chuẩn, dự án và phiên bản với nguồn hiện hành. [TC-TV](../tests/e2e/test-target-validator.ts) đạt 7/7. Xem [hợp đồng](TARGET-CONTRACT.md). Dừng trước 10.4 |
-| 10.4 · Scope Policy Validator | Kiểm tra chủ thể, hiệu lực, thu hồi, revision, cặp method và path, giới hạn. Kiểm thử TC-SP với đồng hồ cố định |
+| 10.3 · Target Validator | [Validator ngoại tuyến](../src/validators/target.validator.ts) kiểm tra cấu trúc, origin chuẩn, dự án và phiên bản với nguồn hiện hành. [TC-TV](../tests/e2e/test-target-validator.ts) đạt 7/7 tại `d46acd4` |
+| 10.4 · Scope Policy Validator | [Validator ngoại tuyến](../src/validators/scope-policy.validator.ts) đối chiếu quyền chủ thể độc lập, bản duyệt, hiệu lực, thu hồi, revision, cặp method và path, hạn mức. [TC-SP](../tests/e2e/test-scope-policy-validator.ts) đạt 11/11, cục bộ 238/238. Chưa xác minh quyền production hoặc cấp quyền runtime. Dừng trước 10.5 |
 | 10.5 · Input | Liên kết dữ liệu đầu vào với bản đã duyệt. Từ chối biến thay đổi đích hoặc quyền. Giữ API mock cũ |
 | 10.6 · Execution Plan | Gắn một policy với một execution, bảo toàn các tuyến chính xác và kiểm tra giới hạn. Không tự ghép profile |
 | 10.7 · Gateway | Đối chiếu request sau phân giải với kế hoạch và quyền hiện hành, chặn redirect, dừng nếu quyền thay đổi. Kiểm thử trên mock |
@@ -112,6 +112,8 @@ Chỉ phân tích tĩnh bản normalized trên máy. Hai bản JSON cục bộ t
 | 10.9 · Bằng chứng | Đối chiếu độc lập phía nhận với Newman và Gateway. Kiểm tra lỗi giữa phiên, timeout, mất kết nối và cleanup. Không suy ra bằng chứng Backend từ quyết định Gateway |
 | 10.10 · Kết nối lab | Chỉ sau khi duyệt chủ sở hữu, địa chỉ, DNS, cổng, TLS, phương thức, dữ liệu và thời gian. Giới hạn ở phép kiểm tra kết nối đã cho phép, chưa chạy cả Collection |
 | 10.11 · Nghiệm thu | Đạt 230 ca gốc và các ca mới, xác minh giới hạn mạng, số request thực nhận, xử lý mất quyền và tài nguyên. Ghi riêng mọi bước chưa kiểm chứng |
+
+Lần chạy đầy đủ gần nhất tại GĐ 10.2 đạt 236/236. Đến GĐ 10.4 dự kiến 254 ca nếu chạy đủ. Chưa chạy lại Docker hoặc E2E Portal trong hai bước validator ngoại tuyến. Xem [hợp đồng và mã lỗi](TARGET-CONTRACT.md) cùng [nhật ký](PROGRESS.md).
 
 Nếu chưa chốt nguồn xác minh, kiến trúc hoặc quyền lab, dừng ở mức mock tương ứng. Không mở rộng `defaultScope` để xử lý lỗi preflight. Quản lý riêng Target API và mail.
 

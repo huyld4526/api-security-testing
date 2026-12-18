@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ApprovalLookup, TrustedApprovalSource } from "../types/approval-source.types.js";
-import type { ScopeReference, Target, TargetReference } from "../types/target.types.js";
+import type { ApprovedScope, ScopeReference, Target, TargetReference } from "../types/target.types.js";
 import { MAX_RESOLVED_BYTES } from "../utils/variable-resolver.js";
 import { strictBoundedJson } from "./input-limits.js";
 import { isStaticHttpUrl } from "./postman-url.validator.js";
@@ -22,11 +22,11 @@ function isCanonicalOrigin(value: string): boolean {
 const id = z.string().min(1).refine(value =>
   value === value.trim() && !/[\u0000-\u001f\u007f-\u009f]/.test(value));
 const targetKey = { projectId: id, targetId: id, targetRevision: id };
-const targetSchema = z.strictObject({
+export const targetSchema = z.strictObject({
   ...targetKey,
   baseUrl: z.string().refine(isCanonicalOrigin),
 }) satisfies z.ZodType<Target>;
-const referenceSchema = z.strictObject({
+export const referenceSchema = z.strictObject({
   ...targetKey,
   scopeId: id,
   scopeRevision: id,
@@ -42,17 +42,19 @@ const route = z.strictObject({
   method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
   path: z.string(),
 });
+export { id as identifierSchema, route as routeSchema };
+export const approvedScopeSchema = referenceSchema.extend({
+  baseUrl: targetSchema.shape.baseUrl,
+  status: z.literal("APPROVED"),
+  validFrom: z.string(),
+  expiresAt: z.string(),
+  routes: z.tuple([route]).rest(route),
+}) satisfies z.ZodType<ApprovedScope>;
 const lookupSchema = strictBoundedJson.pipe(z.discriminatedUnion("status", [
   z.strictObject({
     status: z.literal("FOUND"),
     target: targetSchema,
-    scope: referenceSchema.extend({
-      baseUrl: targetSchema.shape.baseUrl,
-      status: z.literal("APPROVED"),
-      validFrom: z.string(),
-      expiresAt: z.string(),
-      routes: z.tuple([route]).rest(route),
-    }),
+    scope: approvedScopeSchema,
   }),
   z.strictObject({
     status: z.literal("REVOKED"),
@@ -79,6 +81,15 @@ export async function validateTarget(
   input: unknown,
   source: TrustedApprovalSource,
 ): Promise<TargetValidationResult> {
+  const result = await readValidatedScope(input, source);
+  return result.valid ? { valid: true } : result;
+}
+
+// Nội bộ hai validator dùng cùng một lần đọc. Không xuất bản chụp ra API.
+export async function readValidatedScope(
+  input: unknown,
+  source: TrustedApprovalSource,
+): Promise<Extract<TargetValidationResult, { valid: false }> | { valid: true; scope: ApprovedScope }> {
   try {
     const parsed = inputSchema.safeParse(input);
     if (!parsed.success) return { valid: false, code: "INVALID_INPUT" };
@@ -99,7 +110,7 @@ export async function validateTarget(
     if (target.baseUrl !== record.target.baseUrl || target.baseUrl !== scope.baseUrl) {
       return { valid: false, code: "BASE_URL_MISMATCH" };
     }
-    return { valid: true };
+    return { valid: true, scope };
   } catch {
     // Không phản chiếu dữ liệu nguồn, URL, lỗi Zod hoặc exception của adapter.
     return { valid: false, code: "UNAVAILABLE" };

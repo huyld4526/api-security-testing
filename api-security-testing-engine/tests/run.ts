@@ -14,6 +14,10 @@ const local = [...unit, ...integration];
 const offlineCases = new Map([
   ["approval-source", ["TC-TS-01", "TC-TS-02", "TC-TS-03", "TC-TS-04", "TC-TS-05", "TC-TS-06"]],
   ["target-validator", ["TC-TV-01", "TC-TV-02", "TC-TV-03", "TC-TV-04", "TC-TV-05", "TC-TV-06", "TC-TV-07"]],
+  ["scope-policy-validator", [
+    "TC-SP-01", "TC-SP-02", "TC-SP-03", "TC-SP-04", "TC-SP-05", "TC-SP-06",
+    "TC-SP-07", "TC-SP-08", "TC-SP-09", "TC-SP-10", "TC-SP-11",
+  ]],
 ]);
 const offline = [...offlineCases.keys()];
 const [mode, ...args] = process.argv.slice(2);
