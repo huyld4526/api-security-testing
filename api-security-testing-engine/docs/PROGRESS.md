@@ -1,8 +1,8 @@
 # Tiến độ Postman – Newman
 
-Ngày 18/12/2026 · Nhánh feature/newman-engine · Hoàn thành GĐ 10.2 trên nền `06ba7bc`. Đạt 220/220 ca cục bộ và 236/236 ca tổng hợp. Chờ xác nhận trước 10.3. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 18/12/2026 · Nhánh feature/newman-engine · Hoàn thành GĐ 10.3 trên nền `6002a04`. Lượt cục bộ đạt 227/227, gồm đủ 220 ca trước và 7 ca Target Validator. Chờ xác nhận trước 10.4. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
-**Mốc đã nghiệm thu GĐ 9** · Ngày 17/12/2026, bộ mock đạt 230/230 gồm 227 ca GĐ 0–8 và 3 E2E. Lượt 10.1 chỉ chạy bộ cục bộ 214/214 và kiểm tra hợp đồng tĩnh. Không cộng hai lượt.
+**Mốc lịch sử** · GĐ 9 đạt 230/230. Đến GĐ 10.2 đã nghiệm thu 236/236 trên mock, gồm 230 ca cũ và 6 ca TC-TS. GĐ 10.3 chưa chạy lại Docker hoặc E2E Portal. Tổng 243 là kỳ vọng nếu chạy đủ, chưa phải kết quả nghiệm thu.
 
 **Đường dẫn hiện hành** · Dùng [lệnh npm của GĐ 9](../README.md#kiểm-thử). Các lệnh và đường dẫn src/scripts, dist/scripts của GĐ 0–8 dưới đây là lịch sử trước khi tách thư mục kiểm thử. Không chạy các lệnh cũ hoặc glob toàn bộ script.
 
@@ -10,7 +10,7 @@ Ngày 18/12/2026 · Nhánh feature/newman-engine · Hoàn thành GĐ 10.2 trên 
 
 - [x] 10.1 · Phân định Portal, bên phê duyệt, Engine. Mô tả Target, Approved Scope, Execution Policy và vòng đời. Có kiểu TypeScript riêng, ví dụ giả và 24 ca trong kế hoạch.
 - [x] 10.2 · Nguồn phê duyệt giả lập và 6/6 ca TC-TS. Chỉ tra cứu bản hiện hành, chưa cấp quyền thực thi.
-- [ ] 10.3 · Target Validator và 7 ca TC-TV.
+- [x] 10.3 · [Target Validator](../src/validators/target.validator.ts) ngoại tuyến, 7/7 TC-TV. Kết quả không cấp quyền thực thi.
 - [ ] 10.4 · Scope Policy Validator và 11 ca TC-SP.
 - [ ] 10.5–10.7 · Input, kế hoạch và kiểm soát quyền tại Gateway trên mock.
 - [ ] 10.8–10.9 · Phê duyệt riêng mô hình kết nối, kiểm chứng cô lập và bằng chứng phía nhận trên mock.
@@ -883,3 +883,34 @@ npm run docker:build && npm run test:all
 ```
 
 **Điểm dừng** · Chờ xác nhận GĐ 10.3 để triển khai Target Validator và 7 ca TC-TV.
+
+### GĐ 10.3 · 18/12/2026 · Target Validator
+
+Người dùng xác nhận GĐ 10.2 tại `6002a04`. [validateTarget](../src/validators/target.validator.ts) nhận `{ target, scopeReference }` và một TrustedApprovalSource tách riêng. Tái sử dụng strictBoundedJson, isStaticHttpUrl, MAX_RESOLVED_BYTES và kiểu GĐ 10.1–10.2. Chỉ đọc nguồn sau khi kiểm tra cấu trúc, origin và các trường chung. Kiểm tra độc lập phản hồi FOUND. Không xuất dữ liệu nguồn hoặc lỗi gốc. Xem [hợp đồng](TARGET-CONTRACT.md) và [mã kiểm thử](../tests/e2e/test-target-validator.ts).
+
+| Mã | Kết quả | Nội dung đã quan sát |
+|---|---|---|
+| TC-TV-01 | PASS | Hai dự án, tên host dài tối đa, IPv6, cổng 1 và 65535. Đọc một lần với bản sao của tham chiếu, chỉ trả valid |
+| TC-TV-02 | PASS | Từ chối sai cấu trúc, thiếu trường, ID hoặc revision rỗng, sai kiểu, có ký tự điều khiển, khoảng trắng biên hoặc khóa thừa trước khi gọi nguồn |
+| TC-TV-03 | PASS | Từ chối protocol, nhãn host, IP, cổng và biểu diễn origin không chuẩn. URL.parse riêng vẫn nhận cổng 0 và một số nhãn sai nên đã thêm kiểm tra cụ thể |
+| TC-TV-04 | PASS | Từ chối userinfo, path, dấu gạch cuối, query, fragment, mã hóa và placeholder. Không phản chiếu chuỗi giả |
+| TC-TV-05 | PASS | Địa chỉ đổi mà bản tin cậy giữ nguyên bị từ chối. Bản mới đồng nhất được chấp nhận, tham chiếu cũ bị từ chối |
+| TC-TV-06 | PASS | Từ chối sai định danh hoặc phiên bản kể cả khi nguồn trả FOUND. Không chấp nhận dữ liệu thiếu, thu hồi, mất nguồn, mâu thuẫn hoặc exception |
+| TC-TV-07 | PASS | Kiểm tra ngân sách JSON hai phía, vòng, getter và proxy. Không kích hoạt getter hay trap được thử. Dữ liệu đóng băng giữ nguyên, nguồn sửa tham chiếu không làm lệch bản đối chiếu |
+
+- `npm.cmd run typecheck` và `npm.cmd run build` đạt. Lần chạy bộ riêng trong sandbox dừng khi tsx gặp `uv_os_get_passwd`. Đã chạy lại trên host cục bộ với dữ liệu tổng hợp. `npm run test:suite -- target-validator` đạt 7/7.
+- `npm test` đạt 214/214 cũ, TC-TS 6/6 và TC-TV 7/7, tổng **227/227**. Preflight mẫu 49/49 ghi riêng. Số 227 trùng với bộ `test:regression` GĐ 0–8 nhưng thành phần khác nhau.
+- `tests/run.ts` đối chiếu mã và số lượng từng bộ ngoại tuyến. Không sửa ca cũ. Đã đối chiếu danh mục TC-TV, đọc 5 mẫu JSON và thử bản build với bản hiện hành, địa chỉ thay đổi và thu hồi. `git diff --check` đạt. Git cảnh báo chuyển dòng LF sang CRLF ở một số file trên Windows.
+- Không chạy Docker vì chỉ thêm validator độc lập và đăng ký test ngoại tuyến. Không thay đổi đường chạy Docker, API, Runner, Gateway hoặc tích hợp nguồn mock vào ứng dụng. Không tra DNS hay kết nối đến Target. Không kiểm chứng lịch sử thay đổi nếu chính nguồn thay cả hai bản mà giữ nguyên revision.
+
+Lệnh Git Bash với dependency đã cài tại thư mục Engine.
+
+```bash
+npm run typecheck && npm run build
+npm run test:suite -- target-validator
+npm test
+git diff --check
+git status --short --branch
+```
+
+**Điểm dừng** · Chờ xác nhận GĐ 10.4 để xét quyền chủ thể, thời gian, từng route và hạn mức theo 11 ca TC-SP.

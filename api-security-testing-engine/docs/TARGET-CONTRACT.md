@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10.1–10.2 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu và nguồn phê duyệt giả trong bộ kiểm thử. Chưa tích hợp nguồn cấp quyền thật, bộ kiểm tra Target, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả để đọc ngoại tuyến. Không gửi chúng tới Engine.
+**GĐ 10.1–10.3 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử và Target Validator ngoại tuyến. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -166,9 +166,51 @@ Không đưa khóa, token, cookie, dữ liệu đăng nhập, mã JavaScript ho�
 
 Năm trạng thái lỗi chỉ mang mã. Đây là trạng thái đọc nội bộ, không thay đổi mã HTTP. Bộ giả lập chỉ mô phỏng dữ liệu hiện hành do test kiểm soát. Nguồn thật phải có cơ chế xác minh danh tính bên công bố, tính toàn vẹn, độ mới và lịch sử thu hồi được phê duyệt riêng.
 
-## 5. Danh mục kiểm thử 10.2–10.4
+## 5. Target Validator ngoại tuyến · GĐ 10.3
 
-[TC-TS-01–06](../tests/e2e/test-approval-source.ts) đã có trong `npm run test:suite -- approval-source`. TC-TV và TC-SP còn là kế hoạch. Dùng dữ liệu giả, mốc thời gian cố định, không tra DNS hoặc gửi HTTP. Xem [tiến độ](PROGRESS.md) để phân biệt kết quả với kỳ vọng.
+[validateTarget](../src/validators/target.validator.ts) nhận `input: unknown` và một `TrustedApprovalSource` do bên gọi nội bộ cung cấp. Chỉ bộ kiểm thử truyền [nguồn giả](../tests/fixtures/mock-approval-source.ts). API mock không gọi hàm này. Validator không thực hiện DNS, HTTP hoặc đọc cấu hình môi trường.
+
+Ví dụ đối số `input` ghép hai bản ghi ở mục 2, khớp dữ liệu mẫu của dự án đầu tiên.
+
+```json
+{
+  "target": {
+    "projectId": "demo-project",
+    "targetId": "demo-api",
+    "targetRevision": "2",
+    "baseUrl": "http://127.0.0.1:30080"
+  },
+  "scopeReference": {
+    "projectId": "demo-project",
+    "targetId": "demo-api",
+    "targetRevision": "2",
+    "scopeId": "demo-scope",
+    "scopeRevision": "7"
+  }
+}
+```
+
+1. [strictBoundedJson](../src/validators/input-limits.ts) kiểm tra trước khi đọc trường và tạo bản sao độc lập. Giới hạn mỗi phía (input và phản hồi nguồn) là 2 MiB JSON gọn, độ sâu 64 và 50.000 nút. Từ chối dữ liệu vòng, getter, proxy và thuộc tính ẩn. Zod kiểm tra đúng các khóa bắt buộc. ID và revision phân biệt hoa thường, không rỗng, không có khoảng trắng ở hai biên hoặc ký tự điều khiển C0/C1 và DEL.
+2. Dùng [isStaticHttpUrl](../src/validators/postman-url.validator.ts) và giới hạn 8 KiB, sau đó yêu cầu chuỗi khớp từng ký tự với `URL.origin`. Chỉ nhận HTTP(S) chuẩn. Nếu ghi cổng, giá trị phải từ 1 đến 65535, không ghi cổng mặc định hay số 0 ở đầu. IPv4 phải đủ bốn phần thập phân. IPv6 phải ở dạng chuẩn trong ngoặc vuông. Tên host ASCII dài tối đa 253 ký tự, mỗi nhãn 1–63 ký tự gồm chữ thường, số và dấu gạch ngang ở giữa. Không nhận dấu chấm cuối. Ví dụ `https://demo.test` đúng cú pháp, `https://demo.test/` và `https://demo.test:443` không đúng dạng chuẩn đã chọn.
+3. So sánh `projectId`, `targetId` và `targetRevision` giữa hai object trước khi gọi nguồn. Truyền một bản sao của năm trường tham chiếu vào `readCurrent` đúng một lần. Không chuyển địa chỉ do người gọi đề xuất cho nguồn phê duyệt.
+4. Kiểm tra cấu trúc phản hồi kể cả khi có trạng thái FOUND. Đối chiếu ba trường Target ở cả hai bản nguồn, `scopeId` và `scopeRevision` của Scope, cùng `baseUrl` ở cả ba nơi. Nếu chỉ đổi địa chỉ trong ví dụ sang `http://127.0.0.1:30082` mà bản duyệt vẫn giữ cổng cũ, kết quả là `{"valid":false,"code":"BASE_URL_MISMATCH"}`.
+
+Hàm trả `Promise<TargetValidationResult>`. Kết quả `{"valid":true}` chỉ xác nhận cấu trúc và tính nhất quán tại lần đọc. Trường hợp còn lại chỉ có `valid: false` và `code`, không phản chiếu ID, URL, bản ghi hoặc lỗi gốc.
+
+| Mã nội bộ | Điều kiện |
+|---|---|
+| `INVALID_INPUT` | Sai dạng JSON, ngân sách, schema, ID hoặc origin của input |
+| `REFERENCE_MISMATCH` | Target và ScopeReference khác nhau ở projectId, targetId hoặc targetRevision |
+| `INVALID_SOURCE_RECORD` | Phản hồi nguồn sai cấu trúc, vượt giới hạn hoặc trạng thái lạ |
+| `APPROVAL_MISMATCH` | Bản FOUND đúng cấu trúc nhưng khác định danh hay phiên bản |
+| `BASE_URL_MISMATCH` | Origin không khớp giữa Target đề xuất, Target hiện hành và Scope đã duyệt |
+| `INVALID_REFERENCE`, `NOT_FOUND`, `CONFLICT`, `REVISION_MISMATCH`, `REVOKED`, `UNAVAILABLE` | Giữ mã từ nguồn. Nếu đọc nguồn phát sinh exception thì trả `UNAVAILABLE` |
+
+Chỉ kiểm tra hình dạng các trường thời gian và route trong bản duyệt. Quyền của chủ thể, thời điểm hiệu lực và quyền gửi từng request thuộc 10.4. Việc phát hiện thay đổi địa chỉ dựa trên bản hiện hành độc lập. Nếu chính nguồn thay đồng thời cả hai bản cùng revision thì cần lịch sử đáng tin cậy để phát hiện. Một lần đọc không thể chứng minh lịch sử đó.
+
+## 6. Danh mục kiểm thử 10.2–10.4
+
+Chạy [TC-TS-01–06](../tests/e2e/test-approval-source.ts) bằng `npm run test:suite -- approval-source` và [TC-TV-01–07](../tests/e2e/test-target-validator.ts) bằng `npm run test:suite -- target-validator`. TC-SP còn là kế hoạch. Dùng dữ liệu giả, mốc thời gian cố định, không tra DNS hoặc gửi HTTP. Xem [tiến độ](PROGRESS.md) để phân biệt kết quả với kỳ vọng.
 
 | Mã | Giai đoạn | Đầu vào và kết quả mong đợi |
 |---|---|---|

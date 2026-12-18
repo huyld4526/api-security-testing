@@ -11,7 +11,11 @@ const staticSuites = ["input", "postman-validation", "collection"];
 const dockerSuites = ["runtime-enforcement", "newman-normalizer", "result-sanitizer", "execution-api"];
 const local = [...unit, ...integration];
 // Chạy riêng sau khi đối chiếu mốc GĐ 0–9. Các ca này chỉ dùng fixture bộ nhớ.
-const offline = ["approval-source"];
+const offlineCases = new Map([
+  ["approval-source", ["TC-TS-01", "TC-TS-02", "TC-TS-03", "TC-TS-04", "TC-TS-05", "TC-TS-06"]],
+  ["target-validator", ["TC-TV-01", "TC-TV-02", "TC-TV-03", "TC-TV-04", "TC-TV-05", "TC-TV-06", "TC-TV-07"]],
+]);
+const offline = [...offlineCases.keys()];
 const [mode, ...args] = process.argv.slice(2);
 const crapi = args.includes("--crapi");
 process.env.COMPOSE_DISABLE_ENV_FILE = "1";
@@ -53,10 +57,10 @@ function run(name: string, flags: string[] = []) {
   const passed = Number(output.match(/^(?:# pass |Passed: )(\d+)\s*$/m)?.[1]);
   const total = Number(output.match(/^(?:# tests |Total: )(\d+)\s*$/m)?.[1]);
   check(total > 0 && passed === total, "Thiếu bằng chứng hoặc có ca bị bỏ qua trong " + name);
-  if (name === "approval-source") {
-    const ids = new Set([...output.matchAll(/^ok \d+ - (TC-TS-\d+)\b/gm)].map(m => m[1]));
-    const expected = ["TC-TS-01", "TC-TS-02", "TC-TS-03", "TC-TS-04", "TC-TS-05", "TC-TS-06"];
-    check(total === expected.length && expected.every(id => ids.has(id)), "Thiếu hoặc trùng ca TC-TS");
+  const expected = offlineCases.get(name);
+  if (expected) {
+    const ids = new Set([...output.matchAll(/^ok \d+ - (TC-[A-Z]+-\d+)\b/gm)].map(m => m[1]));
+    check(total === expected.length && expected.every(id => ids.has(id)), "Thiếu hoặc trùng ca " + name);
   }
   console.log("PASS " + name + " " + passed + "/" + total);
   return passed;
