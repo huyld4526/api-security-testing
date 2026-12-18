@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10.1–10.6 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration và Execution Plan ngoại tuyến. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
+**GĐ 10.1–10.7.1 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan và đăng ký phiên ngoại tuyến. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -472,6 +472,81 @@ Với input mục 8 và context mẫu mục 6, `plan.policy` bằng Policy mẫu
 
 `Object.freeze` khóa plan, Policy, Scope, limits, hai mảng cùng từng phần tử. Dữ liệu nguồn vẫn độc lập. `isExecutionPlan(value)` kiểm tra đúng đối tượng đã tạo bằng `WeakSet` riêng của module. Bản sao JSON, bản đã đảo thứ tự, proxy và object tự khai đều không được nhận diện. Muốn đổi thứ tự phải xét lại đầu vào. Không ghi plan vào log, báo cáo hoặc HTTP.
 
-Dấu nhận diện chỉ có ý nghĩa trong cùng phiên bản module đang chạy. Dấu vẫn nhận diện được plan cũ sau thu hồi vì nó chỉ chứng minh xuất xứ. Không dùng nó thay cho kiểm tra quyền hiện hành, chống phát lại, xác nhận tính duy nhất của executionId hoặc xác thực dữ liệu liên tiến trình. GĐ 10.6 không chuyển tiếp request, không xác nhận payload runtime và không thay đổi [kế hoạch Docker mock](../src/isolation/plan.ts). Cần xác nhận GĐ 10.7 trước khi kiểm tra tại Gateway.
+Dấu nhận diện chỉ có ý nghĩa trong cùng phiên bản module đang chạy. Dấu vẫn nhận diện được plan cũ sau thu hồi vì nó chỉ chứng minh xuất xứ. Không dùng nó thay cho kiểm tra quyền hiện hành, chống phát lại, xác nhận tính duy nhất của executionId hoặc xác thực dữ liệu liên tiến trình. GĐ 10.6 không chuyển tiếp request, không xác nhận payload runtime và không thay đổi [kế hoạch Docker mock](../src/isolation/plan.ts). Mục 10 bổ sung một bước đăng ký riêng trong bộ nhớ.
 
 Chạy [TC-EP-01–13](../tests/e2e/test-execution-plan.ts) bằng `npm run test:suite -- execution-plan`. Bộ này chỉ dùng dữ liệu tổng hợp và đồng hồ giả.
+
+## 10. Runtime Policy Contract & Session Binding
+
+GĐ 10.7.1 mô phỏng hai đầu đăng ký trong **cùng tiến trình**. [Host](../src/services/runtime-session.ts) giữ khóa riêng. [Hợp đồng thông điệp](../src/isolation/runtime-policy.ts) định nghĩa định dạng cho ba mục đích. Chỉ REGISTER có xử lý trạng thái. Không nhận thông điệp này qua HTTP, không chuyển cho Runner và không thay thế đăng ký Docker GĐ 5.
+
+### Điều kiện lập phiên
+
+- `bindRuntimeSession(plan, expected)` cần plan gốc và một `ExecutionPolicy` dự kiến mà Engine đã giữ độc lập trước khi lập plan. `expected` phải qua kiểm tra JSON, schema và so khớp sâu với `plan.policy`. Host đối chiếu `executionId`, `runId`, `subjectId`, `projectId`, `targetId`, `targetRevision`, `scopeId`, `scopeRevision`, cả origin, trạng thái, thời hạn, danh sách cặp method/path có thứ tự và giới hạn. Không chấp nhận truyền chính tham chiếu `plan.policy`. Chỉ bên gọi tin cậy đảm bảo xuất xứ của bản dự kiến. So sánh dữ liệu không thể chứng minh một bản sao khác tham chiếu đến từ nguồn độc lập.
+- [Input Integration](../src/validators/input-integration.validator.ts) ghi nhận lô không có payload từ bản sao đã kiểm tra trước khi chờ nguồn. [Execution Plan](../src/services/execution-plan.ts) giữ dấu đó trong WeakSet riêng. Header có phần tử hoặc body khác null, kể cả bị tắt, đều loại lô khỏi đăng ký. Không thêm trường, lưu giá trị header, body hay đọc lại Collection. Bản sao JSON không có cả hai dấu.
+- Chỉ xét các tuyến **đã có trong plan**. Mỗi tuyến phải là GET ở `http://127.0.0.1:30080`, path `/api` hoặc dưới `/api/` theo cú pháp tĩnh mục 6 và `query: ""`. Không nhận `profile` và không dùng `defaultScope`. Bản đầy đủ có POST ở mục 9 không đăng ký được. Lô chỉ dùng GET đã duyệt có thể đăng ký kể cả khi Scope còn tuyến khác. Không thêm các tuyến còn lại vào frame.
+- Cửa sổ `validFrom`, `expiresAt` lấy từ Scope. Chỉ kiểm tra dạng UTC, khoảng tăng và độ dài đủ chứa timeout đã khai. Giữ nguyên giới hạn mục 6. Chưa đọc lại đồng hồ, nguồn hoặc quyền chủ thể khi đăng ký. Chưa tính deadline thực thi.
+
+### Vòng đời và chống phát lại
+
+`bindRuntimeSession` trả `null` nếu từ chối, nếu đạt thì trả handle bất biến với các thao tác dưới đây. Không xuất lỗi gốc. Ví dụ chỉ dùng bên trong Engine với fixture tổng hợp, `context` ở mục 8 và lô GET đủ điều kiện.
+
+```ts
+const expected = structuredClone(context.policy);
+const result = await createExecutionPlan(input, context);
+if (!result.valid) throw new Error("PLAN_REJECTED");
+const session = bindRuntimeSession(result.plan, expected);
+if (!session) throw new Error("SESSION_REJECTED");
+try {
+  const frame = session.issue();
+  if (!frame || !session.register(frame)) throw new Error("REGISTRATION_REJECTED");
+  // Chỉ xác nhận đăng ký ngoại tuyến.
+} finally {
+  session.close();
+}
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> VERIFIED : giữ executionId và tạo frame
+    VERIFIED --> PENDING : issue một lần
+    PENDING --> REGISTERED : register đúng frame
+    VERIFIED --> ABORTED : nhận trước khi phát
+    PENDING --> ABORTED : phát lại hoặc frame sai
+    REGISTERED --> ABORTED : phát hoặc đăng ký lại
+    ABORTED --> CLOSED : close
+    VERIFIED --> CLOSED : close
+    PENDING --> CLOSED : close
+    REGISTERED --> CLOSED : close
+```
+
+- Giữ chỗ đồng bộ theo `executionId` UUID v4 chữ thường, kể cả khi tạo lại plan mới. Một `runId` có thể có các execution khác nhau. Mỗi phiên có khóa mới, `sessionId`, challenge mô phỏng và mã riêng cho từng vị trí. `issue()` trả chuỗi đúng một lần, sau đó trả `null`. `register()` chỉ trả `true` khi frame hợp lệ trong trạng thái PENDING. Thao tác sai khiến phiên dừng, không cho thử lại. `close()` gọi lặp an toàn. Khi hủy hoặc đóng, xóa nội dung Buffer khóa và bỏ tham chiếu frame đang chờ.
+- Sổ ID trong module host tối đa **4.096** mục, kể cả phiên đã hủy hoặc đóng. Khi đầy, từ chối phiên mới, không đẩy ID cũ ra khỏi sổ. Không chia sẻ sổ giữa module nạp riêng, worker hoặc tiến trình, không lưu bền qua khởi động lại. Đây là giới hạn của mô phỏng, chưa có chính sách lưu ID production.
+
+### Cấu trúc thông điệp phiên bản 1
+
+Một frame là JSON có đúng `message` và `integrityTag`. `GatewayPlanRegistration` là kiểu của `message` khi `kind` bằng REGISTER. Tất cả object dùng schema chặt. Giới hạn toàn frame 2 MiB UTF-8, tối đa 50.000 nút, độ sâu 64. ID phiên, execution và mã request là UUID v4 chữ thường. Challenge, nonce, binding, digest và tag là 64 ký tự hex chữ thường.
+
+| Loại | Trường |
+|---|---|
+| Chung | `version: 1`, `kind`, `sessionId`, `challenge`, `executionId`, `planDigest` |
+| REGISTER | Thêm `policyBinding`, `origin`, `validFrom`, `expiresAt`, `limits` và `routes`. Mỗi phần tử có `index` liên tiếp từ 0, `requestKey` không trùng, `method`, `origin`, `path`, `query`. Giữ nguyên thứ tự và lần lặp |
+| VERIFY | Thêm `nonce` và `route` cùng cấu trúc một phần tử của `routes` |
+| DECISION | Thêm `nonce`, `index`, `requestKey`, `decision` nhận ALLOW hoặc DENY. Chưa có logic cấp hoặc dùng quyền |
+
+### Biểu diễn và kiểm tra tính toàn vẹn
+
+`J` là JSON gọn từ `JSON.stringify` của dữ liệu đã qua schema, sắp tăng dần tên khóa object ở từng cấp theo thứ tự mã UTF-16, giữ thứ tự mảng. Mã hóa UTF-8. Chỉ nhận chuỗi đúng biểu diễn này. Từ chối khóa lặp, khoảng trắng hoặc biểu diễn số khác dạng chuẩn. Các tiền tố dưới đây kết thúc bằng một byte LF (0x0A). Kết quả hàm băm ghi dạng hex chữ thường.
+
+```text
+policyBinding = HMAC-SHA-256(K, "vnpt/runtime/v1/POLICY\n" + J({sessionId, challenge, policy}))
+planDigest    = SHA-256("vnpt/runtime/v1/PLAN\n" + J({policyBinding, routes}))
+integrityTag  = HMAC-SHA-256(K, "vnpt/runtime/v1/" + kind + "\n" + J(message))
+frame         = J({message, integrityTag})
+```
+
+Khóa K gồm 32 byte ngẫu nhiên từ `node:crypto`, riêng mỗi phiên. Khóa nằm trong bộ nhớ của host, tách khỏi thông điệp. Không ghi vào Collection, Environment, argv, log, volume, báo cáo hoặc Runner. Không ghi frame vì có path và mã request. `policyBinding` ràng buộc Policy đầy đủ mà không gửi tên chủ thể hoặc toàn bộ bản duyệt. `planDigest` liên kết cả lô có thứ tự. Digest riêng lẻ không chứng minh nguồn gốc. Bên nhận kiểm tra schema, digest của REGISTER, cách biểu diễn, loại và thông tin phiên dự kiến giữ riêng, rồi so sánh tag 32 byte bằng `timingSafeEqual`. Lỗi mã hóa hoặc giải mã trả `null`.
+
+**Giới hạn** · Khóa dùng chung được mô phỏng trong bộ nhớ. Chưa kiểm chứng việc cấp khóa, challenge do Gateway sinh, kênh Docker Exec hay bảo vệ khi host bị chiếm quyền. HMAC không mã hóa nội dung. Chỉ dùng đường dẫn giả không chứa bí mật. Chưa xét nonce theo request đang chờ, độ mới của quyền, timeout thực tế hoặc bằng chứng phía Backend. REGISTERED không cho phép chuyển tiếp.
+
+Chạy [TC-GR-01–07 và 10](../tests/e2e/test-gateway-runtime.ts) bằng `npm run test:suite -- gateway-runtime`. TC-GR-08 và 09 thuộc GĐ 10.7.2, chưa triển khai. Xem [lộ trình](ROADMAP.md) và [kết quả thực tế](PROGRESS.md).

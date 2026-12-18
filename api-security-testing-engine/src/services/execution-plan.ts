@@ -10,9 +10,15 @@ export type ExecutionPlanResult =
 // Chỉ nhận diện bản gốc trong tiến trình. Bản sao JSON và dữ liệu tự khai
 // không có bằng chứng xuất xứ. Không dùng phép kiểm tra này để cấp quyền chạy.
 const issued = new WeakSet<object>();
+const routeOnlyPlans = new WeakSet<object>();
 
 export function isExecutionPlan(value: unknown): value is ExecutionPlan {
   return typeof value === "object" && value !== null && issued.has(value);
+}
+
+// Hai plan có cùng tuyến vẫn có thể đến từ hai lô khác nhau về payload.
+export function isRouteOnlyPlan(value: unknown): value is ExecutionPlan {
+  return isExecutionPlan(value) && routeOnlyPlans.has(value);
 }
 
 export async function createExecutionPlan(
@@ -38,6 +44,7 @@ export async function createExecutionPlan(
       Object.freeze({ index, method, origin: target.baseUrl, path, query: "" as const }));
     const plan: ExecutionPlan = Object.freeze({ policy, requests: Object.freeze(planned) });
     issued.add(plan);
+    if (result.routeOnly) routeOnlyPlans.add(plan);
     return { valid: true, plan };
   } catch {
     return { valid: false, code: "UNAVAILABLE" };

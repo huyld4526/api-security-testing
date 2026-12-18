@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 18/12/2026 · Nhánh feature/newman-engine · GĐ 10.6 trên nền `bfdde02`. Execution Plan **13/13**, cục bộ **263/263**, đầy đủ **279/279**. Dừng chờ nghiệm thu trước 10.7. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.1 trên nền `f3e01c5`. Ràng buộc phiên **8/8**, cục bộ **271/271**. Chưa chạy lại bộ đầy đủ, dự kiến 287 ca. Dừng chờ nghiệm thu trước 10.7.2. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
 **Mốc lịch sử** · GĐ 9 đạt 230/230 và GĐ 10.2 đạt 236/236 trên mock. GĐ 10.5 đạt 250/250 cục bộ, dự kiến 266 ca đầy đủ. GĐ 10.6 đã chạy lại đủ 266 ca này cùng 13 ca mới. Các lượt chạy riêng không cộng lặp vào tổng.
 
@@ -14,7 +14,9 @@ Ngày 18/12/2026 · Nhánh feature/newman-engine · GĐ 10.6 trên nền `bfdde0
 - [x] 10.4 · [Scope Policy Validator](../src/validators/scope-policy.validator.ts) ngoại tuyến, 11/11 TC-SP. Chỉ xét quyền giả tại thời điểm kiểm tra.
 - [x] 10.5 · [Input Integration](../src/validators/input-integration.validator.ts) ngoại tuyến, 12/12 TC-II. Đối chiếu toàn lô, không lập kế hoạch thực thi.
 - [x] 10.6 · [Execution Plan](../src/services/execution-plan.ts) ngoại tuyến, 13/13 TC-EP. Giữ Policy và thứ tự tuyến đã xác thực, chưa cấp quyền chạy.
-- [ ] 10.7 · Kiểm soát kế hoạch và quyền hiện hành tại Gateway trên mock, chờ phê duyệt.
+- [x] 10.7.1 · [Hợp đồng và phiên](TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding) trong bộ nhớ. TC-GR-01–07 và 10 đạt 8/8.
+- [ ] 10.7.2 · Kiểm tra quyền hiện hành, nonce và deadline mỗi request. TC-GR-08 và 09 chưa triển khai.
+- [ ] 10.7.3–10.7.5 · Kiểm chứng kênh Docker Exec riêng, tích hợp Gateway trên mock và nghiệm thu. TC-GR-11–26 dự kiến.
 - [ ] 10.8–10.9 · Phê duyệt riêng mô hình kết nối, kiểm chứng cô lập và bằng chứng phía nhận trên mock.
 - [ ] 10.10–10.11 · Chỉ thử kết nối lab sau cấp phép riêng, hồi quy và nghiệm thu GĐ 10.
 - [ ] 11.1–11.8 · Ma trận Postman, biến theo phiên, header, body, xác thực và dữ liệu giữa các bước.
@@ -1034,3 +1036,42 @@ git status --short --branch
 - `git diff --check` đạt. Đối chiếu đúng 13 mã TC-EP giữa mã kiểm thử, trình chạy và nhật ký.
 
 **Điểm dừng** · Plan chỉ mô tả tuyến của một phiên. `isExecutionPlan` chỉ chứng minh nguồn gốc trong cùng tiến trình. Chưa có chống phát lại, xác minh quyền lúc chuyển tiếp hoặc tích hợp plan mới vào Gateway. Cần xác nhận GĐ 10.7 trước khi tiếp tục.
+
+### GĐ 10.7.1 · 18–19/12/2026 · Runtime Policy Contract & Session Binding
+
+SCRUM-12 trên nền `f3e01c5`. Người dùng xác nhận GĐ 10.6 đã nghiệm thu 263/263 cục bộ và 279/279 đầy đủ. Đợt này chỉ kiểm tra bằng bộ nhớ. Không sửa API, Runner, Gateway đang chạy, Docker hoặc dependency.
+
+- [Input Integration](../src/validators/input-integration.validator.ts) ghi nhận lô không có payload từ bản sao đã xét. [Execution Plan](../src/services/execution-plan.ts) thêm dấu WeakSet riêng vì plan GĐ 10.6 đã bỏ header và body. Giữ nguyên hình dạng và tính bất biến của plan. [Scope Policy Validator](../src/validators/scope-policy.validator.ts) chia sẻ kiểm tra path, UTC và giới hạn.
+- [Hợp đồng thông điệp](../src/isolation/runtime-policy.ts) kiểm tra schema, dung lượng, dạng JSON, digest và HMAC. [Phiên host](../src/services/runtime-session.ts) chỉ nhận plan gốc đúng Policy độc lập, giữ ID, cấp và nhận frame đăng ký một lần, xóa nội dung Buffer khóa khi hủy hoặc đóng. Xem [quy tắc và giới hạn](TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding).
+- [Trình chạy](../tests/run.ts) đối chiếu tường minh tám mã trong [bộ ngoại tuyến](../tests/e2e/test-gateway-runtime.ts). Không thay đổi kết quả mong đợi của ca cũ.
+
+| Mã | Kết quả | Bằng chứng |
+|---|---|---|
+| TC-GR-01 | PASS | Đăng ký thành công, giữ cửa sổ Scope, giới hạn, thứ tự và tuyến GET lặp, mã riêng từng vị trí, plan không đổi |
+| TC-GR-02 | PASS | Từ chối plan tự khai, bản sao JSON, bản đóng băng, proxy và quyết định rời |
+| TC-GR-03 | PASS | Từ chối sửa đăng ký, kể cả tính lại digest, HMAC sai, khóa khác, sai phiên, sai loại, khóa JSON lặp hoặc cách viết khác. Kiểm tra định dạng VERIFY và DECISION |
+| TC-GR-04 | PASS | Từ chối sai executionId, runId, subjectId, trường lạ và getter. Không gọi getter |
+| TC-GR-05 | PASS | Đối chiếu Project, Target, Scope, hai revision, origin, thời hạn, route và hạn mức với Policy dự kiến |
+| TC-GR-06 | PASS | Không dùng lại ID khi lập lại plan, đăng ký trùng, đăng ký chéo phiên, nhận trước khi phát hoặc dùng sau đóng |
+| TC-GR-07 | PASS | Kiểm tra schema, ngân sách JSON, 256 và 257 tuyến, chỉ số, mã lặp, method, path, origin, query và các giá trị timeout tĩnh |
+| TC-GR-10 | PASS | Từ chối profile khác, lô trộn, header và body kể cả khi nguồn đổi sau khi xét. Không thấy dấu thử giả trong frame hoặc trạng thái công khai của phiên |
+
+**Kiểm tra đã chạy**
+
+- `npm run typecheck` và `npm run build` thoát 0. Sandbox làm `tsx` dừng ở `uv_os_get_passwd` trước khi chạy test. Chạy lại trên máy cục bộ với dữ liệu tổng hợp. `npm run test:suite -- gateway-runtime` đạt **8/8**.
+- `npm test` đạt **271/271** gồm 214 ca GĐ 0–9, 6 TC-TS, 7 TC-TV, 11 TC-SP, 12 TC-II, 13 TC-EP và 8 TC-GR. Giữ đủ 263 ca cục bộ trước đó. Preflight tổng hợp đạt 49/49 ALLOWED, ghi riêng. Chỉ bộ cũ dùng mock loopback.
+- Kiểm tra bổ sung với bản build trong một tiến trình riêng. Đã đăng ký và đóng 4.096 phiên, sau đó từ chối ID mới và ID đầu tiên khi sổ đầy. Không cộng phép kiểm tra này hay lượt chạy riêng vào tổng.
+- Đọc đủ 8 mẫu JSON trong hợp đồng. Với bản build, mẫu có POST bị từ chối đăng ký, lô chỉ giữ GET đã duyệt đăng ký đúng một tuyến. Đối chiếu đủ 8 mã TC-GR giữa bộ kiểm thử, trình chạy và nhật ký.
+- Ngày 19/12 bổ sung đóng phiên trong `finally` ở bộ kiểm thử. Chạy lại Typecheck, Build, 8/8 TC-GR, 271/271 cục bộ và preflight 49/49 đều đạt. `git diff --check` và kiểm tra khoảng trắng riêng cho ba file mới đạt. Git cảnh báo chuyển LF sang CRLF trên Windows.
+- Không chạy Docker Build, Docker Regression hoặc E2E Portal trong đợt ngoại tuyến. **279/279** là mốc GĐ 10.6, **287** là dự kiến của `test:all` sau GĐ 10.7.1. Chưa có bằng chứng mới về cấp khóa liên tiến trình, thực thi quyền ở Gateway hoặc cleanup Docker.
+
+Chạy lại bằng Git Bash tại thư mục Engine có sẵn dependency.
+
+```bash
+npm run typecheck && npm run build &&
+npm run test:suite -- gateway-runtime &&
+npm test && git diff --check
+git status --short --branch
+```
+
+**Điểm dừng** · REGISTERED chỉ xác nhận đăng ký trong tiến trình. Chưa xét quyền trước từng request, tính thời gian còn lại hoặc tiêu thụ nonce của quyết định. Chờ xác nhận GĐ 10.7.2.

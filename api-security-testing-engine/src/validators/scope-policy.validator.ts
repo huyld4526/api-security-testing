@@ -59,7 +59,7 @@ const engineLimits: Limits = {
   executionTimeoutMs: engineTimeouts.execution,
 };
 
-function within(value: Limits, ceiling: Limits): boolean {
+function within(value: Limits, ceiling: Limits = engineLimits): boolean {
   return Number.isInteger(value.maxRequests) && value.maxRequests > 0 &&
     value.maxRequests <= ceiling.maxRequests &&
     Number.isInteger(value.requestTimeoutMs) && value.requestTimeoutMs > 0 &&
@@ -89,6 +89,8 @@ function utc(value: string): number | null {
   return Number.isFinite(time) && new Date(time).toISOString() === value ? time : null;
 }
 
+export { within as withinPolicyLimits, utc as parsePolicyUtc };
+
 function readTime(context: ScopePolicyContext): number | null {
   try {
     const time = context.now();
@@ -102,15 +104,18 @@ function routeKey(route: ApprovedRoute) {
   return route.method + " " + route.path;
 }
 
+export function isExactPath(path: string, pathBudget: number): boolean {
+  if (!path.startsWith("/") || Buffer.byteLength(path) > pathBudget) return false;
+  return path === "/" || path.slice(1).split("/").every(segment =>
+    segment !== "." && segment !== ".." && /^[A-Za-z0-9._~-]+$/.test(segment));
+}
+
 function exactRoutes(scope: ApprovedScope): Set<string> | null {
   const keys = new Set<string>();
   const pathBudget = MAX_RESOLVED_BYTES - Buffer.byteLength(scope.baseUrl);
   for (const route of scope.routes) {
     // So khớp trực tiếp path tĩnh trước mọi bước giải mã hay chuẩn hóa URL.
-    const { path } = route;
-    if (!path.startsWith("/") || Buffer.byteLength(path) > pathBudget) return null;
-    if (path !== "/" && !path.slice(1).split("/").every(segment =>
-      segment !== "." && segment !== ".." && /^[A-Za-z0-9._~-]+$/.test(segment))) return null;
+    if (!isExactPath(route.path, pathBudget)) return null;
     const key = routeKey(route);
     if (keys.has(key)) return null;
     keys.add(key);

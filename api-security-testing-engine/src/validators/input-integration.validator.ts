@@ -113,7 +113,7 @@ export async function readValidatedInput(
   input: unknown,
   context: InputIntegrationContext,
 ): Promise<Extract<InputIntegrationResult, { valid: false }> |
-  { valid: true; policy: ExecutionPolicy; requests: readonly IntegratedRequest[] }> {
+  { valid: true; policy: ExecutionPolicy; requests: readonly IntegratedRequest[]; routeOnly: boolean }> {
   try {
     const parsed = inputSchema.safeParse(input);
     if (!parsed.success) return { valid: false, code: "INVALID_INPUT" };
@@ -132,6 +132,7 @@ export async function readValidatedInput(
     const variables = buildVariableMap(collection.variable, environment.values);
     variables.set("url", baseUrl);
     const requests: IntegratedRequest[] = [];
+    let routeOnly = true;
 
     function visit(items: PostmanItem[]): InputIssue | undefined {
       for (const item of items) {
@@ -144,6 +145,10 @@ export async function readValidatedInput(
           if (requests.length >= maxRequests) return "INVALID_LIMITS";
           const route = resolveRoute(item.request, variables, target);
           if (typeof route === "string") return route;
+          // GĐ 10.7 chỉ đăng ký tuyến. Ghi nhận từ chính bản đã xét, kể cả
+          // payload tắt, để không phải đọc lại Collection sau khi chờ nguồn.
+          const { header, body } = item.request;
+          if (header?.length || body != null) routeOnly = false;
           requests.push({ target, ...route });
         } else return "INVALID_INPUT";
       }
@@ -153,7 +158,7 @@ export async function readValidatedInput(
     if (issue) return { valid: false, code: issue };
     // Một lần xét chung cho mọi request, không đọc Scope riêng cho từng URL.
     const decision = await validateScopePolicy({ scopeReference, policy, requests }, context);
-    return decision.valid ? { valid: true, policy, requests } : decision;
+    return decision.valid ? { valid: true, policy, requests, routeOnly } : decision;
   } catch {
     return { valid: false, code: "UNAVAILABLE" };
   }
