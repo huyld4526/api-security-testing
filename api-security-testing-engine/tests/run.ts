@@ -22,6 +22,10 @@ const offlineCases = new Map([
     "TC-II-01", "TC-II-02", "TC-II-03", "TC-II-04", "TC-II-05", "TC-II-06",
     "TC-II-07", "TC-II-08", "TC-II-09", "TC-II-10", "TC-II-11", "TC-II-12",
   ]],
+  ["execution-plan", [
+    "TC-EP-01", "TC-EP-02", "TC-EP-03", "TC-EP-04", "TC-EP-05", "TC-EP-06",
+    "TC-EP-07", "TC-EP-08", "TC-EP-09", "TC-EP-10", "TC-EP-11", "TC-EP-12", "TC-EP-13",
+  ]],
 ]);
 const offline = [...offlineCases.keys()];
 const [mode, ...args] = process.argv.slice(2);

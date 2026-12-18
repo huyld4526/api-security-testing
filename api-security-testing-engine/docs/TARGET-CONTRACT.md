@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10.1–10.5 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator và Input Integration ngoại tuyến. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
+**GĐ 10.1–10.6 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration và Execution Plan ngoại tuyến. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -425,6 +425,53 @@ flowchart TD
 | Thêm `policy` vào input | `INVALID_INPUT` |
 | Giới hạn Policy chỉ còn một request | `INVALID_LIMITS` |
 
-Quyết định chỉ có giá trị tại lần đánh giá. Không dùng kết quả để chạy lại dữ liệu đầu vào có thể đã thay đổi. GĐ 10.6 cần gắn đúng dữ liệu đã kiểm tra với phiên khi lập kế hoạch. Chưa triển khai bước đó.
+Quyết định chỉ có giá trị tại lần đánh giá. Khi cần kế hoạch, gọi trực tiếp hàm ở mục 9 với đầu vào và ngữ cảnh của Engine. Không truyền quyết định cũ hoặc tự phân giải lại dữ liệu sau khi nhận `valid: true`.
 
 Chạy [TC-II-01–12](../tests/e2e/test-input-integration.ts) bằng `npm run test:suite -- input-integration`. [Nhật ký](PROGRESS.md) ghi kết quả từng nhóm và phân biệt các bộ đã chạy với số ca dự kiến.
+
+## 9. Execution Plan
+
+[createExecutionPlan(input, context)](../src/services/execution-plan.ts) dùng cùng hai đối số như mục 8. Chỉ Engine cung cấp `context`. Hàm trả `Promise<ExecutionPlanResult>` với một trong hai dạng sau.
+
+| Kết quả | Nội dung |
+|---|---|
+| `{ valid: true, plan: ExecutionPlan }` | Bản chụp [Policy và danh sách tuyến](../src/types/execution-policy.types.ts) bất biến trong bộ nhớ của Engine |
+| `{ valid: false, code }` | Một mã cố định từ mục 5, 6 hoặc 8. Nếu gặp ngoại lệ khi lập kế hoạch, hàm trả `UNAVAILABLE`. Không có plan từng phần, dữ liệu đầu vào hoặc exception |
+
+### Từ đầu vào đến kế hoạch
+
+`validateIntegratedInput` vẫn chỉ trả quyết định GĐ 10.5. Hai điểm vào dùng chung [readValidatedInput](../src/validators/input-integration.validator.ts) để mỗi lần lập plan chỉ phân giải một lượt và đọc bản phê duyệt tối đa một lần. Bước nội bộ này giữ riêng Policy và lô request trước khi chờ nguồn. Chỉ khi GĐ 10.4 chấp nhận toàn lô, hàm lập plan mới nhận lại chính các bản sao đã xét. Hàm không nhận cờ hợp lệ, Policy trong input, danh sách tuyến do người gọi dựng sẵn hoặc lựa chọn profile.
+
+```mermaid
+flowchart TD
+    I[Input mục 8 + context của Engine] --> V[readValidatedInput]
+    V --> R[Kiểm tra, phân giải và giữ thứ tự]
+    R --> S[validateScopePolicy cho toàn lô]
+    A[Nguồn duyệt, quyền và giờ hiện hành] --> S
+    S -->|Đạt| B[Bản sao Policy và các tuyến đã xét]
+    B --> P[Chọn trường, đánh số và đóng băng từng cấp]
+    P --> O[Đánh dấu bản gốc và trả plan nội bộ]
+    F[Lỗi ở bất kỳ bước nào] --> D[Chỉ trả mã lỗi]
+```
+
+- `plan.policy` giữ `runId`, `executionId`, `subjectId`, `scope` và `limits` của một phiên. `scope` là bản đầy đủ đã đối chiếu với nguồn, gồm Project, Target, cả hai revision, origin, trạng thái, thời gian và danh sách route. Không cấp thêm ID hoặc chuyển sang `TestingScope`. Không chọn hay ghép các profile Docker.
+- `plan.requests` duyệt lần lượt từ đầu tới cuối mỗi thư mục, đi hết thư mục con trước khi sang phần tử kế tiếp. Đánh `index` từ 0, giữ mọi lần lặp. Thứ tự này có thể khác `scope.routes`. Chỉ các request đã xét mới có trong kế hoạch, kể cả khi Scope còn cho phép tuyến khác.
+- `method` và `path` là cặp đã phân giải. `origin` lấy từ Target đã đối chiếu. `query` có kiểu chuỗi rỗng duy nhất. URL có query, kể cả dấu `?` cuối, bị từ chối trước khi lập plan. Không cắt query để tạo đường dẫn khớp. Không giữ Collection, Environment, biến, tên request, header, body, script, bằng chứng quyền chủ thể hoặc khóa phiên Docker.
+- Mỗi request tính vào hạn mức, kể cả yêu cầu trùng nhau. Dùng nguyên giới hạn JSON và URL mục 8, trần 256 request, 10.000 ms mỗi request và 90.000 ms cả lô, cùng điều kiện chặt hơn của Policy, chủ thể và thời gian còn hiệu lực ở mục 6. Vượt hạn mức thì từ chối cả lô. GĐ 10.6 kiểm tra giá trị timeout, chưa chạy bộ đếm giờ thực thi.
+
+Với input mục 8 và context mẫu mục 6, `plan.policy` bằng Policy mẫu về nội dung. `plan.requests` có dạng sau.
+
+```json
+[
+  { "index": 0, "method": "GET", "origin": "http://127.0.0.1:30080", "path": "/api/demo", "query": "" },
+  { "index": 1, "method": "POST", "origin": "http://127.0.0.1:30080", "path": "/api/sample", "query": "" }
+]
+```
+
+### Tính toàn vẹn và giới hạn
+
+`Object.freeze` khóa plan, Policy, Scope, limits, hai mảng cùng từng phần tử. Dữ liệu nguồn vẫn độc lập. `isExecutionPlan(value)` kiểm tra đúng đối tượng đã tạo bằng `WeakSet` riêng của module. Bản sao JSON, bản đã đảo thứ tự, proxy và object tự khai đều không được nhận diện. Muốn đổi thứ tự phải xét lại đầu vào. Không ghi plan vào log, báo cáo hoặc HTTP.
+
+Dấu nhận diện chỉ có ý nghĩa trong cùng phiên bản module đang chạy. Dấu vẫn nhận diện được plan cũ sau thu hồi vì nó chỉ chứng minh xuất xứ. Không dùng nó thay cho kiểm tra quyền hiện hành, chống phát lại, xác nhận tính duy nhất của executionId hoặc xác thực dữ liệu liên tiến trình. GĐ 10.6 không chuyển tiếp request, không xác nhận payload runtime và không thay đổi [kế hoạch Docker mock](../src/isolation/plan.ts). Cần xác nhận GĐ 10.7 trước khi kiểm tra tại Gateway.
+
+Chạy [TC-EP-01–13](../tests/e2e/test-execution-plan.ts) bằng `npm run test:suite -- execution-plan`. Bộ này chỉ dùng dữ liệu tổng hợp và đồng hồ giả.

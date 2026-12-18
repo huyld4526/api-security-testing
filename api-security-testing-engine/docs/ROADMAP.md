@@ -2,7 +2,7 @@
 
 Đây là kế hoạch. Kết quả thực tế và phạm vi đã duyệt nằm trong [PROGRESS.md](PROGRESS.md).
 
-**Mốc `81d43ec`** · Đã hoàn thành GĐ 0–9 trên mock và GĐ 10.1–10.4. GĐ 10.5 chỉ kiểm tra đầu vào ngoại tuyến. Giữ [API đồng bộ hiện có](API-CONTRACT.md), toàn bộ ca cũ và mô hình Docker hiện tại.
+**Mốc `bfdde02`** · Đã hoàn thành GĐ 0–9 trên mock và GĐ 10.1–10.5. GĐ 10.6 lập kế hoạch ngoại tuyến. Giữ [API đồng bộ hiện có](API-CONTRACT.md), toàn bộ ca cũ và mô hình Docker hiện tại.
 
 ## 0. Tài liệu và mốc kiểm thử ban đầu
 Tạo AGENTS.md, ROADMAP.md và PROGRESS.md. Kiểm tra Git, typecheck và chạy các test validator, preflight ngoại tuyến. Đối chiếu kết quả lịch sử. Xác minh cảnh báo dependency riêng khi được phép truy cập registry.
@@ -105,15 +105,15 @@ Chỉ phân tích tĩnh bản normalized trên máy. Hai bản JSON cục bộ t
 | 10.2 · Nguồn phê duyệt giả lập | Interface chỉ đọc, hai dự án giả, bản chụp dữ liệu, xử lý mất nguồn, mâu thuẫn, đổi phiên bản và thu hồi. [Sáu ca TC-TS](../tests/e2e/test-approval-source.ts) đã nghiệm thu tại `6002a04` |
 | 10.3 · Target Validator | [Validator ngoại tuyến](../src/validators/target.validator.ts) kiểm tra cấu trúc, origin chuẩn, dự án và phiên bản với nguồn hiện hành. [TC-TV](../tests/e2e/test-target-validator.ts) đạt 7/7 tại `d46acd4` |
 | 10.4 · Scope Policy Validator | [Validator ngoại tuyến](../src/validators/scope-policy.validator.ts) đối chiếu quyền chủ thể độc lập, bản duyệt, hiệu lực, thu hồi, revision, cặp method và path, hạn mức. [TC-SP](../tests/e2e/test-scope-policy-validator.ts) đạt 11/11, cục bộ 238/238 tại `81d43ec` |
-| 10.5 · Input Integration | [Kiểm tra đầu vào](../src/validators/input-integration.validator.ts) theo [hợp đồng nội bộ](TARGET-CONTRACT.md#8-input-integration). Giữ biến Target cho Engine, đối chiếu origin sau phân giải và xét toàn lô qua GĐ 10.4. [TC-II](../tests/e2e/test-input-integration.ts) đạt 12/12, cục bộ 250/250. Chưa lập plan. Dừng trước 10.6 |
-| 10.6 · Execution Plan | Gắn một policy với một execution, bảo toàn các tuyến chính xác và kiểm tra giới hạn. Không tự ghép profile |
+| 10.5 · Input Integration | [Kiểm tra đầu vào](../src/validators/input-integration.validator.ts) theo [hợp đồng nội bộ](TARGET-CONTRACT.md#8-input-integration). Giữ biến Target cho Engine, đối chiếu origin sau phân giải và xét toàn lô qua GĐ 10.4. [TC-II](../tests/e2e/test-input-integration.ts) đạt 12/12, cục bộ 250/250 tại `bfdde02` |
+| 10.6 · Execution Plan | [Lập kế hoạch ngoại tuyến](../src/services/execution-plan.ts) từ cùng lô đã xét, gắn một Policy và một Target với phiên. [Hợp đồng](TARGET-CONTRACT.md#9-execution-plan) giữ thứ tự và từng tuyến, kiểm tra hạn mức, khóa bản sao, từ chối plan tự khai. [TC-EP](../tests/e2e/test-execution-plan.ts) đạt 13/13, cục bộ 263/263. Dừng trước 10.7 |
 | 10.7 · Gateway | Đối chiếu request sau phân giải với kế hoạch và quyền hiện hành, chặn redirect, dừng nếu quyền thay đổi. Kiểm thử trên mock |
 | 10.8 · Mô hình kết nối | Xin phê duyệt kiến trúc riêng trước khi thử Target Connector trên mock. Chứng minh Runner và Gateway cô lập, đường kết nối giới hạn, không fallback hoặc Host Network |
 | 10.9 · Bằng chứng | Đối chiếu độc lập phía nhận với Newman và Gateway. Kiểm tra lỗi giữa phiên, timeout, mất kết nối và cleanup. Không suy ra bằng chứng Backend từ quyết định Gateway |
 | 10.10 · Kết nối lab | Chỉ sau khi duyệt chủ sở hữu, địa chỉ, DNS, cổng, TLS, phương thức, dữ liệu và thời gian. Giới hạn ở phép kiểm tra kết nối đã cho phép, chưa chạy cả Collection |
 | 10.11 · Nghiệm thu | Đạt 230 ca gốc và các ca mới, xác minh giới hạn mạng, số request thực nhận, xử lý mất quyền và tài nguyên. Ghi riêng mọi bước chưa kiểm chứng |
 
-Lần chạy đầy đủ gần nhất tại GĐ 10.2 đạt 236/236. Đến GĐ 10.5 dự kiến 266 ca nếu chạy đủ. Chưa chạy lại Docker hoặc E2E Portal trong các bước ngoại tuyến GĐ 10.3–10.5. Xem [hợp đồng và mã lỗi](TARGET-CONTRACT.md) cùng [nhật ký](PROGRESS.md).
+GĐ 10.6 đã chạy đủ **279/279** trên mock và trong bộ nhớ. Mốc GĐ 0–9 đạt 230/230, năm bộ ngoại tuyến đạt 49/49. Giữ được toàn bộ 266 ca trước và thêm 13 TC-EP. Đã kiểm chứng cô lập mạng và dọn tài nguyên mock. Lượt này chỉ kiểm tra plan mới ở chế độ ngoại tuyến. Xem [hợp đồng và mã lỗi](TARGET-CONTRACT.md) cùng [nhật ký](PROGRESS.md).
 
 Nếu chưa chốt nguồn xác minh, kiến trúc hoặc quyền lab, dừng ở mức mock tương ứng. Không mở rộng `defaultScope` để xử lý lỗi preflight. Quản lý riêng Target API và mail.
 

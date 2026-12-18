@@ -22,6 +22,7 @@ export interface InputIntegrationContext extends ScopePolicyContext {
 type InputIssue = "INVALID_INPUT" | "PROTECTED_TARGET_VARIABLE" | "UNSUPPORTED_FEATURE"
   | "UNRESOLVED_VARIABLE" | "INVALID_URL" | "BASE_URL_MISMATCH" | "INVALID_LIMITS";
 export type InputIntegrationResult = ScopePolicyValidationResult | { valid: false; code: InputIssue };
+type IntegratedRequest = ApprovedRoute & { readonly target: Target };
 
 const inputSchema = strictBoundedJson.pipe(z.strictObject({
   collection: collectionSchema,
@@ -97,11 +98,22 @@ function resolveRoute(
   return { method: verb.data, path: parsed.pathname };
 }
 
-// Chỉ xét một lô trong bộ nhớ. Thành công cũng không trả dữ liệu để thực thi.
+// Giữ hợp đồng GĐ 10.5. Quyết định riêng lẻ không đủ để lập kế hoạch.
 export async function validateIntegratedInput(
   input: unknown,
   context: InputIntegrationContext,
 ): Promise<InputIntegrationResult> {
+  const result = await readValidatedInput(input, context);
+  return result.valid ? { valid: true } : result;
+}
+
+// Chỉ dùng nội bộ. Giữ đúng bản sao Policy và lô đã phân giải trước khi
+// chờ nguồn phê duyệt, tránh đọc lại dữ liệu có thể đã thay đổi.
+export async function readValidatedInput(
+  input: unknown,
+  context: InputIntegrationContext,
+): Promise<Extract<InputIntegrationResult, { valid: false }> |
+  { valid: true; policy: ExecutionPolicy; requests: readonly IntegratedRequest[] }> {
   try {
     const parsed = inputSchema.safeParse(input);
     if (!parsed.success) return { valid: false, code: "INVALID_INPUT" };
@@ -119,7 +131,7 @@ export async function validateIntegratedInput(
     const target = { projectId, targetId, targetRevision, baseUrl };
     const variables = buildVariableMap(collection.variable, environment.values);
     variables.set("url", baseUrl);
-    const requests: (ApprovedRoute & { target: Target })[] = [];
+    const requests: IntegratedRequest[] = [];
 
     function visit(items: PostmanItem[]): InputIssue | undefined {
       for (const item of items) {
@@ -140,7 +152,8 @@ export async function validateIntegratedInput(
     const issue = visit(collection.item);
     if (issue) return { valid: false, code: issue };
     // Một lần xét chung cho mọi request, không đọc Scope riêng cho từng URL.
-    return await validateScopePolicy({ scopeReference, policy, requests }, context);
+    const decision = await validateScopePolicy({ scopeReference, policy, requests }, context);
+    return decision.valid ? { valid: true, policy, requests } : decision;
   } catch {
     return { valid: false, code: "UNAVAILABLE" };
   }

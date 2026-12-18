@@ -1,8 +1,8 @@
 # Tiến độ Postman – Newman
 
-Ngày 18/12/2026 · Nhánh feature/newman-engine · Hoàn thành kiểm thử GĐ 10.5 trên nền `81d43ec`. Lượt cục bộ đạt **250/250**, gồm 238 ca trước và 12 ca Input Integration. Chờ xác nhận trước 10.6. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 18/12/2026 · Nhánh feature/newman-engine · GĐ 10.6 trên nền `bfdde02`. Execution Plan **13/13**, cục bộ **263/263**, đầy đủ **279/279**. Dừng chờ nghiệm thu trước 10.7. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
-**Mốc lịch sử** · GĐ 9 đạt 230/230. Lần chạy đầy đủ gần nhất ở GĐ 10.2 đạt 236/236 trên mock. GĐ 10.4 đạt 238/238 cục bộ. Chưa chạy lại Docker hoặc E2E Portal trong GĐ 10.3–10.5. Tổng đầy đủ dự kiến tăng từ 254 lên **266 ca** (230 + 6 + 7 + 11 + 12).
+**Mốc lịch sử** · GĐ 9 đạt 230/230 và GĐ 10.2 đạt 236/236 trên mock. GĐ 10.5 đạt 250/250 cục bộ, dự kiến 266 ca đầy đủ. GĐ 10.6 đã chạy lại đủ 266 ca này cùng 13 ca mới. Các lượt chạy riêng không cộng lặp vào tổng.
 
 **Đường dẫn hiện hành** · Dùng [lệnh npm của GĐ 9](../README.md#kiểm-thử). Các lệnh và đường dẫn src/scripts, dist/scripts của GĐ 0–8 dưới đây là lịch sử trước khi tách thư mục kiểm thử. Không chạy các lệnh cũ hoặc glob toàn bộ script.
 
@@ -13,7 +13,8 @@ Ngày 18/12/2026 · Nhánh feature/newman-engine · Hoàn thành kiểm thử G�
 - [x] 10.3 · [Target Validator](../src/validators/target.validator.ts) ngoại tuyến, 7/7 TC-TV. Kết quả không cấp quyền thực thi.
 - [x] 10.4 · [Scope Policy Validator](../src/validators/scope-policy.validator.ts) ngoại tuyến, 11/11 TC-SP. Chỉ xét quyền giả tại thời điểm kiểm tra.
 - [x] 10.5 · [Input Integration](../src/validators/input-integration.validator.ts) ngoại tuyến, 12/12 TC-II. Đối chiếu toàn lô, không lập kế hoạch thực thi.
-- [ ] 10.6–10.7 · Kế hoạch và kiểm soát quyền tại Gateway trên mock.
+- [x] 10.6 · [Execution Plan](../src/services/execution-plan.ts) ngoại tuyến, 13/13 TC-EP. Giữ Policy và thứ tự tuyến đã xác thực, chưa cấp quyền chạy.
+- [ ] 10.7 · Kiểm soát kế hoạch và quyền hiện hành tại Gateway trên mock, chờ phê duyệt.
 - [ ] 10.8–10.9 · Phê duyệt riêng mô hình kết nối, kiểm chứng cô lập và bằng chứng phía nhận trên mock.
 - [ ] 10.10–10.11 · Chỉ thử kết nối lab sau cấp phép riêng, hồi quy và nghiệm thu GĐ 10.
 - [ ] 11.1–11.8 · Ma trận Postman, biến theo phiên, header, body, xác thực và dữ liệu giữa các bước.
@@ -996,4 +997,40 @@ npm test && git diff --check
 git status --short --branch
 ```
 
-**Điểm dừng** · Chưa lập Execution Plan, chưa thực thi dữ liệu GĐ 10.5. Cần xác nhận GĐ 10.6 trước khi gắn dữ liệu đã kiểm tra với phiên và xử lý thay đổi sau bước kiểm tra.
+**Điểm dừng GĐ 10.5** · Đã nghiệm thu Input Integration tại `bfdde02`. Việc lập kế hoạch từ dữ liệu đã kiểm tra thuộc bước tiếp theo.
+
+### GĐ 10.6 · 18/12/2026 · Execution Plan
+
+**Phạm vi** · SCRUM-12 trên nền `bfdde02`. [Hợp đồng](TARGET-CONTRACT.md#9-execution-plan) mô tả đầu vào, kết quả và giới hạn. [Hàm lập plan](../src/services/execution-plan.ts) chỉ chạy trong bộ nhớ. Giữ nguyên API đồng bộ, Runner, Gateway, `defaultScope`, Docker và các ca đã nghiệm thu.
+
+- GĐ 10.5 chỉ trả quyết định. Dùng chung `readValidatedInput` để lập plan từ đúng lô và Policy đã xét. Mỗi lần lập mới đọc bản hiện hành tối đa một lần. Không tin kết quả `valid: true` truyền vào hoặc đọc lại Collection sau khi chờ nguồn.
+- Mỗi [ExecutionPlan](../src/types/execution-policy.types.ts) giữ một bản sao Policy đầy đủ. Danh sách request chỉ có index, method, origin, path và query rỗng. URL chứa query bị từ chối ngay tại GĐ 10.5. Khóa sâu từng cấp và nhận diện đối tượng gốc trong bộ nhớ. Không ghép profile hoặc đưa payload vào plan.
+- [Bộ ngoại tuyến](../tests/e2e/test-execution-plan.ts) gồm 12 nhóm theo yêu cầu và một nhóm riêng cho dữ liệu nhạy cảm. [Trình chạy](../tests/run.ts) kiểm tra đủ mã và đúng số lượng.
+
+| Mã | Kết quả | Bằng chứng |
+|---|---|---|
+| TC-EP-01 | PASS | Giữ ID, revision, Policy và tuyến sau phân giải. Nguồn, quyền chủ thể và đồng hồ đều đọc một lần |
+| TC-EP-02 | PASS | Không nhận quyết định GĐ 10.5, plan tự khai, bản sao đóng băng, prototype hoặc proxy làm plan mới |
+| TC-EP-03 | PASS | Sai Target hoặc đổi origin mà giữ revision |
+| TC-EP-04 | PASS | Hai dự án trùng ID cục bộ và revision. Từ chối tráo tham chiếu hoặc bằng chứng quyền |
+| TC-EP-05 | PASS | Sai chủ thể, lệch Scope, đổi revision Target hoặc Scope, hết hạn, thu hồi, mất nguồn sau lần đạt |
+| TC-EP-06 | PASS | Sai method, origin, path, query. Từ chối dấu ? rỗng và query trong URL có cấu trúc |
+| TC-EP-07 | PASS | Một cặp ngoài Scope trong folder làm cả lô bị từ chối |
+| TC-EP-08 | PASS | Hạn mức Engine, Policy, chủ thể, timeout và biên thời hạn. Nhận 256 khi đủ quyền, chặn 257 |
+| TC-EP-09 | PASS | Giữ thứ tự folder và request lặp. Chặn đảo tại chỗ, không nhận bản sao đảo, cắt hoặc chèn |
+| TC-EP-10 | PASS | Thay đổi đầu vào và Policy trong khi chờ nguồn và sau khi lập plan. Kiểm tra khóa sâu |
+| TC-EP-11 | PASS | Thiếu khóa, lô rỗng, UUID sai, URL mâu thuẫn, getter và vòng tham chiếu |
+| TC-EP-12 | PASS | Không cho tự chọn profile, lấy route từ defaultScope hoặc mở rộng bản duyệt |
+| TC-EP-13 | PASS | Dấu thử tổng hợp trong metadata, biến, header, body và exception không lọt ra plan hoặc lỗi |
+
+**Nghiệm thu**
+
+- Typecheck ban đầu báo TS2345 khi tra một object chưa biết trong `WeakSet<ExecutionPlan>`. Dùng `WeakSet<object>` riêng trong module, chỉ thêm plan đã kiểm tra và đóng băng. `npm run typecheck` và `npm run build` sau sửa đều thoát 0.
+- Lần đầu chạy bộ mới trong sandbox, `tsx` dừng ở `uv_os_get_passwd` trước khi chạy test. Chạy lại cục bộ với quyền phù hợp. `npm run test:suite -- execution-plan` đạt **13/13**. `npm test` đạt **263/263** (214 + 6 + 7 + 11 + 12 + 13). Preflight tổng hợp 49/49 ALLOWED tính riêng.
+- Dùng bản build kiểm tra 8 mẫu JSON trong TARGET-CONTRACT.md, quyết định GĐ 10.5, plan, bản sao JSON và lần lập lại sau thu hồi. Kiểm tra thêm path gốc, lô chỉ dùng một phần Scope và các lần lập plan độc lập. Đạt, không cộng vào số ca.
+- Docker Desktop Linux có image nền và cache cài đặt. Lần chỉ định builder bằng biến tạm bị Docker từ chối. Chạy lệnh chuẩn `npm run docker:build` theo context cục bộ có sẵn đã thành công, bước `npm ci` dùng cache. Không thay đổi cấu hình Docker.
+- `npm run test:all` đạt **279/279**. Mốc **230/230** gồm 227 ca GĐ 0–8 và 3 E2E Portal. Trong đó Runtime Enforcement đạt 20/20, Normalizer 32/32, Sanitizer 36/36, Execution API 34/34. Năm bộ ngoại tuyến đạt 6 TC-TS, 7 TC-TV, 11 TC-SP, 12 TC-II và 13 TC-EP. Tổng ca cũ 266, ca mới 13. Không cộng lượt riêng hoặc cục bộ vào tổng.
+- Kiểm tra cô lập mạng đạt trước khi chạy fixture script cố định. Fixture 5/5 assertion và đối chiếu Backend đạt, ghi riêng. Docker Linux cục bộ có 0 container và 0 volume mang tiền tố `vnpt-g` cả trước và sau khi chạy. Không chạy Collection thật hoặc kết nối crAPI.
+- `git diff --check` đạt. Đối chiếu đúng 13 mã TC-EP giữa mã kiểm thử, trình chạy và nhật ký.
+
+**Điểm dừng** · Plan chỉ mô tả tuyến của một phiên. `isExecutionPlan` chỉ chứng minh nguồn gốc trong cùng tiến trình. Chưa có chống phát lại, xác minh quyền lúc chuyển tiếp hoặc tích hợp plan mới vào Gateway. Cần xác nhận GĐ 10.7 trước khi tiếp tục.

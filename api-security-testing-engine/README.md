@@ -37,13 +37,13 @@ Gateway kiểm tra kế hoạch, thứ tự và mã dùng một lần trước k
 | Đường dẫn | Nhiệm vụ |
 |---|---|
 |`src/server.ts`, `src/app.ts`|Khởi động HTTP trên loopback và gắn route|
-|`src/routes/`, `src/controllers/`, `src/services/`|Kiểm tra quyền, ánh xạ HTTP, điều phối phiên|
+|`src/routes/`, `src/controllers/`, `src/services/`|Kiểm tra quyền, ánh xạ HTTP, điều phối phiên. `src/services/execution-plan.ts` chỉ lập kế hoạch ngoại tuyến, tách khỏi API mock|
 |`src/config/`, `src/validators/`, `src/utils/`|Scope, schema, ngân sách dữ liệu, biến, preflight|
 |`src/runners/`, `src/gateways/`, `src/isolation/`|Runner, Gateway, điều phối Docker, xác minh mạng, fixture script cố định bên trong container|
 |`src/types/`, `src/normalizers/`, `src/sanitizers/`|Kiểu dữ liệu, đối chiếu bằng chứng, quy tắc cho phép xuất báo cáo|
 |`tests/unit/`|Kiểm tra scope, input, dữ liệu Postman, biến và collection|
 |`tests/integration/`|Preflight, Gateway, API và các bộ có cả phần cục bộ lẫn Docker|
-|`tests/e2e/`|Portal mock qua HTTP và các bộ ngoại tuyến về nguồn phê duyệt, Target Validator, Scope Policy Validator, Input Integration|
+|`tests/e2e/`|Portal mock qua HTTP và các bộ ngoại tuyến về nguồn phê duyệt, Target Validator, Scope Policy Validator, Input Integration và Execution Plan|
 |`tests/fixtures/`|Dữ liệu tổng hợp, nguồn phê duyệt giả, khởi động Engine kiểm thử và kiểm tra tài nguyên|
 |`tests/collections/`, `tests/environments/`|Collection mock và Environment mẫu. Bản crAPI cá nhân nằm ngoài bộ dữ liệu chia sẻ|
 |`tests/run.ts`, `tsconfig.tests.json`|Danh sách bộ được chạy, thống kê và typecheck riêng cho test|
@@ -163,11 +163,12 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 
 | Lệnh | Phạm vi |
 |---|---|
-|`npm test`|250 ca cục bộ, gồm 214 ca GĐ 0–9 và 36 ca ngoại tuyến GĐ 10.2–10.5. Các bộ cũ dùng mock loopback, không cần Docker|
+|`npm test`|263 ca cục bộ, gồm 214 ca GĐ 0–9 và 49 ca ngoại tuyến GĐ 10.2–10.6. Các bộ cũ dùng mock loopback, không cần Docker|
 |`npm run test:suite -- approval-source`|Chỉ chạy TC-TS-01–06 trong bộ nhớ, không cần HTTP, Docker hoặc khóa|
 |`npm run test:suite -- target-validator`|Chỉ chạy TC-TV-01–07 ngoại tuyến với Target giả, không phân giải DNS hoặc kết nối Target|
 |`npm run test:suite -- scope-policy-validator`|Chỉ chạy TC-SP-01–11 với nguồn, quyền chủ thể và đồng hồ giả trong bộ nhớ|
 |`npm run test:suite -- input-integration`|Chỉ chạy TC-II-01–12 với Collection, Environment và Policy tổng hợp, không gửi request|
+|`npm run test:suite -- execution-plan`|Chỉ chạy TC-EP-01–13, gồm ràng buộc Policy, thứ tự, giới hạn, tính bất biến, nguồn gốc và dữ liệu nhạy cảm giả|
 |`npm run test:unit`|5 bộ unit|
 |`npm run test:integration`|7 bộ tích hợp ở chế độ cục bộ, gồm preflight|
 |`npm run test:suite -- input`|Một bộ theo tên, thay input bằng tên ở bảng dưới|
@@ -176,14 +177,14 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 |`npm run test:docker`|Kiểm tra mạng, fixture cố định và 4 bộ hỗn hợp có Docker|
 |`npm run test:regression`|Hồi quy GĐ 0–8, gồm Docker, không đếm trùng phần cục bộ|
 |`npm run test:e2e`|Build, kiểm chứng mạng rồi chạy riêng luồng Portal mock|
-|`npm run test:all`|Build, hồi quy, E2E Portal trên mock và bốn bộ ngoại tuyến GĐ 10.2–10.5|
+|`npm run test:all`|Build, hồi quy, E2E Portal trên mock và năm bộ ngoại tuyến GĐ 10.2–10.6|
 |`npm run test:crapi`|Chỉ kiểm tra tĩnh input, bảo toàn JSON và preflight của crAPI cục bộ|
 |`npm run test:all -- --crapi`|Toàn bộ quy trình, chỉ đổi fixture ở ba bài tĩnh kể trên|
 
 | Tên cho `test:suite` | Chế độ |
 |---|---|
 |scope, collection-cases, input, variable-resolver, postman-validation|Unit|
-|approval-source, target-validator, scope-policy-validator, input-integration|Ngoại tuyến, dùng hai dự án tổng hợp có ID cục bộ trùng nhau|
+|approval-source, target-validator, scope-policy-validator, input-integration, execution-plan|Ngoại tuyến, dùng hai dự án tổng hợp có ID cục bộ trùng nhau|
 |collection, scope-gateway, newman-gateway|Tích hợp cục bộ|
 |runtime-enforcement, newman-normalizer, result-sanitizer, execution-api|Cục bộ hoặc thêm `--docker`|
 
@@ -193,7 +194,9 @@ Mặc định ba bài tĩnh dùng fixture tổng hợp mô phỏng số lượng
 
 [Input Integration](src/validators/input-integration.validator.ts) kiểm tra Collection, Environment và ScopeReference với Policy do Engine cung cấp riêng. Dành `url` cho origin của Policy. Không gán `url_mail` khi chỉ có một Target. Cấm khai báo lại hai biến này trong dữ liệu Postman của GĐ 10.5. Sau khi thay biến tĩnh, mọi request phải cùng origin và khớp chính xác từng cặp method, path. Lớp này chỉ trả quyết định cho cả lô. [Mẫu ngoại tuyến](docs/TARGET-CONTRACT.md#8-input-integration) dùng hợp đồng riêng. Các ví dụ gọi HTTP mock ở trên vẫn theo GĐ 8–9.
 
-### Nghiệm thu từ bản clone có đủ file GĐ 10.5
+[Execution Plan](src/services/execution-plan.ts) dùng chung bước xác thực GĐ 10.5 để giữ bản sao Policy và thứ tự tuyến đã xét, kể cả request lặp. [Hợp đồng GĐ 10.6](docs/TARGET-CONTRACT.md#9-execution-plan) chỉ cho URL không có query. Plan không chứa header, body hay biến Postman. Chỉ dùng trong bộ nhớ. Không gửi plan tới API hoặc dùng để chạy Newman.
+
+### Nghiệm thu từ bản clone có đủ file GĐ 10.6
 
 ```bash
 export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
@@ -202,7 +205,7 @@ npm run docker:build &&
 npm run test:all
 ```
 
-Kỳ vọng `npm test` đạt 250 ca (214 + 6 + 7 + 11 + 12). `npm run test:regression` có 227 ca GĐ 0–8, gồm các ca Docker. `npm run test:all` kiểm tra mốc 230 ca (227 + 3 E2E Portal) trước khi thêm 36 ca ngoại tuyến, dự kiến 266 ca. Xem [các lượt đã chạy](docs/PROGRESS.md). Không cộng lại lượt cục bộ. Preflight 49/49, kiểm tra mạng và 5 assertion cố định được ghi riêng. Thiếu Docker hoặc image khi chọn bộ Docker phải dừng kiểm thử.
+Kỳ vọng `npm test` đạt 263 ca (214 + 6 + 7 + 11 + 12 + 13). `npm run test:regression` có 227 ca GĐ 0–8, gồm các ca Docker. `npm run test:all` kiểm tra mốc 230 ca (227 + 3 E2E Portal) trước khi thêm 49 ca ngoại tuyến, tổng cộng 279 ca. Xem [các lượt đã chạy](docs/PROGRESS.md). Không cộng lại lượt cục bộ. Preflight 49/49, kiểm tra mạng và 5 assertion cố định được ghi riêng. Thiếu Docker hoặc image khi chọn bộ Docker phải dừng kiểm thử.
 
 Kiểm tra chỉ đọc trước và sau khi chạy. Khi không có phiên khác, cả bốn danh sách phải trống.
 
