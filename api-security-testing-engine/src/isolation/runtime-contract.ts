@@ -1,0 +1,206 @@
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
+import { MAX_INPUT_BYTES, strictBoundedJson } from "../validators/input-limits.js";
+import { helloSchema } from "./control-channel.js";
+import { limits, maxRequests } from "./plan.js";
+import { canonicalJson, registrationFields, runtimeBindingSchema, validRegistration } from "./runtime-policy.js";
+
+// V2 dùng challenge duy nhất từ HELLO. Xác minh danh tính tiến trình là
+// trách nhiệm của bên gọi tin cậy trước khi cung cấp HELLO cho hợp đồng.
+const version = z.literal(2);
+const hello = helloSchema.extend({ version });
+const binding = runtimeBindingSchema.extend({ version });
+const bootstrap = binding.extend({ kind: z.literal("BOOTSTRAP") });
+export const runtimeHelloV2 = strictBoundedJson.pipe(hello);
+const runtimeBootstrapV2 = strictBoundedJson.pipe(bootstrap);
+export type RuntimeBootstrapV2 = z.infer<typeof bootstrap>;
+
+export function planDigestV2(policyBinding: string, routes: unknown): string {
+  return createHash("sha256").update("vnpt/runtime/v2/PLAN\n")
+    .update(canonicalJson({ policyBinding, routes })).digest("hex");
+}
+
+const route = registrationFields.shape.routes.element;
+const hash = binding.shape.challenge;
+const common = { ...binding.shape, seq: z.int().positive() };
+const host = { ...common, from: z.literal("HOST") };
+const gateway = { ...common, from: z.literal("GATEWAY") };
+const pending = { nonce: hash, index: route.shape.index, requestKey: route.shape.requestKey };
+const executionMs = z.int().min(0).max(limits.execution).refine(n => !Object.is(n, -0));
+const requestMs = z.int().min(0).max(limits.request).refine(n => !Object.is(n, -0));
+
+const registration = z.strictObject({ ...host, ...registrationFields.shape })
+  .refine(validRegistration)
+  .refine(data => planDigestV2(data.policyBinding, data.routes) === data.planDigest);
+const decision = z.strictObject({
+  ...host, kind: z.literal("DECISION"), ...pending, decision: z.enum(["ALLOW", "DENY"]),
+  remainingRequestMs: requestMs, remainingExecutionMs: executionMs,
+}).refine(d => d.decision === "DENY"
+  ? d.remainingRequestMs === 0 && d.remainingExecutionMs === 0
+  : d.remainingRequestMs > 0 && d.remainingRequestMs <= d.remainingExecutionMs);
+
+const result = z.strictObject({
+  ...gateway, kind: z.literal("REQUEST_RESULT"), ...pending,
+  outcome: z.enum(["RESPONSE", "REDIRECT_BLOCKED", "UPSTREAM_ERROR", "TIMEOUT", "DENIED"]),
+  backendStatusCode: z.int().min(100).max(599).nullable(),
+}).refine(r => {
+  if (r.outcome === "RESPONSE") return r.backendStatusCode !== null;
+  if (r.outcome === "REDIRECT_BLOCKED") {
+    return r.backendStatusCode !== null && r.backendStatusCode >= 300 && r.backendStatusCode < 400;
+  }
+  return r.backendStatusCode === null;
+});
+
+const message = z.discriminatedUnion("kind", [
+  registration,
+  z.strictObject({ ...gateway, kind: z.literal("REGISTERED") }),
+  z.strictObject({ ...host, kind: z.literal("ACTIVATE"), remainingExecutionMs: executionMs.positive() }),
+  z.strictObject({ ...gateway, kind: z.literal("READY") }),
+  z.strictObject({ ...gateway, kind: z.literal("VERIFY"), nonce: hash, route }),
+  decision, result,
+  z.strictObject({ ...gateway, kind: z.literal("COMPLETE"), requestCount: z.int().min(1).max(maxRequests) }),
+  z.strictObject({ ...common, from: z.enum(["HOST", "GATEWAY"]), kind: z.literal("ABORT") }),
+]);
+const envelope = strictBoundedJson.pipe(z.strictObject({ message, integrityTag: hash }));
+type Message = z.infer<typeof message>;
+type Role = Message["from"];
+
+export interface RuntimeCodecV2 {
+  encode(body: unknown): string | null;
+  decode(frame: unknown): Message | null;
+  close(): void;
+}
+
+// Chỉ kiểm tra thứ tự và tính nhất quán của thông điệp. Không đọc quyền,
+// không chạy timer, không tiêu thụ ALLOW và không thực hiện HTTP.
+function transcript() {
+  let next: Message["kind"] = "REGISTER";
+  let plan: z.infer<typeof registration> | undefined;
+  let execution = 0;
+  let index = 0;
+  let nonce: string | undefined;
+  let denied = false;
+  const used = new Set<string>();
+
+  return (data: Message): boolean => {
+    if (data.kind === "ABORT") return true;
+    if (data.kind !== next) return false;
+    if (data.kind === "REGISTER") {
+      plan = structuredClone(data);
+      execution = data.limits.executionTimeoutMs;
+      next = "REGISTERED";
+      return true;
+    }
+    if (!plan) return false;
+    switch (data.kind) {
+      case "REGISTERED":
+        next = "ACTIVATE";
+        break;
+      case "ACTIVATE":
+        if (data.remainingExecutionMs > execution) return false;
+        execution = data.remainingExecutionMs;
+        next = "READY";
+        break;
+      case "READY":
+        next = "VERIFY";
+        break;
+      case "VERIFY":
+        if (used.has(data.nonce) || !isDeepStrictEqual(data.route, plan.routes[index])) return false;
+        nonce = data.nonce;
+        used.add(nonce);
+        next = "DECISION";
+        break;
+      case "DECISION":
+      case "REQUEST_RESULT":
+        if (data.index !== index || data.requestKey !== plan.routes[index]?.requestKey ||
+            data.nonce !== nonce) return false;
+        if (data.kind === "DECISION") {
+          if (data.remainingExecutionMs > execution ||
+              data.remainingRequestMs > plan.limits.requestTimeoutMs) return false;
+          execution = data.remainingExecutionMs;
+          denied = data.decision === "DENY";
+          next = "REQUEST_RESULT";
+        } else {
+          if (denied !== (data.outcome === "DENIED")) return false;
+          index++;
+          next = data.outcome !== "RESPONSE" ? "ABORT" :
+            index === plan.routes.length ? "COMPLETE" : "VERIFY";
+        }
+        break;
+      case "COMPLETE":
+        return data.requestCount === plan.routes.length && data.requestCount === index;
+    }
+    return true;
+  };
+}
+
+// Seed chỉ là đối số nội bộ, không nằm trong metadata. Bên cấp seed
+// xóa buffer sau khi hai đầu đã dẫn xuất khóa riêng trong bộ nhớ.
+export function createRuntimeCodecV2(
+  role: Role, localHello: unknown, metadata: unknown, seed: Buffer,
+): RuntimeCodecV2 | null {
+  let channelKey: Buffer | undefined;
+  try {
+    if ((role !== "HOST" && role !== "GATEWAY") || !Buffer.isBuffer(seed) || seed.length !== 32) return null;
+    const peer = runtimeHelloV2.safeParse(localHello);
+    const init = runtimeBootstrapV2.safeParse(metadata);
+    if (!peer.success || !init.success || peer.data.challenge !== init.data.challenge) return null;
+    const { kind, ...bound } = init.data;
+    channelKey = createHmac("sha256", seed).update("vnpt/runtime/v2/CHANNEL\n")
+      .update(canonicalJson(init.data)).digest();
+    let sent = 0;
+    let received = 0;
+    const accept = transcript();
+
+    function close() {
+      channelKey?.fill(0);
+      channelKey = undefined;
+    }
+    function reject() { close(); return null; }
+    function tag(key: Buffer, data: Message) {
+      return createHmac("sha256", key).update("vnpt/runtime/v2/" + data.from + "/" + data.kind + "\n")
+        .update(canonicalJson(data)).digest();
+    }
+    function advance(data: Message) {
+      if (!accept(data)) return false;
+      if (data.kind === "ABORT" || data.kind === "COMPLETE") close();
+      return true;
+    }
+
+    function encode(input: unknown) {
+      try {
+        if (!channelKey) return null;
+        const body = strictBoundedJson.parse(input);
+        const fixed = { ...bound, from: role, seq: sent + 1 };
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            Object.keys(fixed).some(k => Object.hasOwn(body, k))) return reject();
+        const data = message.parse({ ...fixed, ...body });
+        const frame = canonicalJson({ message: data, integrityTag: tag(channelKey, data).toString("hex") });
+        if (Buffer.byteLength(frame) > MAX_INPUT_BYTES || !advance(data)) return reject();
+        sent++;
+        return frame;
+      } catch { return reject(); }
+    }
+
+    function decode(frame: unknown) {
+      try {
+        if (!channelKey || typeof frame !== "string" || frame.length > MAX_INPUT_BYTES ||
+            Buffer.byteLength(frame) > MAX_INPUT_BYTES) return reject();
+        const parsed = envelope.parse(JSON.parse(frame));
+        const data = parsed.message;
+        if (canonicalJson(parsed) !== frame || data.from === role || data.seq !== received + 1 ||
+            data.sessionId !== bound.sessionId || data.executionId !== bound.executionId ||
+            data.challenge !== bound.challenge || data.planDigest !== bound.planDigest ||
+            !timingSafeEqual(tag(channelKey, data), Buffer.from(parsed.integrityTag, "hex")) ||
+            !advance(data)) return reject();
+        received++;
+        return data;
+      } catch { return reject(); }
+    }
+    return Object.freeze({ encode, decode, close });
+  } catch {
+    channelKey?.fill(0);
+    return null;
+  }
+}

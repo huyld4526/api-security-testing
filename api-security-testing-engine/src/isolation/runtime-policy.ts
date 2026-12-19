@@ -28,8 +28,9 @@ const route = z.strictObject({
     isExactPath(path, MAX_RESOLVED_BYTES - Buffer.byteLength(origin))),
   query: z.literal(""),
 });
-const registration = z.strictObject({
-  ...binding,
+// Các giới hạn và thứ tự tuyến giống nhau ở v1 và v2. Mỗi phiên bản
+// kiểm tra digest trong miền riêng trước khi chấp nhận REGISTER.
+export const registrationFields = z.strictObject({
   kind: z.literal("REGISTER"),
   policyBinding: hex256,
   origin: z.literal(origin),
@@ -37,14 +38,20 @@ const registration = z.strictObject({
   expiresAt: z.string(),
   limits: policySchema.shape.limits.refine(value => withinPolicyLimits(value)),
   routes: z.array(route).min(1).max(maxRequests),
-}).refine(({ validFrom, expiresAt, limits, routes }) => {
+});
+
+export function validRegistration({ validFrom, expiresAt, limits, routes }: z.infer<typeof registrationFields>) {
   const start = parsePolicyUtc(validFrom);
   const end = parsePolicyUtc(expiresAt);
   return start !== null && end !== null && start < end &&
     limits.executionTimeoutMs <= end - start && routes.length <= limits.maxRequests &&
     routes.every((entry, i) => entry.index === i) &&
     new Set(routes.map(entry => entry.requestKey)).size === routes.length;
-}).refine(data => planDigest(data.policyBinding, data.routes) === data.planDigest);
+}
+
+const registration = z.strictObject({ ...binding, ...registrationFields.shape })
+  .refine(validRegistration)
+  .refine(data => planDigest(data.policyBinding, data.routes) === data.planDigest);
 
 // Định dạng trên dây. Nonce và hạn dùng thuộc trạng thái chờ của phiên.
 const verification = z.strictObject({

@@ -2,7 +2,7 @@
 
 Đây là kế hoạch. Kết quả thực tế và phạm vi đã duyệt nằm trong [PROGRESS.md](PROGRESS.md).
 
-**Mốc `d0806c9`** · Đã nghiệm thu GĐ 0–9 trên mock và GĐ 10.1–10.7.2. GĐ 10.7.3 kiểm chứng riêng kênh điều khiển qua Docker Exec. Giữ [API đồng bộ hiện có](API-CONTRACT.md), toàn bộ ca cũ và mô hình Docker hiện tại.
+**Mốc `b135964`** · Đã nghiệm thu GĐ 0–9 trên mock và GĐ 10.1–10.7.3. Phương án B đã được duyệt. Chỉ hợp đồng v2 và ràng buộc khóa của GĐ 10.7.4.1 được kiểm tra ngoại tuyến. Giữ [API đồng bộ hiện có](API-CONTRACT.md), toàn bộ ca cũ và mô hình Docker hiện tại.
 
 ## 0. Tài liệu và mốc kiểm thử ban đầu
 Tạo AGENTS.md, ROADMAP.md và PROGRESS.md. Kiểm tra Git, typecheck và chạy các test validator, preflight ngoại tuyến. Đối chiếu kết quả lịch sử. Xác minh cảnh báo dependency riêng khi được phép truy cập registry.
@@ -109,9 +109,15 @@ Chỉ phân tích tĩnh bản normalized trên máy. Hai bản JSON cục bộ t
 | 10.6 · Execution Plan | [Lập kế hoạch ngoại tuyến](../src/services/execution-plan.ts) từ cùng lô đã xét, gắn một Policy và một Target với phiên. [Hợp đồng](TARGET-CONTRACT.md#9-execution-plan) giữ thứ tự và từng tuyến, kiểm tra hạn mức, khóa bản sao, từ chối plan tự khai. [TC-EP](../tests/e2e/test-execution-plan.ts) đạt 13/13, cục bộ 263/263, đầy đủ 279/279 tại `f3e01c5` |
 | 10.7.1 · Runtime Policy Contract & Session Binding | [Hợp đồng ngoại tuyến](TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding), plan gốc, Policy độc lập, HMAC theo phiên và sổ ID. TC-GR-01–07 và 10 đạt 8/8, cục bộ 271/271, đầy đủ 287/287 tại `c32a834` |
 | 10.7.2 · Runtime Authorization | [Host kiểm tra quyền ngoại tuyến](TARGET-CONTRACT.md#11-runtime-authorization) trước mỗi quyết định, xử lý thu hồi, revision, mất nguồn, giới hạn thời gian, nonce và phát lại. [TC-GR-08 và 09](../tests/e2e/test-gateway-runtime.ts) đạt 2/2 trong 10/10 ca Gateway Runtime. Cục bộ 273/273, đầy đủ 289/289 tại `d0806c9` |
-| 10.7.3 · Docker Control Channel PoC | [Kênh hai chiều](TARGET-CONTRACT.md#12-docker-control-channel-poc) qua Docker Exec tới tiến trình riêng trong Gateway mock. [TC-CC-01–07](../tests/e2e/test-docker-channel.ts) đạt 7/7 cho bootstrap, HMAC, lỗi, ngắt kênh và cleanup. Chỉ thử DENY. Xem [kết quả hồi quy](PROGRESS.md). Dừng chờ nghiệm thu |
-| 10.7.4 · Gateway Runtime Enforcement | Chưa triển khai. Cần duyệt cách kết nối với tiến trình HTTP và kiểm chứng mất kênh trước khi tích hợp Gateway trên mock cố định, GET theo tuyến chính xác đã duyệt, không query hoặc payload. Kiểm tra thứ tự, giới hạn, redirect và mất quyền giữa phiên |
-| 10.7.5 · Nghiệm thu | Chưa triển khai. Các bước Docker dự kiến dùng TC-GR-11–26, đối chiếu độc lập với Backend, kiểm chứng lỗi, dừng Gateway, cô lập và cleanup. Giữ 279 ca qua GĐ 10.6, 10 ca TC-GR ngoại tuyến và 7 ca TC-CC riêng |
+| 10.7.3 · Docker Control Channel PoC | [Kênh hai chiều](TARGET-CONTRACT.md#12-docker-control-channel-poc) qua Docker Exec tới tiến trình riêng trong Gateway mock. [TC-CC-01–07](../tests/e2e/test-docker-channel.ts) đạt 7/7 cho bootstrap, HMAC, lỗi, ngắt kênh và cleanup. Chỉ thử DENY. Xem [kết quả hồi quy](PROGRESS.md). Đã nghiệm thu tại `b135964` |
+| 10.7.4 · Gateway Runtime Enforcement | Phương án B đã duyệt, dự kiến một tiến trình Docker Exec quản lý Control Channel và HTTP trong chế độ runtime-mock. Chỉ mock cố định, GET đúng tuyến đã duyệt, không query hoặc payload. Chưa chuyển tiếp bằng v2 |
+| 10.7.4.1 · Runtime Contract & Key Binding | [Hợp đồng v2](TARGET-CONTRACT.md#13-runtime-contract--key-binding-v2) trong bộ nhớ, khóa Policy tách khỏi khóa kênh, một challenge từ HELLO, ràng buộc ID, thứ tự và HMAC. [RC-01–07](../tests/e2e/test-runtime-contract.ts) đạt 7/7 riêng. Dừng chờ nghiệm thu |
+| 10.7.4.2 · Gateway Runtime Process & Lifecycle | Chưa triển khai. Kiểm chứng vòng đời tiến trình và quyền sở hữu socket. Không cấp ALLOW |
+| 10.7.4.3 · Host Control Channel Integration | Chưa triển khai. Xác minh danh tính, ghép kênh thật, bootstrap, kích hoạt và READY |
+| 10.7.4.4 · Gateway Request Enforcement & Backend Evidence | Chưa triển khai. Giữ chỗ, kiểm tra request và bằng chứng từng lần gọi trên mock trước khi cấp ALLOW |
+| 10.7.4.5 · Runtime Authorization & Controlled Forwarding | Chưa triển khai. Host quyết định, Gateway tiêu thụ một lần, áp deadline và chặn redirect |
+| 10.7.4.6 · Docker Integration Regression & Fault Testing | Chưa triển khai. Nghiệm thu 14 TC-GR-11–24, dự kiến tổng 310 ca |
+| 10.7.5 · Nghiệm thu | Chưa triển khai. Dự kiến TC-GR-25–26 và tổng 312 ca, đối chiếu độc lập với Backend, kiểm chứng lỗi, dừng Gateway, cô lập và cleanup. Giữ 279 ca qua GĐ 10.6, 10 ca TC-GR ngoại tuyến và 7 ca TC-CC riêng. RC-01–07 là kiểm tra hợp đồng bổ sung |
 | 10.8 · Mô hình kết nối | Xin phê duyệt kiến trúc riêng trước khi thử Target Connector trên mock. Chứng minh Runner và Gateway cô lập, đường kết nối giới hạn, không fallback hoặc Host Network |
 | 10.9 · Bằng chứng | Đối chiếu độc lập phía nhận với Newman và Gateway. Kiểm tra lỗi giữa phiên, timeout, mất kết nối và cleanup. Không suy ra bằng chứng Backend từ quyết định Gateway |
 | 10.10 · Kết nối lab | Chỉ sau khi duyệt chủ sở hữu, địa chỉ, DNS, cổng, TLS, phương thức, dữ liệu và thời gian. Giới hạn ở phép kiểm tra kết nối đã cho phép, chưa chạy cả Collection |

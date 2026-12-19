@@ -163,7 +163,7 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 
 | Lệnh | Phạm vi |
 |---|---|
-|`npm test`|273 ca cục bộ, gồm 214 ca GĐ 0–9 và 59 ca ngoại tuyến GĐ 10.2–10.7.2. Các bộ cũ dùng mock loopback, không cần Docker|
+|`npm test`|273 ca cục bộ và 7 kiểm tra hợp đồng v2 tính riêng. Baseline gồm 214 ca GĐ 0–9 và 59 ca ngoại tuyến GĐ 10.2–10.7.2. Các bộ cũ dùng mock loopback, không cần Docker|
 |`npm run test:suite -- approval-source`|Chỉ chạy TC-TS-01–06 trong bộ nhớ, không cần HTTP, Docker hoặc khóa|
 |`npm run test:suite -- target-validator`|Chỉ chạy TC-TV-01–07 ngoại tuyến với Target giả, không phân giải DNS hoặc kết nối Target|
 |`npm run test:suite -- scope-policy-validator`|Chỉ chạy TC-SP-01–11 với nguồn, quyền chủ thể và đồng hồ giả trong bộ nhớ|
@@ -171,6 +171,7 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 |`npm run test:suite -- execution-plan`|Chỉ chạy TC-EP-01–13, gồm ràng buộc Policy, thứ tự, giới hạn, tính bất biến, nguồn gốc và dữ liệu nhạy cảm giả|
 |`npm run test:suite -- gateway-runtime`|TC-GR-01–10 kiểm tra đăng ký, ràng buộc phiên, quyền hiện hành, deadline, nonce và chống phát lại bằng bộ nhớ. Không cần Docker|
 |`npm run test:suite -- docker-channel`|Docker Linux cục bộ, kiểm tra mạng rồi chạy 7 nhóm TC-CC trên tiến trình thử nghiệm riêng trong Gateway mock|
+|`npm run test:suite -- runtime-contract`|7 kiểm tra RC-01–07 ngoại tuyến về hợp đồng v2, khóa và ràng buộc phiên. Không cần Docker|
 |`npm run test:unit`|5 bộ unit|
 |`npm run test:integration`|7 bộ tích hợp ở chế độ cục bộ, gồm preflight|
 |`npm run test:suite -- input`|Một bộ theo tên, thay input bằng tên ở bảng dưới|
@@ -179,7 +180,7 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 |`npm run test:docker`|Kiểm tra mạng, fixture cố định, 4 bộ hỗn hợp có Docker và docker-channel|
 |`npm run test:regression`|Hồi quy GĐ 0–8, gồm Docker, không đếm trùng phần cục bộ|
 |`npm run test:e2e`|Build, kiểm chứng mạng rồi chạy riêng luồng Portal mock|
-|`npm run test:all`|Build, hồi quy, E2E Portal trên mock, sáu bộ ngoại tuyến GĐ 10.2–10.7.2 và PoC Docker Control Channel|
+|`npm run test:all`|Build, hồi quy, E2E Portal trên mock, sáu bộ ngoại tuyến GĐ 10.2–10.7.2 và PoC Docker Control Channel. Kiểm tra riêng hợp đồng v2 sau mốc 296|
 |`npm run test:crapi`|Chỉ kiểm tra tĩnh input, bảo toàn JSON và preflight của crAPI cục bộ|
 |`npm run test:all -- --crapi`|Toàn bộ quy trình, chỉ đổi fixture ở ba bài tĩnh kể trên|
 
@@ -188,6 +189,7 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 |scope, collection-cases, input, variable-resolver, postman-validation|Unit|
 |approval-source, target-validator, scope-policy-validator, input-integration, execution-plan, gateway-runtime|Ngoại tuyến, chỉ dùng dữ liệu tổng hợp|
 |docker-channel|Chỉ Docker, không thêm `--docker`. Cần `npm run docker:build` trước khi chạy|
+|runtime-contract|Ngoại tuyến, fixture tổng hợp trong bộ nhớ, không tạo tiến trình Docker|
 |collection, scope-gateway, newman-gateway|Tích hợp cục bộ|
 |runtime-enforcement, newman-normalizer, result-sanitizer, execution-api|Cục bộ hoặc thêm `--docker`|
 
@@ -205,7 +207,9 @@ Mặc định ba bài tĩnh dùng fixture tổng hợp mô phỏng số lượng
 
 [Docker Control Channel GĐ 10.7.3](docs/TARGET-CONTRACT.md#12-docker-control-channel-poc) thử ba lượt VERIFY và DECISION từ chối qua stdin/stdout của `docker exec -i`. Host gọi Docker CLI trực tiếp bằng Node, dùng được từ Git Bash với Docker Desktop ở chế độ Linux containers. Tiến trình PoC chạy độc lập với `gateway.js`. Chưa nối vào `runNewman` hay cấp quyền HTTP. Chỉ chạy trên host, daemon và image cục bộ được tin cậy. Không bật ghi lại stdin/stdout của phiên.
 
-### Nghiệm thu từ bản clone có đủ file GĐ 10.7.3
+[Runtime Contract & Key Binding GĐ 10.7.4.1](docs/TARGET-CONTRACT.md#13-runtime-contract--key-binding-v2) chuẩn bị phương án B. Host dùng khóa riêng để ràng buộc Policy với challenge của HELLO. Từ đó hai đầu mô phỏng tính khóa kênh bằng seed riêng và BOOTSTRAP. Phiên v2 dừng ở đăng ký. Chỉ bài kiểm tra giao thức tạo các thông điệp tiếp theo bằng dữ liệu giả. Gateway Docker, HTTP và API hiện tại vẫn chạy theo cơ chế cũ.
+
+### Nghiệm thu từ bản clone có đủ file GĐ 10.7.4.1
 
 ```bash
 export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
@@ -215,6 +219,8 @@ npm run test:all
 ```
 
 Kỳ vọng `npm test` đạt 273 ca (214 + 6 + 7 + 11 + 12 + 13 + 10). `npm run test:regression` có 227 ca GĐ 0–8, gồm các ca Docker. `npm run test:all` kiểm tra mốc 230 ca (227 + 3 E2E Portal) rồi thêm 59 ca ngoại tuyến. Sau khi đối chiếu 289 ca cũ, cộng riêng 7 ca TC-CC để đạt 296 ca. Xem [các lượt đã chạy](docs/PROGRESS.md). Không cộng lại lượt cục bộ. Preflight 49/49, kiểm tra mạng và 5 assertion cố định được ghi riêng. Thiếu Docker hoặc image khi chọn bộ Docker phải dừng kiểm thử.
+
+`npm test` và `npm run test:all` còn yêu cầu dòng `PASS runtime-contract 7/7`. Đây là các kiểm tra hợp đồng trong bộ nhớ phục vụ tích hợp sau này. `PASS total` của hai lệnh vẫn đếm 273 và 296 ca đã nghiệm thu. Chưa có TC-GR-11–26.
 
 Kiểm tra chỉ đọc trước và sau khi chạy. Khi không có phiên khác, cả bốn danh sách phải trống.
 

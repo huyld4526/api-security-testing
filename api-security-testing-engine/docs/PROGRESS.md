@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.3 trên nền `d0806c9`. Docker Control Channel **7/7**, Gateway Runtime **10/10**, cục bộ **273/273**, đầy đủ **296/296**. Dừng chờ nghiệm thu trước 10.7.4. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.1 trên nền `b135964`. Hợp đồng v2 **7/7** riêng. Hồi quy cục bộ **273/273**, đầy đủ **296/296**. Dừng chờ nghiệm thu trước 10.7.4.2. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
 **Mốc lịch sử** · GĐ 9 đạt 230/230 và GĐ 10.2 đạt 236/236 trên mock. GĐ 10.5 đạt 250/250 cục bộ, dự kiến 266 ca đầy đủ. GĐ 10.6 đã chạy lại đủ 266 ca này cùng 13 ca mới. Các lượt chạy riêng không cộng lặp vào tổng.
 
@@ -17,8 +17,9 @@ Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.3 trên nền `d080
 - [x] 10.7.1 · [Hợp đồng và phiên](TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding) trong bộ nhớ. TC-GR-01–07 và 10 đạt 8/8.
 - [x] 10.7.2 · [Runtime Authorization](TARGET-CONTRACT.md#11-runtime-authorization) trong cùng host. TC-GR-08 và 09 đạt 2/2, toàn bộ TC-GR ngoại tuyến đạt 10/10.
 - [x] 10.7.3 · [Docker Control Channel PoC](TARGET-CONTRACT.md#12-docker-control-channel-poc). TC-CC-01–07 đạt 7/7. Tiến trình thử nghiệm riêng, chỉ dùng DENY.
-- [ ] 10.7.4 · Chờ duyệt thiết kế kết nối với Gateway chuyển tiếp HTTP trên mock.
-- [ ] 10.7.5 · Nghiệm thu Gateway Runtime Enforcement. TC-GR-11–26 chưa triển khai.
+- [x] 10.7.4.1 · [Runtime Contract & Key Binding v2](TARGET-CONTRACT.md#13-runtime-contract--key-binding-v2) trong bộ nhớ theo phương án B. RC-01–07 đạt 7/7.
+- [ ] 10.7.4.2–10.7.4.6 · Kiểm chứng tiến trình, ghép kênh Host, kiểm tra request, bằng chứng và chuyển tiếp trên mock. TC-GR-11–24 chưa triển khai.
+- [ ] 10.7.5 · Nghiệm thu bằng chứng độc lập và cleanup. TC-GR-25–26 chưa triển khai.
 - [ ] 10.8–10.9 · Phê duyệt riêng mô hình kết nối, kiểm chứng cô lập và bằng chứng phía nhận trên mock.
 - [ ] 10.10–10.11 · Chỉ thử kết nối lab sau cấp phép riêng, hồi quy và nghiệm thu GĐ 10.
 - [ ] 11.1–11.8 · Ma trận Postman, biến theo phiên, header, body, xác thực và dữ liệu giữa các bước.
@@ -1154,3 +1155,39 @@ npm run test:all && git diff --check
 ```
 
 **Điểm dừng GĐ 10.7.3** · GO cho bước thiết kế GĐ 10.7.4 sau khi người dùng nghiệm thu. Tiến trình chuyển tiếp HTTP chưa nhận quyết định của PoC. Cần duyệt và kiểm chứng riêng cách nối hai tiến trình trong Gateway. Chưa cấp quyền chuyển tiếp, chưa triển khai TC-GR-11–26 và chưa hoàn tất GĐ 10.7.
+
+### GĐ 10.7.4.1 · 19/12/2026 · Runtime Contract & Key Binding
+
+**Phạm vi** · Nền `b135964`. Phương án B đã được duyệt. Chỉ triển khai [hợp đồng v2 và ràng buộc khóa trong bộ nhớ](TARGET-CONTRACT.md#13-runtime-contract--key-binding-v2). Không có Gateway Runtime Process mới, không mở HTTP forwarding v2, không thay đổi Dockerfile, Compose, API, Runner hoặc scope.
+
+- [Runtime Session](../src/services/runtime-session.ts) kiểm tra nguồn gốc plan và Policy riêng. V1 và v2 giữ chỗ executionId trên cùng tiến trình. Host nhận đúng một challenge HELLO v2. Tách policyKey khỏi seed sinh channelKey để tính policyBinding và planDigest trước khi dẫn xuất khóa kênh. Handle dừng ở REGISTERED và xóa khóa.
+- [Codec v2](../src/isolation/runtime-contract.ts) kiểm tra schema, canonical JSON, HMAC, chiều gửi, thứ tự từng chiều, nonce, requestKey, route, giới hạn và thứ tự loại thông điệp. Dùng chung quy tắc REGISTER với [v1](../src/isolation/runtime-policy.ts). Không dùng frame v1 làm phương án dự phòng.
+- [Bộ kiểm tra hợp đồng](../tests/e2e/test-runtime-contract.ts) dùng fixture giả lập. [Trình chạy](../tests/run.ts) yêu cầu đủ bảy mã RC và tách khỏi số ca baseline. RC hỗ trợ chuẩn bị TC-GR-12, 13, 21, chưa phải nghiệm thu tích hợp Gateway.
+
+| Nhóm | Nội dung | Kết quả |
+|---|---|---|
+| RC-01 | Plan gốc, HELLO, tuyến lặp, ACK, bất biến, không đưa khóa và thông tin chủ thể vào đăng ký | PASS |
+| RC-02 | Bản sao plan, Policy khác, origin, POST, payload, dùng lại ID giữa v1 và v2 | PASS |
+| RC-03 | HELLO trùng hoặc sai, getter, vòng, đăng ký chéo phiên, đóng và hủy | PASS |
+| RC-04 | Chuỗi thông điệp hai chiều giả lập gồm ALLOW, DENY, phản hồi 403, COMPLETE và ABORT | PASS |
+| RC-05 | Tính lại HMAC độc lập, ký đúng nhưng sai binding hoặc thứ tự, sai khóa, không hạ phiên bản | PASS |
+| RC-06 | Sửa frame, phát lại, nhầm chiều, trường tự khai, JSON sai và quá kích thước | PASS |
+| RC-07 | Sai nonce, index, requestKey, tuyến, ngân sách, quan hệ giữa quyết định và kết quả | PASS |
+
+**Kết quả kiểm tra** · Typecheck, TypeScript Build và Docker Build thành công. Chạy bằng PowerShell trên Windows, Node 24.17.0. Sandbox làm `tsx` dừng tại `uv_os_get_passwd` trước khi chạy ca đầu. Chạy lại trên host cục bộ đạt `runtime-contract` 7/7 và `gateway-runtime` 10/10. `npm test` đạt 273/273 cùng RC 7/7 riêng. Preflight tổng hợp đạt 49/49. Docker Desktop ban đầu chưa chạy. Sau khi khởi động, Docker Linux 29.1.3 có sẵn image nền và 0 container, 0 volume `vnpt-g`.
+
+- `npm run test:all` thoát 0. **296/296** gồm 230 ca GĐ 0–9, 59 ca ngoại tuyến và 7 TC-CC Docker v1. Kiểm tra riêng RC-01–07 đạt **7/7**. Không cộng lặp các lượt chạy riêng. Runtime Enforcement 20/20, Normalizer 32/32, Sanitizer 36/36, Execution API 34/34 và Portal E2E 3/3.
+- Kiểm tra mạng, fixture 5/5 assertion và đối chiếu Backend của đường thực thi cũ đều đạt. Sau hồi quy, `vnpt-g` còn 0 container và 0 volume. `git diff --check` và kiểm tra khoảng trắng hai file mới đạt, có cảnh báo LF sang CRLF trên Windows.
+
+Git Bash tại thư mục Engine với Docker Linux cục bộ và dependency đã cài.
+
+```bash
+export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
+npm run typecheck && npm run build &&
+npm run test:suite -- runtime-contract &&
+npm run test:suite -- gateway-runtime &&
+npm test && npm run docker:build && npm run test:all &&
+git diff --check
+```
+
+**Điểm dừng GĐ 10.7.4.1** · Chưa xác minh PID hoặc truyền seed v2 giữa các tiến trình. Các ngân sách trong frame chỉ qua kiểm tra cấu trúc và tính nhất quán. Chưa tích hợp kiểm tra quyền runtime vào HTTP. Dừng chờ người dùng nghiệm thu trước 10.7.4.2.

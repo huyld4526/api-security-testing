@@ -1,9 +1,12 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
-  canonicalJson, decodeRuntimeDecision, decodeRuntimeFrame, encodeRuntimeFrame, planDigest,
+  canonicalJson, decodeRuntimeDecision, decodeRuntimeFrame, encodeRuntimeFrame, planDigest, registrationFields,
   type ExpectedMessage, type GatewayPlanRegistration,
 } from "../isolation/runtime-policy.js";
+import {
+  createRuntimeCodecV2, planDigestV2, runtimeHelloV2, type RuntimeBootstrapV2, type RuntimeCodecV2,
+} from "../isolation/runtime-contract.js";
 import type { ExecutionPlan, ExecutionPolicy } from "../types/execution-policy.types.js";
 import { strictBoundedJson } from "../validators/input-limits.js";
 import { policySchema } from "../validators/scope-policy.validator.js";
@@ -14,6 +17,7 @@ const expectedPolicy = strictBoundedJson.pipe(policySchema);
 // Giữ cả ID đã đóng hoặc hủy trong tiến trình host. Không loại ID cũ
 // để nhận phiên mới khi đầy vì làm vậy sẽ cho phép phát lại.
 const spent = new Set<string>();
+const spentChallenges = new Set<string>();
 const maxExecutions = 4096;
 
 type State = "VERIFIED" | "PENDING" | "REGISTERED" | "ACTIVATING" | "ACTIVE"
@@ -44,24 +48,33 @@ export interface RuntimeSession {
   close(): void;
 }
 
+// Hai phiên bản dùng cùng một sổ ID và cùng điều kiện về nguồn gốc plan.
+function eligible(plan: unknown, expected: ExecutionPolicy): plan is ExecutionPlan {
+  if (!isRouteOnlyPlan(plan) || expected === plan.policy) return false;
+  const checked = expectedPolicy.safeParse(expected);
+  return checked.success && isDeepStrictEqual(checked.data, plan.policy) &&
+    spent.size < maxExecutions && !spent.has(plan.policy.executionId);
+}
+
+function keyedRoutes(plan: ExecutionPlan) {
+  return plan.requests.map(route => ({ ...route, requestKey: randomUUID() }));
+}
+
 // Engine phải giữ Policy dự kiến riêng từ trước khi lập plan. Không nhận
 // trường do Portal cấp làm bằng chứng. Chưa xác minh lại quyền hiện hành.
 export function bindRuntimeSession(plan: unknown, expected: ExecutionPolicy): RuntimeSession | null {
   let key: Buffer | undefined;
   try {
-    if (!isRouteOnlyPlan(plan) || expected === plan.policy) return null;
-    const checked = expectedPolicy.safeParse(expected);
-    if (!checked.success || !isDeepStrictEqual(checked.data, plan.policy)) return null;
-    const { executionId, scope, limits } = checked.data;
-    if (spent.size >= maxExecutions || spent.has(executionId)) return null;
+    if (!eligible(plan, expected)) return null;
+    const { executionId, scope, limits } = plan.policy;
 
     key = randomBytes(32);
     const sessionId = randomUUID();
     // Mô phỏng challenge khởi động nội bộ. Chưa truyền khóa sang tiến trình khác.
     const challenge = randomBytes(32).toString("hex");
     const policyBinding = createHmac("sha256", key).update("vnpt/runtime/v1/POLICY\n")
-      .update(canonicalJson({ sessionId, challenge, policy: checked.data })).digest("hex");
-    const routes = plan.requests.map(route => ({ ...route, requestKey: randomUUID() }));
+      .update(canonicalJson({ sessionId, challenge, policy: plan.policy })).digest("hex");
+    const routes = keyedRoutes(plan);
     const binding: ExpectedMessage = {
       kind: "REGISTER", version: 1, sessionId, challenge, executionId,
       planDigest: planDigest(policyBinding, routes),
@@ -81,6 +94,93 @@ export function bindRuntimeSession(plan: unknown, expected: ExecutionPolicy): Ru
     return offlineSession(key, binding, frame, plan);
   } catch {
     key?.fill(0);
+    return null;
+  }
+}
+
+export interface RuntimeBindingV2 {
+  readonly state: "RESERVED" | "BOUND" | "REGISTERED" | "ABORTED" | "CLOSED";
+  bind(hello: unknown): { readonly bootstrap: Readonly<RuntimeBootstrapV2>; readonly registration: string } | null;
+  confirm(registration: unknown): boolean;
+  abort(): void;
+  close(): void;
+}
+
+// Hai đầu v2 chỉ được mô phỏng trong bộ nhớ. Handle này không nằm trong
+// managed của v1, không có thao tác kích hoạt, cấp ALLOW hay mở kênh Docker.
+export function reserveRuntimeSessionV2(plan: unknown, expected: ExecutionPolicy): RuntimeBindingV2 | null {
+  try {
+    if (!eligible(plan, expected)) return null;
+    const { policy } = plan;
+    const { executionId, scope, limits } = policy;
+    const routes = registrationFields.shape.routes.parse(keyedRoutes(plan));
+    const sessionId = randomUUID();
+    spent.add(executionId);
+    let state: RuntimeBindingV2["state"] = "RESERVED";
+    let host: RuntimeCodecV2 | undefined;
+    let gateway: RuntimeCodecV2 | undefined;
+
+    function dispose() {
+      host?.close();
+      gateway?.close();
+      host = gateway = undefined;
+    }
+    function abort() {
+      dispose();
+      if (state !== "CLOSED") state = "ABORTED";
+      return null;
+    }
+    function bind(input: unknown) {
+      if (state !== "RESERVED") return abort();
+      let policyKey: Buffer | undefined;
+      let seed: Buffer | undefined;
+      try {
+        const hello = runtimeHelloV2.parse(input);
+        const { challenge } = hello;
+        if (spentChallenges.has(challenge)) return abort();
+        spentChallenges.add(challenge);
+        policyKey = randomBytes(32);
+        const policyBinding = createHmac("sha256", policyKey).update("vnpt/runtime/v2/POLICY\n")
+          .update(canonicalJson({ sessionId, challenge, policy })).digest("hex");
+        const bootstrap: RuntimeBootstrapV2 = Object.freeze({
+          version: 2, kind: "BOOTSTRAP", sessionId, executionId, challenge,
+          planDigest: planDigestV2(policyBinding, routes),
+        });
+        // Seed độc lập với policyKey. Chỉ sau khi có digest mới dẫn xuất khóa kênh.
+        seed = randomBytes(32);
+        host = createRuntimeCodecV2("HOST", hello, bootstrap, seed) ?? undefined;
+        gateway = createRuntimeCodecV2("GATEWAY", hello, bootstrap, seed) ?? undefined;
+        if (!host || !gateway) return abort();
+        const registration = host.encode({
+          kind: "REGISTER", policyBinding, origin: scope.baseUrl,
+          validFrom: scope.validFrom, expiresAt: scope.expiresAt, limits, routes,
+        });
+        if (!registration) return abort();
+        state = "BOUND";
+        return Object.freeze({ bootstrap, registration });
+      } catch {
+        return abort();
+      } finally {
+        policyKey?.fill(0);
+        seed?.fill(0);
+      }
+    }
+    function confirm(frame: unknown) {
+      if (state !== "BOUND" || !host || !gateway || gateway.decode(frame)?.kind !== "REGISTER" ||
+          host.decode(gateway.encode({ kind: "REGISTERED" }))?.kind !== "REGISTERED") {
+        abort();
+        return false;
+      }
+      state = "REGISTERED";
+      dispose();
+      return true;
+    }
+    return Object.freeze({
+      get state() { return state; },
+      bind, confirm, abort,
+      close() { dispose(); state = "CLOSED"; },
+    });
+  } catch {
     return null;
   }
 }

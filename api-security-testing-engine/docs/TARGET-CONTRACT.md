@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10.1–10.7.3 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
+**GĐ 10.1–10.7.4.1 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Hợp đồng v2 mới được kiểm tra trong bộ nhớ. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -665,4 +665,67 @@ sequenceDiagram
 
 ### Ranh giới bước tiếp theo
 
-[TC-CC-01–07](../tests/e2e/test-docker-channel.ts) độc lập với TC-GR-11–26. Hướng thiết kế GĐ 10.7.4 chờ phê duyệt là một socket Unix riêng trên tmpfs nội bộ Gateway giữa tiến trình Exec và `gateway.js`. Cần kiểm chứng nhận diện hai đầu, giới hạn một phiên, phân cách khóa, ngắt phiên khi mất kênh, deadline còn lại và bằng chứng Backend. Không đưa socket vào volume chung, không mở IP và không tự chuyển sang cơ chế cũ khi mất quyền.
+[TC-CC-01–07](../tests/e2e/test-docker-channel.ts) độc lập với TC-GR-11–26. Phương án B đã được duyệt cho GĐ 10.7.4. Dự kiến một tiến trình Docker Exec sẽ sở hữu cả Control Channel và Gateway HTTP trong chế độ mock riêng. GĐ 10.7.4.1 chưa triển khai tiến trình đó hoặc thay đổi PoC.
+
+## 13. Runtime Contract & Key Binding v2
+
+### Phạm vi và nguồn dữ liệu
+
+[Runtime Session](../src/services/runtime-session.ts) giữ đường v1 cho các mục 10–11. [Codec v2](../src/isolation/runtime-contract.ts) tái sử dụng schema tuyến, giới hạn đăng ký, canonical JSON và các ràng buộc ID từ [runtime-policy](../src/isolation/runtime-policy.ts). Không tự chuyển phiên bản khi giải mã thất bại.
+
+- `reserveRuntimeSessionV2(plan, expected)` chỉ nhận plan gốc có dấu route-only. Engine giữ Policy dự kiến riêng trước khi lập plan. Đối chiếu toàn bộ Policy, kể cả runId, executionId, subjectId, Project, Target, Scope, revision, thời hạn, giới hạn và các tuyến. Chỉ GET, đúng origin mock, exact path từ `/api` hoặc dưới `/api/`, query rỗng và không có payload nghiệp vụ.
+- Host sinh sessionId và một requestKey riêng cho mỗi vị trí, kể cả tuyến lặp. V1 và v2 dùng chung sổ tối đa 4.096 executionId trong một tiến trình. V2 giữ cả ID đã hủy, ID đã đóng và challenge đã nhận. Không tự loại mục cũ khi đầy. Khởi động lại Host làm mất sổ này.
+- `bind(hello)` chỉ gọi một lần với HELLO v2 gồm `kind`, `version`, `pid`, `started` và `challenge`. Host dùng đúng challenge đó. HELLO tổng hợp chỉ chứng minh tính đúng cấu trúc. Xác minh danh tính tiến trình Docker trước bootstrap còn thuộc bước sau.
+- `bind` trả BOOTSTRAP bất biến và chuỗi REGISTER dùng nội bộ. Không log hoặc đưa chúng vào báo cáo. `confirm(registration)` mô phỏng đầu nhận kiểm tra REGISTER, gửi lại REGISTERED có HMAC và kiểm tra tại Host. Sau đối chiếu, hai đầu giải phóng khóa. Handle v2 không thể kích hoạt bằng `activateRuntimeSession` của v1. Luôn gọi `close()` trong `finally`.
+
+```mermaid
+flowchart TD
+    P[Plan gốc và Policy đối chiếu] --> R[RESERVED]
+    R --> H[HELLO v2 với một challenge]
+    H --> PB[policyBinding]
+    K[policyKey riêng của Host] --> PB
+    PB --> D[planDigest]
+    T[Các tuyến theo thứ tự và requestKey] --> D
+    D --> B[BOOTSTRAP v2]
+    B --> CK[channelKey]
+    S[Seed độc lập] --> CK
+    CK --> RG[BOUND với REGISTER có HMAC]
+    RG --> OK[REGISTERED sau xác nhận hai chiều]
+    OK --> C[CLOSED]
+```
+
+Lỗi bind, xác nhận sai, gọi lặp hoặc hủy đưa handle chưa đóng sang ABORTED. Không khôi phục phiên đã đóng. Việc giữ chỗ và đăng ký không đọc lại quyền hiện hành, không bật HTTP.
+
+### Biểu diễn và khóa
+
+J là canonical JSON UTF-8 theo mục 10. Mỗi tiền tố kết thúc bằng một byte LF. policyKey và seed được sinh độc lập từ `randomBytes(32)`. BOOTSTRAP chỉ chứa `version: 2`, `kind: BOOTSTRAP`, `sessionId`, `executionId`, `challenge` và `planDigest`.
+
+```text
+policyBinding = HMAC-SHA-256(policyKey, "vnpt/runtime/v2/POLICY\n" + J({sessionId, challenge, policy}))
+planDigest    = SHA-256("vnpt/runtime/v2/PLAN\n" + J({policyBinding, routes}))
+channelKey    = HMAC-SHA-256(seed, "vnpt/runtime/v2/CHANNEL\n" + J(bootstrap))
+integrityTag  = HMAC-SHA-256(channelKey, "vnpt/runtime/v2/" + from + "/" + kind + "\n" + J(message))
+frame         = J({message, integrityTag})
+```
+
+policyBinding, planDigest và integrityTag dùng hex chữ thường. channelKey giữ dạng 32 byte. Không dùng channelKey để tạo dữ liệu đầu vào cho chính nó. policyKey chỉ có ở Host. Hai đầu mô phỏng nhận cùng seed qua đối số trong bộ nhớ, không đưa seed vào metadata. Xóa buffer policyKey và seed trong `finally`, xóa channelKey khi đóng, lỗi hoặc kết thúc. Không bảo đảm xóa mọi bản sao trong bộ nhớ do runtime quản lý. HMAC không mã hóa nội dung.
+
+### Thông điệp có HMAC
+
+Schema chặt, tối đa 2 MiB cho frame, 50.000 nút, độ sâu 64. Mỗi thông điệp mang `version`, `sessionId`, `executionId`, `challenge`, `planDigest`, `kind`, `from` và `seq`. Codec tự điền binding, vai trò và số thứ tự. Từng chiều bắt đầu từ 1 và tăng đúng một. Kiểm tra HMAC bằng `timingSafeEqual`. Không nhận thông tin khóa hoặc trường tùy ý trong frame.
+
+| Thứ tự | Từ | Thông điệp | Ràng buộc |
+|---|---|---|---|
+| 1 | HOST | REGISTER | Các trường đăng ký như mục 10, dùng digest v2 |
+| 2 | GATEWAY | REGISTERED | Xác nhận đúng phiên |
+| 3 | HOST | ACTIVATE | remainingExecutionMs dương, không vượt hạn mức |
+| 4 | GATEWAY | READY | Chỉ sau ACTIVATE |
+| 5 | GATEWAY | VERIFY | route đúng vị trí đã đăng ký, nonce 32 byte hex mới |
+| 6 | HOST | DECISION | nonce, index, requestKey khớp. ALLOW có 0 < remainingRequestMs ≤ remainingExecutionMs, không vượt giới hạn và ngân sách execution không tăng. DENY có hai ngân sách bằng 0 |
+| 7 | GATEWAY | REQUEST_RESULT | Cùng nonce/index/requestKey. RESPONSE mang HTTP status. REDIRECT_BLOCKED mang 3xx. TIMEOUT, UPSTREAM_ERROR và DENIED mang status null. DENIED chỉ khớp DENY |
+| 8 | GATEWAY | COMPLETE | Sau khi nhận đủ các RESPONSE. requestCount khớp chính xác số tuyến |
+| Khi chưa kết thúc | Hai chiều | ABORT | Dừng kiểm tra chuỗi thông điệp và xóa khóa |
+
+Chỉ RESPONSE mới chuyển sang lượt tiếp theo hoặc COMPLETE. Sau kết quả khác chỉ được ABORT. Dữ liệu sai, phát lại, nhầm chiều hoặc sai thứ tự đều làm đóng codec nhận lỗi. Hai chiều có chung một chuỗi trạng thái ở mỗi đầu, không có hai nguồn quyết định cấp quyền.
+
+**Giới hạn nghiệm thu** · Handle thật dừng ở REGISTERED. Các thông điệp sau đó chỉ được dựng bằng fixture codec trong [RC-01–07](../tests/e2e/test-runtime-contract.ts). Kiểm tra số mili giây là kiểm tra hợp đồng, chưa đo thời gian truyền, đọc Approval Source, tiêu thụ ALLOW, mở kênh Docker hoặc chứng minh request đến Backend. Không có khóa, frame hay quyết định v2 nào truyền sang Runner. Dùng `npm run test:suite -- runtime-contract` để kiểm tra riêng.
