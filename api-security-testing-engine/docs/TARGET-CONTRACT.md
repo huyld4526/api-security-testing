@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10.1–10.7.4.4 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Hợp đồng v2 được kiểm tra trong bộ nhớ. Docker mock kiểm tra bắt tay, đối chiếu request sau READY và xác minh bằng chứng tại Backend. Chưa tích hợp nguồn cấp quyền thật, API mới, chuyển tiếp HTTP v2 hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
+**GĐ 10.1–10.7.4.5 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Hợp đồng v2 được kiểm tra trong bộ nhớ. Docker mock hỗ trợ chuyển tiếp v2 có kiểm soát theo mục 17. Chưa tích hợp nguồn cấp quyền thật, Newman, API mới hoặc kết nối lab vào luồng này. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -718,11 +718,11 @@ Schema chặt, tối đa 2 MiB cho frame, 50.000 nút, độ sâu 64. Mỗi thô
 |---|---|---|---|
 | 1 | HOST | REGISTER | Các trường đăng ký như mục 10, dùng digest v2 |
 | 2 | GATEWAY | REGISTERED | Xác nhận đúng phiên |
-| 3 | HOST | ACTIVATE | remainingExecutionMs dương, không vượt hạn mức |
+| 3 | HOST | ACTIVATE | remainingExecutionMs dương, không vượt hạn mức. Chỉ `mode` bằng `CONTROLLED_MOCK` trong ACTIVATE đã ký mới chọn luồng mục 17 |
 | 4 | GATEWAY | READY | Chỉ sau ACTIVATE |
 | 5 | GATEWAY | VERIFY | route đúng vị trí đã đăng ký, nonce 32 byte hex mới |
 | 6 | HOST | DECISION | nonce, index, requestKey khớp. ALLOW có 0 < remainingRequestMs ≤ remainingExecutionMs, không vượt giới hạn và ngân sách execution không tăng. DENY có hai ngân sách bằng 0 |
-| 7 | GATEWAY | REQUEST_RESULT | Cùng nonce/index/requestKey. RESPONSE mang HTTP status. REDIRECT_BLOCKED mang 3xx. TIMEOUT, UPSTREAM_ERROR và DENIED mang status null. DENIED chỉ khớp DENY |
+| 7 | GATEWAY | REQUEST_RESULT | Cùng nonce/index/requestKey. RESPONSE mang HTTP status 2xx, 4xx hoặc 5xx. REDIRECT_BLOCKED mang 3xx. TIMEOUT, UPSTREAM_ERROR và DENIED mang status null. DENIED chỉ khớp DENY |
 | 8 | GATEWAY | COMPLETE | Sau khi nhận đủ các RESPONSE. requestCount khớp chính xác số tuyến |
 | Khi chưa kết thúc | Hai chiều | ABORT | Dừng kiểm tra chuỗi thông điệp và xóa khóa |
 
@@ -796,7 +796,7 @@ Phạm vi GĐ 10.7.4.4 là project `runtime-mock` độc lập, chưa nối Newm
 - Origin logic bị cố định ở `http://127.0.0.1:30080`. Yêu cầu đúng ba header, mỗi tên xuất hiện một lần, không phân biệt hoa thường. `Host` phải là `127.0.0.1:30080`, `x-engine-request-id` đúng requestKey ở vị trí cần kiểm tra và `Connection` là `close`. Dùng một khoảng trắng sau dấu hai chấm. Không có header nghiệp vụ, mã bằng chứng, Content-Length, Transfer-Encoding hoặc body.
 - Đây là định dạng hẹp dành riêng cho fixture. Tối đa `MAX_RESOLVED_BYTES + 512` byte cho toàn bộ dữ liệu. Fixture đóng chiều ghi sau dòng trống CRLF. Chỉ khi nhận EOF đúng hạn mới xác nhận MATCHED. Byte dư, body đến trong chunk sau hoặc request thứ hai trên cùng socket đều bị từ chối. Chưa xác minh khả năng tương thích với HTTP client của Newman.
 - Giữ chỗ ngay khi nhận socket, trước khi chờ dữ liệu. Hai kết nối đồng thời làm hủy cả hai. Deadline đọc là giới hạn nhỏ nhất giữa ngân sách kênh, phiên, hạn Scope và timeout request tính từ lúc giữ chỗ. Không đặt lại theo chunk.
-- Đối chiếu đúng vị trí, requestKey, số tuyến và maxRequests. Vị trí chỉ được tiến sau RESPONSE theo mục 13. Vì chưa chuyển tiếp, chỉ vị trí 0 có thể được xét. Không cho thử lại dù đúng hay sai. Đóng socket mà không trả byte HTTP. Trạng thái `MATCHED` chỉ ghi nhận khớp dữ liệu. Mọi lần thử trên kênh này làm phiên không thể kết thúc như một bắt tay sạch.
+- Đối chiếu đúng vị trí, requestKey, số tuyến và maxRequests. Vị trí chỉ được tiến sau RESPONSE theo mục 13. Ở chế độ thụ động, chỉ vị trí 0 có thể được xét. Không cho thử lại dù đúng hay sai. Đóng socket mà không trả byte HTTP. Trạng thái `MATCHED` chỉ ghi nhận khớp dữ liệu. Mọi lần thử trên kênh này làm phiên không thể kết thúc như một bắt tay sạch.
 
 Gateway chỉ ghi mã kiểm tra cố định vào `/tmp/runtime-check` riêng để kiểm thử. Không ghi requestKey, evidenceId, URL hay payload. Không dùng tệp này làm bằng chứng Backend.
 
@@ -809,7 +809,7 @@ evidenceId = HMAC-SHA-256(channelKey, "vnpt/runtime/v2/EVIDENCE\n" +
              J({version, sessionId, executionId, challenge, planDigest, index, requestKey}))
 ```
 
-Mã là hex chữ thường 64 ký tự. Nó chỉ phục vụ đối chiếu, không phải quyền truy cập. [Mock Backend](../src/isolation/runtime-evidence.ts) chỉ ghi nhận các lần gọi thực nhận, theo thứ tự, trong tmpfs riêng. Mỗi mục gồm evidenceId từ đúng một header nội bộ `x-engine-evidence-id` và `routeFingerprint(method, path)` tính tại nơi nhận. Thiếu ID, ID sai hoặc lọt requestKey tạo mục không hợp lệ. Ghi bằng đổi tên nguyên tử, tối đa 256 mục và đánh dấu nếu tràn. Gateway chưa gửi header này. Chỉ đối chứng dương RQ-09 tự gọi socket ngay trong Backend của project thử riêng.
+Mã là hex chữ thường 64 ký tự. Nó chỉ phục vụ đối chiếu, không phải quyền truy cập. [Mock Backend](../src/isolation/runtime-evidence.ts) chỉ ghi nhận các lần gọi thực nhận, theo thứ tự, trong tmpfs riêng. Mỗi mục gồm evidenceId từ đúng một header nội bộ `x-engine-evidence-id` và `routeFingerprint(method, path)` tính tại nơi nhận. Thiếu ID, ID sai hoặc lọt requestKey tạo mục không hợp lệ. Ghi bằng đổi tên nguyên tử, tối đa 256 mục và đánh dấu nếu tràn. Ở bước 10.7.4.4, chỉ đối chứng dương RQ-09 tự gọi socket ngay trong Backend của project thử riêng.
 
 [Host](../src/services/backend-evidence.ts) kiểm tra project, service, mode, ID container, lần khởi động, mã instance và trạng thái ban đầu rỗng. Sau phiên, đối chiếu cả bản ghi v2 lẫn bộ đếm cũ của cùng Backend. Mở nguồn thất bại trả `null`. Khi đọc lại, kết quả gồm bốn trạng thái.
 
@@ -820,4 +820,59 @@ Mã là hex chữ thường 64 ký tự. Nó chỉ phục vụ đối chiếu, k
 | MISMATCH | Thiếu hoặc thừa lần gọi so với kỳ vọng, ID trùng, sai tuyến, sai thứ tự, mục không hợp lệ hoặc tràn |
 | UNAVAILABLE | Không đọc được, sai cấu trúc, mất tệp, thay instance hoặc hai bản ghi không nhất quán |
 
-Chỉ NO_REQUESTS cùng phiên điều khiển kết thúc sạch mới cho `checkRuntimeChannelV2` trả READY ở bước này. Không suy ra số 0 từ lỗi đọc. Chưa có ALLOW, HTTP forwarding v2 hoặc bằng chứng chuyển tiếp thật. [RQ-01–10](../tests/e2e/test-runtime-request.ts) được kiểm tra riêng, chưa thay cho TC-GR-11–26.
+Chỉ NO_REQUESTS cùng phiên điều khiển kết thúc sạch mới cho `checkRuntimeChannelV2` trả READY ở bước này. Không suy ra số 0 từ lỗi đọc. Chế độ thụ động không cấp ALLOW. [RQ-01–10](../tests/e2e/test-runtime-request.ts) được kiểm tra riêng, chưa thay cho TC-GR-11–26.
+
+## 17. Runtime Authorization & Controlled Forwarding
+
+GĐ 10.7.4.5 chỉ dùng project Docker `runtime-mock` mới, được `withProject` kiểm tra và dọn dẹp. [Host](../src/services/runtime-session.ts) gọi `runControlledMockV2(tools, plan, context)` với plan gốc chỉ có route và Policy độc lập. Luồng này dùng chung sổ executionId, kiểm tra tiến trình, seed riêng và codec ở mục 11–15. ACTIVATE có chữ ký chọn `mode` bằng `CONTROLLED_MOCK`. Thiếu trường này thì giữ chế độ thụ động ở mục 16. Mọi giá trị khác bị từ chối.
+
+```mermaid
+sequenceDiagram
+    participant H as Host
+    participant R as Fixture Runner
+    participant G as Gateway v2
+    participant B as Mock Backend
+    H->>B: Kiểm tra instance và hai bản ghi rỗng
+    H->>G: Đăng ký và ACTIVATE đã ký cho mock
+    G->>H: READY
+    loop Từng vị trí cho đến khi dừng
+        H->>R: Một tuyến qua stdin riêng
+        R->>G: GET trên socket edge, đóng chiều ghi
+        G->>H: VERIFY với tuyến và nonce mới
+        H->>H: Đọc lại bản duyệt và quyền chủ thể
+        H->>G: DECISION đúng lượt
+        alt Tiêu thụ ALLOW đúng hạn
+            G->>B: GET qua socket backend với evidenceId
+            B->>B: Ghi bằng chứng độc lập
+            B-->>G: HTTP hoặc lỗi
+        else DENY hợp lệ
+            G->>G: Dừng, không gọi Backend
+        end
+        G->>H: REQUEST_RESULT
+        G-->>R: HTTP rỗng
+    end
+    G->>H: COMPLETE hoặc ABORT có chữ ký
+    H->>B: Sau EOF và thoát sạch, so khớp bằng chứng
+```
+
+### Quyền và thời gian
+
+- [Client tổng hợp](../src/isolation/runtime-client.ts) dùng `socket.end(request)` để gửi FIN rồi đọc phản hồi. Gateway dùng `allowHalfOpen: true` và vẫn bắt buộc nhận EOF sau đúng các byte ở mục 16. Client không đóng chiều ghi sẽ hết hạn. Chưa xác nhận client HTTP của Newman đáp ứng hợp đồng này.
+- Sau READY, giữ mốc REGISTER tại Gateway và mốc bắt đầu kích hoạt tại Host. Gateway tính timeout request từ khi nhận socket và giữ chỗ qua xác minh và gọi Backend. Host gọi `begin` và `review(index)` cho từng VERIFY hợp lệ. [Bộ kiểm tra quyền](../src/services/runtime-authorization.ts) đối chiếu lại Policy, Scope, Target, revision, method/path, hạn quyền, Subject Grant và hạn mức. Không dùng lại quyết định cũ.
+- [Gateway](../src/isolation/runtime-forwarding.ts) lấy quyết định đúng phiên, nonce, vị trí và requestKey ra một lần. Tính hai ngân sách ALLOW từ lúc phát VERIFY, kết hợp với hạn socket, phiên và Scope. Chừa 100 ms cho báo kết quả. Ngân sách quá nhỏ làm dừng sớm.
+- Chỉ khi `consume(...) === "ALLOW"` mới mở một GET đến `/ipc/backend/mock.sock`. Gateway dựng lại path từ REGISTER, Host cố định, Connection close và một header bằng chứng. Không chuyển requestKey, body hoặc header của client. Không theo redirect, thử lại, chuyển profile, kết nối lại hoặc dùng Host dự phòng.
+- Theo dõi kênh kể cả khi chờ HTTP. Sai HMAC, phát lại, thêm kết nối lúc đang bận, mất kênh hoặc hết hạn làm dừng xử lý và hủy thao tác đang chờ. Thu hồi hoặc mất kênh sau khi đã gửi request không thể hoàn tác tác động tại Backend.
+
+### Kết quả nội bộ
+
+| Kết quả | backendStatusCode | HTTP rỗng cho fixture | Tiếp theo |
+|---|---|---|---|
+| RESPONSE | 2xx, 4xx hoặc 5xx, gồm cả 403 | Giữ nguyên | Tuyến tiếp hoặc COMPLETE |
+| DENIED | null | 403 | ABORT, không có bằng chứng cho lượt này |
+| REDIRECT_BLOCKED | 3xx | 502, không Location | ABORT |
+| UPSTREAM_ERROR | null | 502 | ABORT |
+| TIMEOUT | null | 504 | ABORT |
+
+Host chỉ trả mảng bất biến gồm `outcome` và `backendStatusCode` sau khi kiểm tra thông điệp cuối, mã HTTP tại client, EOF sạch, mã thoát và bằng chứng mục 16. Mỗi ALLOW phải có đúng một bản ghi theo thứ tự, kể cả khi upstream mất phản hồi. DENY ngay lượt đầu đòi hỏi NO_REQUESTS. Lỗi giao thức, thiếu bằng chứng, sai ID hoặc khác dấu vết đều trả `null`. Không xuất kết quả một phần khi mất bằng chứng. Không thay đổi Execution API, v1 hoặc luồng Newman hiện tại.
+
+Chạy `npm run docker:build` rồi `npm run test:suite -- runtime-forwarding` cho [RF-01–14](../tests/e2e/test-runtime-forwarding.ts). Bộ này tách khỏi nghiệm thu TC-GR-11–24.

@@ -6,8 +6,10 @@ import {
 } from "../isolation/runtime-policy.js";
 import {
   createRuntimeCodecV2, planDigestV2, runtimeHelloV2, type RuntimeBootstrapV2, type RuntimeCodecV2,
+  type RuntimeRegistrationV2, type RuntimeResultV2,
 } from "../isolation/runtime-contract.js";
-import { bounded, pack, textFrame } from "../isolation/control-channel.js";
+import type { BackendRecord } from "../isolation/runtime-evidence.js";
+import { bootstrapMs, bounded, pack, textFrame } from "../isolation/control-channel.js";
 import { withVerifiedProcess, type VerifiedPeer } from "./docker-channel.js";
 import { openBackendEvidence } from "./backend-evidence.js";
 import type { DockerProject } from "../isolation/docker-project.js";
@@ -141,7 +143,7 @@ function reserveV2(plan: ExecutionPlan) {
         validFrom: scope.validFrom, expiresAt: scope.expiresAt, limits, routes,
       });
       if (!host || !registration) throw new Error("INVALID_REGISTRATION");
-      return { host, hello, bootstrap, registration };
+      return { host, hello, bootstrap, registration, routes };
     } catch (error) {
       host?.close();
       throw error;
@@ -227,8 +229,97 @@ export async function checkRuntimeChannelV2(
   }
 }
 
+interface ControlledRun {
+  tools: DockerProject;
+  expected: BackendRecord[];
+  results: RuntimeResultV2[];
+}
+
+// Chỉ dành cho project runtime-mock mới. Không trả frame, ID, URL, lỗi
+// gốc hoặc kết quả một phần khi kênh hay bằng chứng không đáng tin cậy.
+export async function runControlledMockV2(
+  tools: DockerProject, plan: unknown, context: RuntimeContext,
+): Promise<readonly RuntimeResultV2[] | null> {
+  try {
+    if (!eligible(plan, context.policy)) return null;
+    const prepare = reserveV2(plan);
+    const observe = await openBackendEvidence(tools);
+    if (!observe) return null;
+    const run: ControlledRun = { tools, expected: [], results: [] };
+    const code = await withVerifiedProcess(tools, "runtime-mock", peer =>
+      handshake(peer, prepare, plan, context, run));
+    const proof = await observe(run.expected);
+    if (code !== 0 || !run.results.length ||
+        proof !== (run.expected.length ? "MATCH" : "NO_REQUESTS")) return null;
+    return Object.freeze(run.results);
+  } catch {
+    return null;
+  }
+}
+
+async function controlRequests(
+  peer: VerifiedPeer, host: RuntimeCodecV2, routes: RuntimeRegistrationV2["routes"],
+  checks: ReturnType<typeof createRuntimeChecks>, run: ControlledRun,
+) {
+  function budget(request = false) {
+    const ms = Math.floor(Math.min(bootstrapMs + 3000,
+      request ? checks.remaining() : checks.remainingExecution()));
+    if (!(ms > 0) || !checks.matchesHost()) throw new Error("RUNTIME_STOPPED");
+    return ms;
+  }
+  async function read(request = false) {
+    const message = host.decode(textFrame(await peer.read(budget(request))));
+    budget(request);
+    return message;
+  }
+  for (const route of routes) {
+    const { index, requestKey } = route;
+    const record = host.evidence(index);
+    if (!record) throw new Error("NO_EVIDENCE");
+    // Runner chỉ nhận một tuyến qua stdin. Khóa và kênh điều khiển ở ngoài Runner.
+    const client = run.tools.exec("runner", "runtime-client.js", JSON.stringify(route), budget())
+      .catch(() => null);
+    try {
+      const verify = await read();
+      if (verify?.kind !== "VERIFY" || !isDeepStrictEqual(verify.route, route) || !checks.begin()) {
+        throw new Error("INVALID_VERIFY");
+      }
+      const allow = await bounded(budget(true), checks.review(index));
+      const remainingRequestMs = budget(true);
+      const remainingExecutionMs = Math.floor(checks.remainingExecution());
+      const decision = host.encode({
+        kind: "DECISION", nonce: verify.nonce, index, requestKey,
+        decision: allow ? "ALLOW" : "DENY",
+        remainingRequestMs: allow ? Math.min(remainingRequestMs, remainingExecutionMs) : 0,
+        remainingExecutionMs: allow ? remainingExecutionMs : 0,
+      });
+      if (!decision) throw new Error("INVALID_DECISION");
+      await peer.send(pack(decision), budget(true));
+      const result = await read(true);
+      if (result?.kind !== "REQUEST_RESULT") throw new Error("INVALID_RESULT");
+      const { outcome, backendStatusCode } = result;
+      if (allow) run.expected.push(record);
+      const final = outcome !== "RESPONSE" || index + 1 === routes.length;
+      if (final && (await read())?.kind !== (outcome === "RESPONSE" ? "COMPLETE" : "ABORT")) {
+        throw new Error("INVALID_END");
+      }
+      const status = outcome === "RESPONSE" ? backendStatusCode : outcome === "DENIED" ? 403 :
+        outcome === "TIMEOUT" ? 504 : 502;
+      if (await client !== String(status)) throw new Error("CLIENT_MISMATCH");
+      budget();
+      run.results.push(Object.freeze({ outcome, backendStatusCode }));
+      if (final) return;
+    } catch (error) {
+      peer.end();
+      await client;
+      throw error;
+    }
+  }
+}
+
 async function handshake(
   peer: VerifiedPeer, prepare: ReturnType<typeof reserveV2>, plan: ExecutionPlan, context: RuntimeContext,
+  controlled?: ControlledRun,
 ) {
   const controller = new AbortController();
   let host: RuntimeCodecV2 | undefined;
@@ -253,10 +344,12 @@ async function handshake(
   try {
     const seed = randomBytes(32);
     let registration: string;
+    let routes: RuntimeRegistrationV2["routes"];
     try {
       const data = prepare(peer.hello, seed);
       host = data.host;
       registration = data.registration;
+      routes = data.routes;
       await send(canonicalJson(data.bootstrap));
       const material = pack(seed);
       try {
@@ -276,10 +369,12 @@ async function handshake(
     }
     budget();
     const remainingExecutionMs = Math.floor(checks.remainingExecution());
-    await send(host.encode({ kind: "ACTIVATE", remainingExecutionMs }));
+    await send(host.encode({
+      kind: "ACTIVATE", remainingExecutionMs, ...(controlled ? { mode: "CONTROLLED_MOCK" } : {}),
+    }));
     await expect("READY");
-    // Chủ động kết thúc thử nghiệm kênh, chưa xử lý VERIFY.
-    await send(host.encode({ kind: "ABORT" }));
+    if (controlled) await controlRequests(peer, host, routes, checks, controlled);
+    else await send(host.encode({ kind: "ABORT" }));
   } finally {
     controller.abort();
     host?.close();

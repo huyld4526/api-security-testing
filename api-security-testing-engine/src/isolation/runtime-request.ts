@@ -34,11 +34,19 @@ export function matchesRuntimeRequest(plan: RuntimeRegistrationV2, index: number
 
 export type RequestCheck = "READING" | "REJECTED" | "CONCURRENT" | "TIMEOUT" | "MATCHED" | "EXHAUSTED";
 
-// Một vị trí duy nhất được giữ ngay khi accept. Không có RESPONSE ở
-// GĐ 10.7.4.4 nên không được nhảy đến tuyến thứ hai, kể cả khi MATCHED.
+export interface MatchedRequest {
+  index: number;
+  remaining(): number;
+  reply(status: number, advance: boolean): void;
+}
+
+// Giữ chỗ từ lúc accept đến khi gửi REQUEST_RESULT. Chế độ kiểm tra
+// thụ động không có callback, luôn đóng ngay sau lần thử đầu tiên.
 export function createRuntimeIngress(
   plan: RuntimeRegistrationV2, budget: () => number, record: (status: RequestCheck) => void,
+  onMatch?: (request: MatchedRequest) => void,
 ) {
+  let index = 0;
   let used = false;
   let closed = false;
   let pending: Socket | undefined;
@@ -58,7 +66,7 @@ export function createRuntimeIngress(
     socket.on("error", () => {
       if (pending === socket) finish("REJECTED");
     });
-    if (closed || used) {
+    if (closed || pending || (used && !onMatch) || index >= plan.routes.length) {
       if (pending) finish("CONCURRENT");
       else if (!closed) record("EXHAUSTED");
       closed = true;
@@ -85,13 +93,28 @@ export function createRuntimeIngress(
       offset += chunk.copy(buffer, offset);
       const bytes = buffer.subarray(0, offset);
       if (bytes.indexOf(terminator, start) < 0) return;
-      matched = matchesRuntimeRequest(plan, 0, bytes);
+      matched = matchesRuntimeRequest(plan, index, bytes);
       if (!matched) finish("REJECTED");
     });
     // Fixture đóng chiều ghi. Mọi byte sau CRLF CRLF, kể cả ở chunk
     // tiếp theo, đều bị từ chối trước khi xác nhận khớp.
     socket.once("end", () => {
-      if (pending === socket) finish(!(remaining() > 0) ? "TIMEOUT" : matched ? "MATCHED" : "REJECTED");
+      if (pending !== socket) return;
+      if (!(remaining() > 0)) return finish("TIMEOUT");
+      if (!matched || !onMatch) return finish(matched ? "MATCHED" : "REJECTED");
+      buffer.fill(0);
+      record("MATCHED");
+      onMatch({
+        index, remaining,
+        reply(status, advance) {
+          if (pending !== socket || !socket.writable || !(remaining() > 0)) throw new Error("EDGE_CLOSED");
+          clearTimeout(timer);
+          pending = undefined;
+          if (advance) index++;
+          else closed = true;
+          socket.end("HTTP/1.1 " + status + " Mock\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        },
+      });
     });
     socket.once("close", () => {
       if (pending === socket) finish("REJECTED");

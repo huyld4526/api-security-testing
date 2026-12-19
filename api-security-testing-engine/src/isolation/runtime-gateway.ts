@@ -7,6 +7,7 @@ import { bootstrapMs, bounded, frames, metadata, pack, receive, textFrame, write
 import { createRuntimeCodecV2, runtimeBootstrapV2, runtimeHelloV2, type RuntimeCodecV2 } from "./runtime-contract.js";
 import { canonicalJson } from "./runtime-policy.js";
 import { createRuntimeIngress } from "./runtime-request.js";
+import { createControlledIngress } from "./runtime-forwarding.js";
 
 function claimRuntime() {
   checkSandbox();
@@ -37,7 +38,7 @@ async function run() {
   });
 
   let ingress: ReturnType<typeof createRuntimeIngress> | undefined;
-  const server = createServer(socket => {
+  const server = createServer({ allowHalfOpen: true }, socket => {
     if (ingress && !stopped) return ingress.accept(socket);
     socket.on("error", () => socket.destroy());
     socket.destroy();
@@ -102,6 +103,14 @@ async function run() {
     if (activation?.kind !== "ACTIVATE") throw new Error("CONTROL_ACTIVATE");
     deadline = Math.min(deadline, registeredAt + activation.remainingExecutionMs);
     await send(codec.encode({ kind: "READY" }));
+    if (activation.mode === "CONTROLLED_MOCK") {
+      // Hết giai đoạn bootstrap. Không đặt lại mốc REGISTER hoặc hạn Scope.
+      deadline = registeredAt + activation.remainingExecutionMs;
+      const controlled = createControlledIngress(plan, codec, budget, send, stop);
+      ingress = controlled;
+      await controlled.run(reader);
+      return;
+    }
     ingress = createRuntimeIngress(plan, budget, status => {
       // Dấu kiểm tra cục bộ, không có khóa, tuyến hay dữ liệu Runner.
       // Chỉ Backend mới có thể xác nhận số request thực nhận.

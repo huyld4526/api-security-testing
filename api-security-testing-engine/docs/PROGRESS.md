@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.4 trên nền `0aa3074`. Kiểm tra request và bằng chứng Backend **10/10**. Chưa cấp ALLOW hoặc chuyển tiếp HTTP v2. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.5 trên nền `3437b2d`. Chuyển tiếp có kiểm soát qua socket Unix đến Mock Backend, RF **14/14**. Chưa nghiệm thu toàn bộ GĐ 10.7.4. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
 **Mốc lịch sử** · GĐ 9 đạt 230/230 và GĐ 10.2 đạt 236/236 trên mock. GĐ 10.5 đạt 250/250 cục bộ, dự kiến 266 ca đầy đủ. GĐ 10.6 đã chạy lại đủ 266 ca này cùng 13 ca mới. Các lượt chạy riêng không cộng lặp vào tổng.
 
@@ -20,8 +20,9 @@ Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.4 trên nền `0a
 - [x] 10.7.4.1 · [Runtime Contract & Key Binding v2](TARGET-CONTRACT.md#13-runtime-contract--key-binding-v2) trong bộ nhớ theo phương án B. RC-01–07 đạt 7/7.
 - [x] 10.7.4.2 · [Gateway Runtime Process & Lifecycle](TARGET-CONTRACT.md#14-gateway-runtime-process--lifecycle). RL-01–06 đạt 6/6, HELLO v2 và một chủ socket, chưa chuyển tiếp HTTP v2.
 - [x] 10.7.4.3 · [Host Control Channel Integration](TARGET-CONTRACT.md#15-host-control-channel-integration). HC-01–09 đạt 9/9. Dừng ở READY, đóng kênh thử nghiệm, chưa mở HTTP v2.
-- [x] 10.7.4.4 · [Gateway Request Enforcement & Backend Evidence](TARGET-CONTRACT.md#16-gateway-request-enforcement--backend-evidence). RQ-01–10 đạt 10/10. Chờ người dùng nghiệm thu.
-- [ ] 10.7.4.5–10.7.4.6 · Xác minh quyền, chuyển tiếp có kiểm soát và hồi quy tích hợp trên mock. TC-GR-11–24 chưa nghiệm thu.
+- [x] 10.7.4.4 · [Gateway Request Enforcement & Backend Evidence](TARGET-CONTRACT.md#16-gateway-request-enforcement--backend-evidence). RQ-01–10 đạt 10/10. Đã nghiệm thu tại `3437b2d`.
+- [x] 10.7.4.5 · [Runtime Authorization & Controlled Forwarding](TARGET-CONTRACT.md#17-runtime-authorization--controlled-forwarding). RF-01–14 đạt 14/14 trên Docker mock. Chờ người dùng nghiệm thu.
+- [ ] 10.7.4.6 · Hồi quy tích hợp và kiểm thử lỗi. TC-GR-11–24 chưa nghiệm thu.
 - [ ] 10.7.5 · Nghiệm thu bằng chứng độc lập và cleanup. TC-GR-25–26 chưa triển khai.
 - [ ] 10.8–10.9 · Phê duyệt riêng mô hình kết nối, kiểm chứng cô lập và bằng chứng phía nhận trên mock.
 - [ ] 10.10–10.11 · Chỉ thử kết nối lab sau cấp phép riêng, hồi quy và nghiệm thu GĐ 10.
@@ -1295,3 +1296,48 @@ git diff --check
 ```
 
 **Giới hạn** · Fixture phải đóng chiều ghi sau header để kiểm tra byte thừa. Chưa xác minh tương thích với HTTP client của Newman. Chưa tích hợp vào Runner hoặc API, chưa mở đường mạng mới. Không chạy `npm test` hoặc `npm run test:all`. Không cộng RQ vào mốc 296 ca lịch sử hoặc TC-GR-11–26. Dừng chờ nghiệm thu trước GĐ 10.7.4.5.
+
+## GĐ 10.7.4.5 · Runtime Authorization & Controlled Forwarding
+
+Baseline `3437b2d`. [Host](../src/services/runtime-session.ts) chọn chế độ trên ACTIVATE đã ký, kiểm tra lại quyền cho từng VERIFY và đối chiếu phản hồi fixture với REQUEST_RESULT cùng hai bản ghi tại Backend. [Gateway](../src/isolation/runtime-forwarding.ts) chỉ chuyển tiếp sau khi nhận và tiêu thụ ALLOW còn hạn. Xem [luồng và điều kiện kết thúc](TARGET-CONTRACT.md#17-runtime-authorization--controlled-forwarding).
+
+**Đóng chiều ghi** · Đã kiểm chứng FIN rồi nhận HTTP 200 qua socket Unix trong image cục bộ cô lập trước khi bật chuyển tiếp. [Client tổng hợp](../src/isolation/runtime-client.ts) đóng chiều ghi sau header, Gateway giữ chiều phản hồi mở. RF-01 kiểm tra lại trên hai socket thật của project. Giữ kiểm tra EOF để phát hiện byte thừa.
+
+| [Kiểm tra Docker mock](../tests/e2e/test-runtime-forwarding.ts) | Bằng chứng và kết quả |
+|---|---|
+| RF-01 | PASS · Ba lần gọi đúng thứ tự, gồm hai GET cùng path có ID riêng, 403 Backend vẫn là RESPONSE |
+| RF-02 | PASS · Scope bị thu hồi giữa phiên, Backend chỉ nhận lần đầu |
+| RF-03 | PASS · Subject Grant bị thu hồi sau kích hoạt, DENIED và 0 lượt tại Backend |
+| RF-04 | PASS · Chặn 302, không gọi landing hoặc thực thi tuyến tiếp |
+| RF-05 | PASS · Upstream ngắt phản hồi, một lượt tại Backend, không thử lại |
+| RF-06 | PASS · Upstream chậm bị hủy, TIMEOUT rồi ABORT, một lượt tại Backend |
+| RF-07 | PASS · Nguồn trả sau hạn, 0 lượt tại Backend |
+| RF-08 | PASS · Nguồn không khả dụng, DENIED và 0 lượt tại Backend |
+| RF-09 | PASS · Làm hỏng bản ghi trong tmpfs riêng sau lần gửi đầu, Host trả null |
+| RF-10–14 | PASS từng ca · Quyết định trùng trong cùng lượt, sai HMAC, kết nối đồng thời, EOF sau VERIFY và thiếu ngân sách. Mỗi phiên đều xác minh NO_REQUESTS độc lập |
+
+**Nghiệm thu theo phạm vi** · 76/76 kiểm tra thuộc bảy bộ đã chạy. Typecheck, Build, Docker Build và `git diff --check` đạt. Mỗi bộ Docker đều qua kiểm tra mạng trước khi chạy. Docker Linux 29.1.3 có 0 container và 0 volume thử nghiệm trước và sau. Không tính lại các lần kiểm tra cô lập mạng hoặc phép thử FIN vào tổng.
+
+| Bộ | Kết quả |
+|---|---:|
+| gateway-runtime | 10/10 |
+| runtime-contract | 7/7 |
+| runtime-request | 10/10 |
+| runtime-forwarding | 14/14 |
+| runtime-channel | 9/9 |
+| runtime-lifecycle | 6/6 |
+| runtime-enforcement với Docker, v1 | 20/20 |
+
+```bash
+npm run typecheck && npm run build && npm run docker:build &&
+npm run test:suite -- gateway-runtime &&
+npm run test:suite -- runtime-contract &&
+npm run test:suite -- runtime-request &&
+npm run test:suite -- runtime-forwarding &&
+npm run test:suite -- runtime-channel &&
+npm run test:suite -- runtime-lifecycle &&
+npm run test:suite -- runtime-enforcement --docker &&
+git diff --check
+```
+
+**Phạm vi** · Không thay đổi v1, Docker Isolation, Newman, API hay quyền kết nối. Chưa xác minh tương thích với client HTTP của Newman. Quyền được kiểm tra trước từng lượt, không thể hoàn tác một request Backend đã nhận. Chưa chạy `npm test` hoặc Full Regression. Không cộng RF vào baseline 296 hay nghiệm thu TC-GR-11–26. Chờ xác nhận trước GĐ 10.7.4.6.

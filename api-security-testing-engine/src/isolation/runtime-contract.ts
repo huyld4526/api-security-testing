@@ -47,7 +47,8 @@ const result = z.strictObject({
   outcome: z.enum(["RESPONSE", "REDIRECT_BLOCKED", "UPSTREAM_ERROR", "TIMEOUT", "DENIED"]),
   backendStatusCode: z.int().min(100).max(599).nullable(),
 }).refine(r => {
-  if (r.outcome === "RESPONSE") return r.backendStatusCode !== null;
+  if (r.outcome === "RESPONSE") return r.backendStatusCode !== null &&
+    r.backendStatusCode >= 200 && (r.backendStatusCode < 300 || r.backendStatusCode >= 400);
   if (r.outcome === "REDIRECT_BLOCKED") {
     return r.backendStatusCode !== null && r.backendStatusCode >= 300 && r.backendStatusCode < 400;
   }
@@ -57,7 +58,10 @@ const result = z.strictObject({
 const message = z.discriminatedUnion("kind", [
   registration,
   z.strictObject({ ...gateway, kind: z.literal("REGISTERED") }),
-  z.strictObject({ ...host, kind: z.literal("ACTIVATE"), remainingExecutionMs: executionMs.positive() }),
+  z.strictObject({
+    ...host, kind: z.literal("ACTIVATE"), remainingExecutionMs: executionMs.positive(),
+    mode: z.literal("CONTROLLED_MOCK").optional(),
+  }),
   z.strictObject({ ...gateway, kind: z.literal("READY") }),
   z.strictObject({ ...gateway, kind: z.literal("VERIFY"), nonce: hash, route }),
   decision, result,
@@ -66,6 +70,8 @@ const message = z.discriminatedUnion("kind", [
 ]);
 const envelope = strictBoundedJson.pipe(z.strictObject({ message, integrityTag: hash }));
 type Message = z.infer<typeof message>;
+export type RuntimeDecisionV2 = z.infer<typeof decision>;
+export type RuntimeResultV2 = Pick<z.infer<typeof result>, "outcome" | "backendStatusCode">;
 type Role = Message["from"];
 
 export interface RuntimeCodecV2 {
