@@ -1,22 +1,13 @@
 import assert from "node:assert/strict";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
-import { origin } from "../../src/isolation/contract.js";
 import { pack, textFrame } from "../../src/isolation/control-channel.js";
-import { createRuntimeCodecV2, planDigestV2 } from "../../src/isolation/runtime-contract.js";
+import { createRuntimeCodecV2 } from "../../src/isolation/runtime-contract.js";
 import { canonicalJson } from "../../src/isolation/runtime-policy.js";
 import { createExecutionPlan } from "../../src/services/execution-plan.js";
 import { checkRuntimeChannelV2 } from "../../src/services/runtime-session.js";
 import { checkSurfaces, withRuntimeGateway, type ControlPeer } from "../fixtures/docker-channel.js";
 import { integratedExample, postmanItem } from "../fixtures/integrated-input.js";
-import { checkOwner, refused, runnerProbe, scenario } from "../fixtures/runtime-gateway.js";
-
-function windowUtc() {
-  const now = Date.now();
-  return {
-    validFrom: new Date(now - 60_000).toISOString(),
-    expiresAt: new Date(now + 300_000).toISOString(),
-  };
-}
+import { bootstrap, checkOwner, refused, runnerProbe, scenario, windowUtc } from "../fixtures/runtime-gateway.js";
 
 async function example() {
   const f = integratedExample();
@@ -81,20 +72,6 @@ scenario("HC-03 · hết deadline khi chờ nguồn, không sử dụng kết qu
 
 // Host tổng hợp chỉ dùng để gửi frame lỗi tới tiến trình Gateway thật.
 // Không thay thế nguồn phê duyệt hoặc truyền transport giả vào Host của Engine.
-function bootstrap(peer: ControlPeer) {
-  const routes = [{ index: 0, requestKey: randomUUID(), method: "GET", origin, path: "/api", query: "" }];
-  const policyBinding = randomBytes(32).toString("hex");
-  const init = {
-    kind: "BOOTSTRAP", version: 2, sessionId: randomUUID(), executionId: randomUUID(),
-    challenge: peer.challenge, planDigest: planDigestV2(policyBinding, routes),
-  };
-  const registration = {
-    kind: "REGISTER", routes, policyBinding, origin, ...windowUtc(),
-    limits: { maxRequests: 1, requestTimeoutMs: 3000, executionTimeoutMs: 15_000 },
-  };
-  return { init, registration };
-}
-
 async function rejects(peer: ControlPeer) {
   await assert.rejects(peer.read(), /CONTROL_(EOF|CLOSED)/);
   await assert.rejects(peer.send(pack("{}")), /CONTROL_CLOSED/);

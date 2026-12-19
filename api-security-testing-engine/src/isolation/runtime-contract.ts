@@ -3,7 +3,8 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { MAX_INPUT_BYTES, strictBoundedJson } from "../validators/input-limits.js";
 import { helloSchema } from "./control-channel.js";
-import { limits, maxRequests } from "./plan.js";
+import { limits, maxRequests, routeFingerprint } from "./plan.js";
+import type { BackendRecord } from "./runtime-evidence.js";
 import { canonicalJson, registrationFields, runtimeBindingSchema, validRegistration } from "./runtime-policy.js";
 
 // V2 dùng challenge duy nhất từ HELLO. Xác minh danh tính tiến trình là
@@ -33,6 +34,7 @@ const requestMs = z.int().min(0).max(limits.request).refine(n => !Object.is(n, -
 const registration = z.strictObject({ ...host, ...registrationFields.shape })
   .refine(validRegistration)
   .refine(data => planDigestV2(data.policyBinding, data.routes) === data.planDigest);
+export type RuntimeRegistrationV2 = z.infer<typeof registration>;
 const decision = z.strictObject({
   ...host, kind: z.literal("DECISION"), ...pending, decision: z.enum(["ALLOW", "DENY"]),
   remainingRequestMs: requestMs, remainingExecutionMs: executionMs,
@@ -69,6 +71,7 @@ type Role = Message["from"];
 export interface RuntimeCodecV2 {
   encode(body: unknown): string | null;
   decode(frame: unknown): Message | null;
+  evidence(index: number): BackendRecord | null;
   close(): void;
 }
 
@@ -151,11 +154,16 @@ export function createRuntimeCodecV2(
       .update(canonicalJson(init.data)).digest();
     let sent = 0;
     let received = 0;
+    let records: BackendRecord[] = [];
     const accept = transcript();
 
     function close() {
+      records = [];
       channelKey?.fill(0);
       channelKey = undefined;
+    }
+    function evidence(index: number) {
+      return Number.isSafeInteger(index) ? records[index] ?? null : null;
     }
     function reject() { close(); return null; }
     function tag(key: Buffer, data: Message) {
@@ -164,6 +172,17 @@ export function createRuntimeCodecV2(
     }
     function advance(data: Message) {
       if (!accept(data)) return false;
+      if (data.kind === "REGISTER") {
+        // Hai đầu tính độc lập từ đúng phiên và vị trí đã xác thực.
+        // Không đưa requestKey vào Backend hoặc thay đổi frame v2.
+        const key = channelKey;
+        if (!key) return false;
+        records = data.routes.map(({ index, requestKey, method, path }) => Object.freeze({
+          evidenceId: createHmac("sha256", key).update("vnpt/runtime/v2/EVIDENCE\n")
+            .update(canonicalJson({ ...bound, index, requestKey })).digest("hex"),
+          fingerprint: routeFingerprint(method, path),
+        }));
+      }
       if (data.kind === "ABORT" || data.kind === "COMPLETE") close();
       return true;
     }
@@ -198,7 +217,7 @@ export function createRuntimeCodecV2(
         return data;
       } catch { return reject(); }
     }
-    return Object.freeze({ encode, decode, close });
+    return Object.freeze({ encode, decode, evidence, close });
   } catch {
     channelKey?.fill(0);
     return null;

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { edgeSocket, manifest } from "../../src/isolation/contract.js";
+import { edgeSocket, manifest, origin } from "../../src/isolation/contract.js";
 import { dockerProject, type DockerProject } from "../../src/isolation/docker-project.js";
 import { withProject } from "../../src/isolation/execution.js";
-import { identifyGateway } from "./docker-channel.js";
+import { planDigestV2 } from "../../src/isolation/runtime-contract.js";
+import { identifyGateway, type ControlPeer } from "./docker-channel.js";
 import { checkCleanup } from "./docker-state.js";
 
 const runtimeFile = "dist/isolation/runtime-gateway.js";
@@ -85,4 +87,27 @@ export function scenario(name: string, run: (tools: DockerProject, id: string) =
       assert(await tools.docker("exec", backend, "cat", "/tmp/counts.json") === "[]");
     });
   }));
+}
+
+export function windowUtc() {
+  const now = Date.now();
+  return {
+    validFrom: new Date(now - 60_000).toISOString(),
+    expiresAt: new Date(now + 300_000).toISOString(),
+  };
+}
+
+export function bootstrap(peer: Pick<ControlPeer, "challenge">, repeat = false) {
+  const routes = [{ index: 0, requestKey: randomUUID(), method: "GET", origin, path: "/api", query: "" }];
+  if (repeat) routes.push({ ...routes[0], index: 1, requestKey: randomUUID() });
+  const policyBinding = randomBytes(32).toString("hex");
+  const init = {
+    kind: "BOOTSTRAP", version: 2, sessionId: randomUUID(), executionId: randomUUID(),
+    challenge: peer.challenge, planDigest: planDigestV2(policyBinding, routes),
+  };
+  const registration = {
+    kind: "REGISTER", routes, policyBinding, origin, ...windowUtc(),
+    limits: { maxRequests: routes.length, requestTimeoutMs: 3000, executionTimeoutMs: 15_000 },
+  };
+  return { init, registration };
 }

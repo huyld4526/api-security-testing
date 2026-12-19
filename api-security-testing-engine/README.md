@@ -174,15 +174,16 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 |`npm run test:suite -- runtime-contract`|7 kiểm tra RC-01–07 ngoại tuyến về hợp đồng v2, khóa và ràng buộc phiên. Không cần Docker|
 |`npm run test:suite -- runtime-lifecycle`|Docker Linux cục bộ, kiểm tra mạng rồi chạy RL-01–06 về tiến trình, socket và dừng phiên v2|
 |`npm run test:suite -- runtime-channel`|Docker Linux cục bộ, kiểm tra mạng rồi chạy HC-01–09 về kênh Host, xác minh quyền và kết thúc phiên sau READY|
+|`npm run test:suite -- runtime-request`|10 nhóm RQ kiểm tra HTTP đầu vào và đối chiếu bằng chứng độc lập trên Docker mock, chưa chuyển tiếp v2|
 |`npm run test:unit`|5 bộ unit|
 |`npm run test:integration`|7 bộ tích hợp ở chế độ cục bộ, gồm preflight|
 |`npm run test:suite -- input`|Một bộ theo tên, thay input bằng tên ở bảng dưới|
 |`npm run test:suite -- execution-api --docker`|Kiểm tra mạng rồi chạy bộ chỉ định với Docker|
 |`npm run test:network`|Chỉ kiểm chứng mạng, Gateway dừng và bộ đếm mock|
-|`npm run test:docker`|Kiểm tra mạng, fixture cố định, 4 bộ hỗn hợp có Docker, docker-channel, runtime-lifecycle và runtime-channel|
+|`npm run test:docker`|Kiểm tra mạng, fixture cố định, 4 bộ hỗn hợp có Docker, docker-channel, runtime-lifecycle, runtime-channel và runtime-request|
 |`npm run test:regression`|Hồi quy GĐ 0–8, gồm Docker, không đếm trùng phần cục bộ|
 |`npm run test:e2e`|Build, kiểm chứng mạng rồi chạy riêng luồng Portal mock|
-|`npm run test:all`|Build, hồi quy, E2E Portal trên mock, sáu bộ ngoại tuyến GĐ 10.2–10.7.2 và PoC Docker Control Channel. Kiểm tra riêng hợp đồng, vòng đời và kênh Host v2 sau mốc 296|
+|`npm run test:all`|Build, hồi quy, E2E Portal trên mock, sáu bộ ngoại tuyến GĐ 10.2–10.7.2 và PoC Docker Control Channel. Kiểm tra riêng hợp đồng, vòng đời, kênh Host và kiểm tra request v2 sau mốc 296|
 |`npm run test:crapi`|Chỉ kiểm tra tĩnh input, bảo toàn JSON và preflight của crAPI cục bộ|
 |`npm run test:all -- --crapi`|Toàn bộ quy trình, chỉ đổi fixture ở ba bài tĩnh kể trên|
 
@@ -190,7 +191,7 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 |---|---|
 |scope, collection-cases, input, variable-resolver, postman-validation|Unit|
 |approval-source, target-validator, scope-policy-validator, input-integration, execution-plan, gateway-runtime|Ngoại tuyến, chỉ dùng dữ liệu tổng hợp|
-|docker-channel, runtime-lifecycle, runtime-channel|Chỉ Docker, không thêm `--docker`. Cần `npm run docker:build` trước khi chạy|
+|docker-channel, runtime-lifecycle, runtime-channel, runtime-request|Chỉ Docker, không thêm `--docker`. Cần `npm run docker:build` trước khi chạy|
 |runtime-contract|Ngoại tuyến, fixture tổng hợp trong bộ nhớ, không tạo tiến trình Docker|
 |collection, scope-gateway, newman-gateway|Tích hợp cục bộ|
 |runtime-enforcement, newman-normalizer, result-sanitizer, execution-api|Cục bộ hoặc thêm `--docker`|
@@ -211,11 +212,13 @@ Mặc định ba bài tĩnh dùng fixture tổng hợp mô phỏng số lượng
 
 [Runtime Contract & Key Binding GĐ 10.7.4.1](docs/TARGET-CONTRACT.md#13-runtime-contract--key-binding-v2) chuẩn bị phương án B. Host dùng khóa riêng để ràng buộc Policy với challenge của HELLO. Từ đó hai đầu mô phỏng tính khóa kênh bằng seed riêng và BOOTSTRAP. Phiên mô phỏng trong bộ nhớ dừng ở đăng ký. Các luồng HTTP và API hiện tại giữ nguyên.
 
-[Gateway Runtime Process & Lifecycle GĐ 10.7.4.2](docs/TARGET-CONTRACT.md#14-gateway-runtime-process--lifecycle) dùng chế độ nội bộ `runtime-mock` trong bộ kiểm thử. Supervisor tạo manifest rỗng để Compose kiểm tra sức khỏe. Tiến trình Docker Exec duy nhất giữ socket Unix và gửi HELLO v2. Mọi kết nối từ Runner đều bị đóng trước khi đọc HTTP.
+[Gateway Runtime Process & Lifecycle GĐ 10.7.4.2](docs/TARGET-CONTRACT.md#14-gateway-runtime-process--lifecycle) dùng chế độ nội bộ `runtime-mock` trong bộ kiểm thử. Supervisor tạo manifest rỗng để Compose kiểm tra sức khỏe. Tiến trình Docker Exec duy nhất giữ socket Unix và gửi HELLO v2. Trước READY, mọi kết nối từ Runner đều bị đóng ngay.
 
 [Host Control Channel Integration GĐ 10.7.4.3](docs/TARGET-CONTRACT.md#15-host-control-channel-integration) kiểm tra phiên Docker thật với dữ liệu tổng hợp. Host xác minh tiến trình, gửi BOOTSTRAP, seed nhị phân riêng và REGISTER qua stdin. Sau REGISTERED, Host đọc lại quyền trước khi gửi ACTIVATE. Gateway trả READY. Host kết thúc ngay bằng ABORT có HMAC và đóng stdin. Không có quyền chuyển tiếp, kể cả sau READY. Mỗi lần thử cần project mới. Không ghi lại kênh điều khiển.
 
-### Nghiệm thu từ bản clone có đủ file GĐ 10.7.4.3
+[Gateway Request Enforcement & Backend Evidence GĐ 10.7.4.4](docs/TARGET-CONTRACT.md#16-gateway-request-enforcement--backend-evidence) kiểm tra GET tổng hợp sau READY. Dù khớp kế hoạch, Gateway vẫn đóng kết nối và không chuyển tiếp. Host chỉ xác nhận kênh sạch khi đọc được bằng chứng rỗng của đúng Backend. Bộ `runtime-request` có đối chứng dương riêng trong container Backend, tách khỏi các ca kiểm tra chặn request.
+
+### Nghiệm thu từ bản clone có đủ file GĐ 10.7.4.4
 
 ```bash
 export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
@@ -226,7 +229,7 @@ npm run test:all
 
 Kỳ vọng `npm test` đạt 273 ca (214 + 6 + 7 + 11 + 12 + 13 + 10). `npm run test:regression` có 227 ca GĐ 0–8, gồm các ca Docker. `npm run test:all` kiểm tra mốc 230 ca (227 + 3 E2E Portal) rồi thêm 59 ca ngoại tuyến. Sau khi đối chiếu 289 ca cũ, cộng riêng 7 ca TC-CC để đạt 296 ca. Xem [các lượt đã chạy](docs/PROGRESS.md). Không cộng lại lượt cục bộ. Preflight 49/49, kiểm tra mạng và 5 assertion cố định được ghi riêng. Thiếu Docker hoặc image khi chọn bộ Docker phải dừng kiểm thử.
 
-`npm test` và `npm run test:all` còn yêu cầu dòng `PASS runtime-contract 7/7`. `npm run test:all` và `npm run test:docker` còn kiểm tra `PASS runtime-lifecycle 6/6` và `PASS runtime-channel 9/9`. `PASS total` của `npm test` và `npm run test:all` vẫn đếm 273 và 296 ca đã nghiệm thu. Chưa có TC-GR-11–26.
+`npm test` và `npm run test:all` còn yêu cầu dòng `PASS runtime-contract 7/7`. `npm run test:all` và `npm run test:docker` còn kiểm tra `PASS runtime-lifecycle 6/6`, `PASS runtime-channel 9/9` và `PASS runtime-request 10/10`. `PASS total` của `npm test` và `npm run test:all` vẫn đếm 273 và 296 ca đã nghiệm thu. Chưa có TC-GR-11–26.
 
 Kiểm tra chỉ đọc trước và sau khi chạy. Khi không có phiên khác, cả bốn danh sách phải trống.
 

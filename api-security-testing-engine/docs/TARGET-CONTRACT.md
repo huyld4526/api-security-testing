@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10.1–10.7.4.3 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Hợp đồng v2 được kiểm tra trong bộ nhớ. Docker mock kiểm tra bắt tay đến READY và đóng kênh v2. Chưa tích hợp nguồn cấp quyền thật, API mới, chuyển tiếp HTTP v2 hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
+**GĐ 10.1–10.7.4.4 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Hợp đồng v2 được kiểm tra trong bộ nhớ. Docker mock kiểm tra bắt tay, đối chiếu request sau READY và xác minh bằng chứng tại Backend. Chưa tích hợp nguồn cấp quyền thật, API mới, chuyển tiếp HTTP v2 hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -737,7 +737,7 @@ GĐ 10.7.4.2 kiểm tra phương án B trên Docker Linux cục bộ. Chỉ bộ
 1. [Supervisor](../src/isolation/gateway.ts) kiểm tra sandbox và yêu cầu thư mục edge trống. Nó tạo vé dùng một lần chứa PID trong tmpfs riêng của Gateway và ghi `[]` vào `plan.json` cho healthcheck. Supervisor không mở socket. Giới hạn sống của container vẫn là 180 giây.
 2. [Host](../src/services/docker-channel.ts) kiểm tra project, service, image, lệnh, lần khởi động và cấu hình cô lập trước khi dùng `docker exec -i` không TTY. [Tiến trình runtime](../src/isolation/runtime-gateway.ts) nhận vé bằng thao tác đổi tên nguyên tử, kiểm tra lệnh của supervisor, manifest và yêu cầu socket chưa tồn tại. Không xóa socket cũ để chiếm chỗ.
 3. Sau khi listen trên `/ipc/edge/gateway.sock`, tiến trình mở đầu bằng `HELLO` theo schema v2 qua stdout riêng. Host kiểm tra lại container, PID, lệnh và thời điểm khởi động trong `/proc`. Host đối chiếu thêm inode socket với descriptor của tiến trình. Không ghi frame hoặc challenge vào log.
-4. Socket đóng ngay mọi kết nối, không đọc HTTP hay mở kết nối Backend. Healthcheck và HELLO chưa xác nhận READY. Các kiểm tra riêng RL dừng ở HELLO hoặc gửi dữ liệu sai.
+4. Trước READY, socket đóng ngay mọi kết nối. Sau READY, xem mục 16. Healthcheck và HELLO chưa xác nhận READY. Các kiểm tra riêng RL dừng ở HELLO hoặc gửi dữ liệu sai.
 
 | Sự kiện | Kết quả |
 |---|---|
@@ -784,4 +784,40 @@ Host giữ giới hạn 10 giây từ lúc mở Docker Exec qua xác minh danh t
 
 Gateway kiểm tra cửa sổ UTC của REGISTER, không chấp nhận đồng hồ lùi. Gateway tính hạn cục bộ từ trước khi gửi REGISTERED và chỉ rút ngắn theo ACTIVATE. Cách tính này có thể từ chối sớm khi việc đọc nguồn chậm. Không dùng chung mốc thời gian đơn điệu giữa hai tiến trình.
 
-[HC-01–09](../tests/e2e/test-runtime-channel.ts) dùng dữ liệu tổng hợp và bằng chứng riêng của Backend. Tiếp tục giả định Host, Docker daemon, CLI và image cục bộ đáng tin cậy. HMAC bảo vệ tính toàn vẹn, không mã hóa kênh hoặc bảo đảm xóa mọi bản sao bộ nhớ. READY chưa xử lý VERIFY, DECISION, request HTTP hay kết quả Newman. Không cộng HC vào TC-GR-11–26.
+[HC-01–09](../tests/e2e/test-runtime-channel.ts) dùng dữ liệu tổng hợp và bằng chứng riêng của Backend. Tiếp tục giả định Host, Docker daemon, CLI và image cục bộ đáng tin cậy. HMAC bảo vệ tính toàn vẹn, không mã hóa kênh hoặc bảo đảm xóa mọi bản sao bộ nhớ. READY chưa cấp quyền HTTP. Chưa tích hợp VERIFY, DECISION hay kết quả Newman. Không cộng HC vào TC-GR-11–26.
+
+## 16. Gateway Request Enforcement & Backend Evidence
+
+Phạm vi GĐ 10.7.4.4 là project `runtime-mock` độc lập, chưa nối Newman hoặc API. [Gateway Runtime](../src/isolation/runtime-gateway.ts) chỉ bật [kiểm tra đầu vào](../src/isolation/runtime-request.ts) sau ACTIVATE hợp lệ và gửi xong READY. Chỉ dùng REGISTER đã qua kiểm tra schema, digest, HMAC, thứ tự và ràng buộc phiên của mục 13.
+
+### HTTP từ fixture Runner
+
+- Mỗi socket Unix dùng một GET HTTP/1.1. Đối chiếu trực tiếp request-target dạng path với đúng byte của path đã duyệt. Không chuẩn hóa lại, không chấp nhận URL tuyệt đối, query kể cả dấu `?` rỗng, fragment hay đường dẫn tương đương sau giải mã.
+- Origin logic bị cố định ở `http://127.0.0.1:30080`. Yêu cầu đúng ba header, mỗi tên xuất hiện một lần, không phân biệt hoa thường. `Host` phải là `127.0.0.1:30080`, `x-engine-request-id` đúng requestKey ở vị trí cần kiểm tra và `Connection` là `close`. Dùng một khoảng trắng sau dấu hai chấm. Không có header nghiệp vụ, mã bằng chứng, Content-Length, Transfer-Encoding hoặc body.
+- Đây là định dạng hẹp dành riêng cho fixture. Tối đa `MAX_RESOLVED_BYTES + 512` byte cho toàn bộ dữ liệu. Fixture đóng chiều ghi sau dòng trống CRLF. Chỉ khi nhận EOF đúng hạn mới xác nhận MATCHED. Byte dư, body đến trong chunk sau hoặc request thứ hai trên cùng socket đều bị từ chối. Chưa xác minh khả năng tương thích với HTTP client của Newman.
+- Giữ chỗ ngay khi nhận socket, trước khi chờ dữ liệu. Hai kết nối đồng thời làm hủy cả hai. Deadline đọc là giới hạn nhỏ nhất giữa ngân sách kênh, phiên, hạn Scope và timeout request tính từ lúc giữ chỗ. Không đặt lại theo chunk.
+- Đối chiếu đúng vị trí, requestKey, số tuyến và maxRequests. Vị trí chỉ được tiến sau RESPONSE theo mục 13. Vì chưa chuyển tiếp, chỉ vị trí 0 có thể được xét. Không cho thử lại dù đúng hay sai. Đóng socket mà không trả byte HTTP. Trạng thái `MATCHED` chỉ ghi nhận khớp dữ liệu. Mọi lần thử trên kênh này làm phiên không thể kết thúc như một bắt tay sạch.
+
+Gateway chỉ ghi mã kiểm tra cố định vào `/tmp/runtime-check` riêng để kiểm thử. Không ghi requestKey, evidenceId, URL hay payload. Không dùng tệp này làm bằng chứng Backend.
+
+### Đối chiếu độc lập
+
+[Codec v2](../src/isolation/runtime-contract.ts) tính riêng một mã cho từng vị trí khi xử lý REGISTER. Cả hai đầu dùng cùng phép tính với J của mục 13. Không thay đổi frame, không cấp khóa cho Runner hoặc Backend.
+
+```text
+evidenceId = HMAC-SHA-256(channelKey, "vnpt/runtime/v2/EVIDENCE\n" +
+             J({version, sessionId, executionId, challenge, planDigest, index, requestKey}))
+```
+
+Mã là hex chữ thường 64 ký tự. Nó chỉ phục vụ đối chiếu, không phải quyền truy cập. [Mock Backend](../src/isolation/runtime-evidence.ts) chỉ ghi nhận các lần gọi thực nhận, theo thứ tự, trong tmpfs riêng. Mỗi mục gồm evidenceId từ đúng một header nội bộ `x-engine-evidence-id` và `routeFingerprint(method, path)` tính tại nơi nhận. Thiếu ID, ID sai hoặc lọt requestKey tạo mục không hợp lệ. Ghi bằng đổi tên nguyên tử, tối đa 256 mục và đánh dấu nếu tràn. Gateway chưa gửi header này. Chỉ đối chứng dương RQ-09 tự gọi socket ngay trong Backend của project thử riêng.
+
+[Host](../src/services/backend-evidence.ts) kiểm tra project, service, mode, ID container, lần khởi động, mã instance và trạng thái ban đầu rỗng. Sau phiên, đối chiếu cả bản ghi v2 lẫn bộ đếm cũ của cùng Backend. Mở nguồn thất bại trả `null`. Khi đọc lại, kết quả gồm bốn trạng thái.
+
+| Trạng thái | Điều kiện |
+|---|---|
+| NO_REQUESTS | Cả hai bản ghi hợp lệ, đều rỗng và không kỳ vọng lần gọi nào |
+| MATCH | Có bằng chứng, đúng thứ tự, số lượng, mã riêng và dấu vết từng tuyến |
+| MISMATCH | Thiếu hoặc thừa lần gọi so với kỳ vọng, ID trùng, sai tuyến, sai thứ tự, mục không hợp lệ hoặc tràn |
+| UNAVAILABLE | Không đọc được, sai cấu trúc, mất tệp, thay instance hoặc hai bản ghi không nhất quán |
+
+Chỉ NO_REQUESTS cùng phiên điều khiển kết thúc sạch mới cho `checkRuntimeChannelV2` trả READY ở bước này. Không suy ra số 0 từ lỗi đọc. Chưa có ALLOW, HTTP forwarding v2 hoặc bằng chứng chuyển tiếp thật. [RQ-01–10](../tests/e2e/test-runtime-request.ts) được kiểm tra riêng, chưa thay cho TC-GR-11–26.

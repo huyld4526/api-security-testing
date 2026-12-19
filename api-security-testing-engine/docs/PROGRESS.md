@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.3 trên nền `18820c7`. Kênh Host v2 **9/9**, vòng đời **6/6**, hợp đồng **7/7**, Gateway Runtime **10/10**, kênh Docker v1 **7/7**. Dừng chờ nghiệm thu trước 10.7.4.4. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.4 trên nền `0aa3074`. Kiểm tra request và bằng chứng Backend **10/10**. Chưa cấp ALLOW hoặc chuyển tiếp HTTP v2. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
 **Mốc lịch sử** · GĐ 9 đạt 230/230 và GĐ 10.2 đạt 236/236 trên mock. GĐ 10.5 đạt 250/250 cục bộ, dự kiến 266 ca đầy đủ. GĐ 10.6 đã chạy lại đủ 266 ca này cùng 13 ca mới. Các lượt chạy riêng không cộng lặp vào tổng.
 
@@ -20,7 +20,8 @@ Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.3 trên nền `18
 - [x] 10.7.4.1 · [Runtime Contract & Key Binding v2](TARGET-CONTRACT.md#13-runtime-contract--key-binding-v2) trong bộ nhớ theo phương án B. RC-01–07 đạt 7/7.
 - [x] 10.7.4.2 · [Gateway Runtime Process & Lifecycle](TARGET-CONTRACT.md#14-gateway-runtime-process--lifecycle). RL-01–06 đạt 6/6, HELLO v2 và một chủ socket, chưa chuyển tiếp HTTP v2.
 - [x] 10.7.4.3 · [Host Control Channel Integration](TARGET-CONTRACT.md#15-host-control-channel-integration). HC-01–09 đạt 9/9. Dừng ở READY, đóng kênh thử nghiệm, chưa mở HTTP v2.
-- [ ] 10.7.4.4–10.7.4.6 · Kiểm tra request, bằng chứng và chuyển tiếp trên mock. TC-GR-11–24 chưa nghiệm thu.
+- [x] 10.7.4.4 · [Gateway Request Enforcement & Backend Evidence](TARGET-CONTRACT.md#16-gateway-request-enforcement--backend-evidence). RQ-01–10 đạt 10/10. Chờ người dùng nghiệm thu.
+- [ ] 10.7.4.5–10.7.4.6 · Xác minh quyền, chuyển tiếp có kiểm soát và hồi quy tích hợp trên mock. TC-GR-11–24 chưa nghiệm thu.
 - [ ] 10.7.5 · Nghiệm thu bằng chứng độc lập và cleanup. TC-GR-25–26 chưa triển khai.
 - [ ] 10.8–10.9 · Phê duyệt riêng mô hình kết nối, kiểm chứng cô lập và bằng chứng phía nhận trên mock.
 - [ ] 10.10–10.11 · Chỉ thử kết nối lab sau cấp phép riêng, hồi quy và nghiệm thu GĐ 10.
@@ -1258,3 +1259,39 @@ git diff --check
 ```
 
 **Điểm dừng** · READY xác minh bắt tay, không cấp quyền HTTP. Chưa tích hợp VERIFY, DECISION hoặc chuyển tiếp v2. Chưa nghiệm thu TC-GR-11–26. Chờ xác nhận trước GĐ 10.7.4.4.
+
+## GĐ 10.7.4.4 · Gateway Request Enforcement & Backend Evidence
+
+Baseline `0aa3074`. [Gateway](../src/isolation/runtime-request.ts) giữ chỗ trước khi đọc request tổng hợp trên socket sau READY. Kiểm tra byte gốc, thứ tự, hạn mức và timeout theo [hợp đồng mục 16](TARGET-CONTRACT.md#16-gateway-request-enforcement--backend-evidence). Kể cả khi MATCHED, Gateway đóng socket, không tiến sang vị trí tiếp theo vì chưa có RESPONSE. Chưa phát VERIFY, DECISION hoặc ALLOW.
+
+Hai đầu codec v2 tính evidenceId theo phiên và vị trí, giữ nguyên frame. [Mock Backend](../src/isolation/runtime-evidence.ts) ghi nhận độc lập trong tmpfs riêng. [Host](../src/services/backend-evidence.ts) xác nhận đúng instance và đối chiếu bộ đếm cũ. Chỉ kết luận NO_REQUESTS khi cả hai bản ghi hợp lệ, rỗng và không kỳ vọng lần gọi nào. Mất bằng chứng trả UNAVAILABLE, đối chiếu sai trả MISMATCH.
+
+| [Kiểm tra](../tests/e2e/test-runtime-request.ts) | Kết quả |
+|---|---|
+| RQ-01 · Method, origin, path chính xác, từ chối query kể cả dấu hỏi rỗng | PASS |
+| RQ-02 · Thứ tự, requestKey, header, body, kích thước và hạn mức | PASS |
+| RQ-03 · ID theo phiên và vị trí khi lặp cùng tuyến | PASS |
+| RQ-04 · Request khớp vẫn bị chặn, không dùng lại vị trí | PASS |
+| RQ-05 · Từ chối key của vị trí kế tiếp | PASS |
+| RQ-06 · Từ chối byte thừa sau header | PASS |
+| RQ-07 · Hai kết nối đồng thời đều bị chặn | PASS |
+| RQ-08 · Hết hạn khi chưa đọc đủ request | PASS |
+| RQ-09 · Đối chứng dương tại Backend, phát hiện đảo thứ tự và sai phiên | PASS |
+| RQ-10 · Phân biệt rỗng với mất tệp, hỏng JSON, sai instance và lệch bộ đếm | PASS |
+
+RQ-01–03 dùng bộ nhớ. RQ-04–08 dùng fixture trong Runner qua socket thật và đối chiếu độc lập **0 request** tại Backend. RQ-09 tạo hai lần gọi cùng tuyến ngay trong container Backend riêng để kiểm tra bộ ghi nhận. RQ-10 chỉ tác động vào tmpfs của Backend thử nghiệm dùng một lần.
+
+**Kết quả thực tế** · Typecheck, Build, Docker Build, kiểm tra cô lập mạng trước mỗi bộ Docker và `git diff --check` đạt. Runtime Contract **7/7**, Runtime Lifecycle **6/6**, Runtime Request **10/10**, Runtime Channel **9/9**, Runtime Enforcement v1 với Docker **20/20**. Tổng **52/52** kiểm tra thuộc năm bộ đã chọn. Lần chạy kênh Host trước gián đoạn không còn mã thoát nên chỉ tính kết quả chạy lại. Docker Linux 29.1.3 có 0 container và 0 volume thử nghiệm trước, khi tiếp tục và sau kiểm thử.
+
+```bash
+npm run typecheck && npm run build &&
+npm run test:suite -- runtime-contract &&
+npm run docker:build &&
+npm run test:suite -- runtime-lifecycle &&
+npm run test:suite -- runtime-request &&
+npm run test:suite -- runtime-channel &&
+npm run test:suite -- runtime-enforcement --docker &&
+git diff --check
+```
+
+**Giới hạn** · Fixture phải đóng chiều ghi sau header để kiểm tra byte thừa. Chưa xác minh tương thích với HTTP client của Newman. Chưa tích hợp vào Runner hoặc API, chưa mở đường mạng mới. Không chạy `npm test` hoặc `npm run test:all`. Không cộng RQ vào mốc 296 ca lịch sử hoặc TC-GR-11–26. Dừng chờ nghiệm thu trước GĐ 10.7.4.5.

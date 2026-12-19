@@ -2,7 +2,7 @@
 
 Đây là kế hoạch. Kết quả thực tế và phạm vi đã duyệt nằm trong [PROGRESS.md](PROGRESS.md).
 
-**Mốc `18820c7`** · Đã nghiệm thu đến GĐ 10.7.4.2. GĐ 10.7.4.3 kiểm chứng kênh Docker Exec v2 đến READY và đóng phiên. Giữ [API đồng bộ hiện có](API-CONTRACT.md), toàn bộ ca cũ và mô hình Docker hiện tại.
+**Mốc `0aa3074`** · Đã nghiệm thu đến GĐ 10.7.4.3. GĐ 10.7.4.4 đối chiếu request và bằng chứng Backend trên Docker mock. Giữ [API đồng bộ hiện có](API-CONTRACT.md), toàn bộ ca cũ và mô hình Docker hiện tại.
 
 ## 0. Tài liệu và mốc kiểm thử ban đầu
 Tạo AGENTS.md, ROADMAP.md và PROGRESS.md. Kiểm tra Git, typecheck và chạy các test validator, preflight ngoại tuyến. Đối chiếu kết quả lịch sử. Xác minh cảnh báo dependency riêng khi được phép truy cập registry.
@@ -113,8 +113,8 @@ Chỉ phân tích tĩnh bản normalized trên máy. Hai bản JSON cục bộ t
 | 10.7.4 · Gateway Runtime Enforcement | Phương án B đã duyệt, dự kiến một tiến trình Docker Exec quản lý Control Channel và HTTP trong chế độ runtime-mock. Chỉ mock cố định, GET đúng tuyến đã duyệt, không query hoặc payload. Chưa chuyển tiếp bằng v2 |
 | 10.7.4.1 · Runtime Contract & Key Binding | [Hợp đồng v2](TARGET-CONTRACT.md#13-runtime-contract--key-binding-v2) trong bộ nhớ, khóa Policy tách khỏi khóa kênh, một challenge từ HELLO, ràng buộc ID, thứ tự và HMAC. [RC-01–07](../tests/e2e/test-runtime-contract.ts) đạt 7/7 riêng. Đã nghiệm thu tại `bd94f6e` |
 | 10.7.4.2 · Gateway Runtime Process & Lifecycle | [Supervisor và tiến trình Docker Exec](TARGET-CONTRACT.md#14-gateway-runtime-process--lifecycle) với một chủ socket, HELLO v2, dừng khi lỗi và từ chối tái sử dụng. [RL-01–06](../tests/e2e/test-runtime-lifecycle.ts) đạt 6/6 riêng. Đã nghiệm thu tại `18820c7` |
-| 10.7.4.3 · Host Control Channel Integration | [Kênh Host](TARGET-CONTRACT.md#15-host-control-channel-integration) kiểm tra tiến trình, Bootstrap, đăng ký, xét lại quyền và kích hoạt đến READY. [HC-01–09](../tests/e2e/test-runtime-channel.ts) đạt 9/9 riêng. Kết thúc bằng ABORT có HMAC, chưa chuyển tiếp HTTP. Dừng chờ nghiệm thu |
-| 10.7.4.4 · Gateway Request Enforcement & Backend Evidence | Chưa triển khai. Giữ chỗ, kiểm tra request và bằng chứng từng lần gọi trên mock trước khi cấp ALLOW |
+| 10.7.4.3 · Host Control Channel Integration | [Kênh Host](TARGET-CONTRACT.md#15-host-control-channel-integration) kiểm tra tiến trình, Bootstrap, đăng ký, xét lại quyền và kích hoạt đến READY. [HC-01–09](../tests/e2e/test-runtime-channel.ts) đạt 9/9 riêng. Kết thúc bằng ABORT có HMAC, chưa chuyển tiếp HTTP. Đã nghiệm thu tại `0aa3074` |
+| 10.7.4.4 · Gateway Request Enforcement & Backend Evidence | [Kiểm tra request](TARGET-CONTRACT.md#16-gateway-request-enforcement--backend-evidence) sau READY, giữ chỗ trước khi đọc, đối chiếu chính xác tuyến, header và vị trí. Backend ghi nhận độc lập theo evidenceId. [RQ-01–10](../tests/e2e/test-runtime-request.ts) đạt 10/10 riêng. Chưa ALLOW hoặc chuyển tiếp HTTP v2. Dừng chờ nghiệm thu |
 | 10.7.4.5 · Runtime Authorization & Controlled Forwarding | Chưa triển khai. Host quyết định, Gateway tiêu thụ một lần, áp deadline và chặn redirect |
 | 10.7.4.6 · Docker Integration Regression & Fault Testing | Chưa triển khai. Nghiệm thu 14 TC-GR-11–24, dự kiến tổng 310 ca |
 | 10.7.5 · Nghiệm thu | Chưa triển khai. Dự kiến TC-GR-25–26 và tổng 312 ca, đối chiếu độc lập với Backend, kiểm chứng lỗi, dừng Gateway, cô lập và cleanup. Giữ 279 ca qua GĐ 10.6, 10 ca TC-GR ngoại tuyến và 7 ca TC-CC riêng. RC-01–07 là kiểm tra hợp đồng bổ sung |

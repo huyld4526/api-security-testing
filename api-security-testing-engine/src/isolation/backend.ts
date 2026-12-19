@@ -2,16 +2,20 @@ import http from "node:http";
 import { writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { backendSocket, checkSandbox, deadline, paths } from "./contract.js";
-import { routeFingerprint } from "./plan.js";
+import { maxRequests, routeFingerprint } from "./plan.js";
+import { createEvidenceRecorder } from "./runtime-evidence.js";
 
 checkSandbox();
 deadline();
 process.umask(0o077);
 const counts = { approved: paths.map(() => 0), unexpected: 0 };
 const fixture = process.argv[2] === "fixture";
+const observe = process.argv[2] === "runtime-mock" ? createEvidenceRecorder() : undefined;
 const received: string[] = [];
 writeFileSync("/tmp/counts.json", JSON.stringify(fixture ? counts : received));
 function respond(req: http.IncomingMessage, res: http.ServerResponse) {
+  observe?.(req);
+  if (observe && received.length >= maxRequests) return res.destroy();
   const index = paths.indexOf(req.url ?? "");
   if (!fixture) {
     received.push(req.headers["x-engine-request-id"] ? "unexpected" :

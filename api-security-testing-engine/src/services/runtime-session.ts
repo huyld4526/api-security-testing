@@ -9,6 +9,7 @@ import {
 } from "../isolation/runtime-contract.js";
 import { bounded, pack, textFrame } from "../isolation/control-channel.js";
 import { withVerifiedProcess, type VerifiedPeer } from "./docker-channel.js";
+import { openBackendEvidence } from "./backend-evidence.js";
 import type { DockerProject } from "../isolation/docker-project.js";
 import type { ExecutionPlan, ExecutionPolicy } from "../types/execution-policy.types.js";
 import { strictBoundedJson } from "../validators/input-limits.js";
@@ -215,10 +216,12 @@ export async function checkRuntimeChannelV2(
   try {
     if (!eligible(plan, context.policy)) return null;
     const prepare = reserveV2(plan);
+    const observe = await openBackendEvidence(tools);
+    if (!observe) return null;
     const code = await withVerifiedProcess(tools, "runtime-mock", async peer => {
       await handshake(peer, prepare, plan, context);
     });
-    return code === 0 ? "READY" : null;
+    return code === 0 && await observe([]) === "NO_REQUESTS" ? "READY" : null;
   } catch {
     return null;
   }

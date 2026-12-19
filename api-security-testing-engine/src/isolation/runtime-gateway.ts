@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { lstatSync, readFileSync, renameSync } from "node:fs";
+import { lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { checkSandbox, edgeSocket, manifest, runtimeTicket } from "./contract.js";
 import { bootstrapMs, bounded, frames, metadata, pack, receive, textFrame, writeBytes } from "./control-channel.js";
 import { createRuntimeCodecV2, runtimeBootstrapV2, runtimeHelloV2, type RuntimeCodecV2 } from "./runtime-contract.js";
 import { canonicalJson } from "./runtime-policy.js";
+import { createRuntimeIngress } from "./runtime-request.js";
 
 function claimRuntime() {
   checkSandbox();
@@ -35,8 +36,9 @@ async function run() {
     challenge: randomBytes(32).toString("hex"),
   });
 
-  // Socket vẫn đóng mọi kết nối, kể cả sau READY.
+  let ingress: ReturnType<typeof createRuntimeIngress> | undefined;
   const server = createServer(socket => {
+    if (ingress && !stopped) return ingress.accept(socket);
     socket.on("error", () => socket.destroy());
     socket.destroy();
   });
@@ -100,14 +102,25 @@ async function run() {
     if (activation?.kind !== "ACTIVATE") throw new Error("CONTROL_ACTIVATE");
     deadline = Math.min(deadline, registeredAt + activation.remainingExecutionMs);
     await send(codec.encode({ kind: "READY" }));
+    ingress = createRuntimeIngress(plan, budget, status => {
+      // Dấu kiểm tra cục bộ, không có khóa, tuyến hay dữ liệu Runner.
+      // Chỉ Backend mới có thể xác nhận số request thực nhận.
+      try {
+        writeFileSync("/tmp/runtime-check", status, { mode: 0o600 });
+      } catch {
+        stop();
+      }
+    });
 
     // Chỉ kết thúc sạch sau ABORT đúng phiên và EOF không có dữ liệu thừa.
-    if (codec.decode(textFrame(await read()))?.kind !== "ABORT" ||
-        !(await bounded(budget(), reader.next())).done) throw new Error("CONTROL_STOP");
+    if (codec.decode(textFrame(await read()))?.kind !== "ABORT") throw new Error("CONTROL_STOP");
+    ingress.close();
+    if (ingress.attempted || !(await bounded(budget(), reader.next())).done) throw new Error("CONTROL_STOP");
     budget();
   } catch (error) {
     process.exitCode = error instanceof Error && error.message === "CONTROL_TIMEOUT" ? 41 : 42;
   } finally {
+    ingress?.close();
     codec?.close();
     if (server.listening) server.close();
     stop();
