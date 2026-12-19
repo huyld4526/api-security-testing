@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10.1–10.7.2 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
+**GĐ 10.1–10.7.3 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -625,3 +625,44 @@ flowchart TD
 - Kiểm tra lại khi nhận kết quả bất đồng bộ, trước khi phát và khi tiêu thụ quyết định. Mốc hạn gắn với trạng thái đang chờ, không tin thời gian do frame tự khai. Hẹn giờ và AbortSignal kết thúc chờ kể cả khi nguồn không trả kết quả. Xóa timer và listener sau khi dừng chờ. Không dùng kết quả đến muộn để phục hồi phiên.
 
 **Giới hạn** · Chỉ phát hiện thay đổi tại lần đọc. Nguồn và bằng chứng quyền chưa có giao dịch nguyên tử. Không thể thu hồi một hành động đã xảy ra. Interface nguồn chưa có thao tác hủy I/O nên host dừng chờ và bỏ kết quả trễ. Không thể ngắt mã đồng bộ treo event loop. Chưa đo thời gian vận chuyển qua Docker hoặc chứng minh chặn tại Backend. TC-GR-11–26 chưa triển khai.
+
+## 12. Docker Control Channel PoC
+
+GĐ 10.7.3 kiểm chứng đường điều khiển thử nghiệm. [Host kiểm thử](../tests/fixtures/docker-channel.ts) khởi tạo [tiến trình PoC](../src/isolation/control-peer.ts) trong container Gateway mock. Docker Exec tạo tiến trình mới có stdin/stdout riêng. Tiến trình `gateway.js` hiện hữu vẫn phục vụ socket Unix cũ. PoC không cài kế hoạch vào Gateway, không đọc Collection, không gửi HTTP và không dùng khóa của `bindRuntimeSession`.
+
+```mermaid
+sequenceDiagram
+    participant H as Host kiểm thử
+    participant D as Docker cục bộ
+    participant P as control-peer.js trong Gateway
+    H->>D: Kiểm tra project, service, container và image
+    H->>D: spawn docker exec -i với ID đủ 64 ký tự
+    D->>P: Khởi tạo tiến trình riêng, không TTY
+    P-->>H: HELLO (PID, mốc khởi động, challenge)
+    H->>D: Đối chiếu /proc và lần khởi động container
+    H->>P: BOOTSTRAP, seed nhị phân riêng, REGISTER có HMAC
+    loop 3 tuyến tổng hợp
+        P-->>H: VERIFY, nonce mới
+        H->>P: DECISION với DENY
+    end
+    H->>P: EOF
+    P-->>H: EOF và mã thoát
+```
+
+### Danh tính và bootstrap
+
+- Chỉ dùng Docker cục bộ qua named pipe hoặc Unix socket, project mock tạm do `withProject` quản lý. `verifyProject` kiểm tra cả ba dịch vụ. Trước khi mở kênh, kiểm tra lại giới hạn Gateway, ID container, nhãn Compose project/service, lệnh mock, trạng thái health và ID của image so với `vnpt-engine-stage5:local` được build trên host.
+- `spawn` nhận mảng đối số cố định cùng ID đã kiểm tra, không có shell, không có TTY. Chỉ stdout mang phản hồi. Host rút hết stderr và đếm byte, không in nội dung. Tiến trình kiểm tra sandbox, sinh challenge ngẫu nhiên 32 byte dạng hex và gửi HELLO phiên bản 1. Host kiểm tra PID, lệnh và trường starttime trong `/proc` của cùng namespace, đối chiếu lại ID, image, StartedAt và RestartCount trước khi gửi seed.
+- HELLO và BOOTSTRAP dùng schema chặt, JSON chuẩn, tối đa 1 KiB mỗi thông điệp. BOOTSTRAP mang `version`, `kind`, `sessionId`, `executionId`, `challenge` và `planDigest`. Peer phải khớp challenge của chính nó. Frame kế tiếp chứa đúng 32 byte ngẫu nhiên từ host. Hai đầu dẫn xuất khóa bằng HMAC-SHA-256 với seed làm khóa và dữ liệu là `vnpt/control/poc/v1/KEY` + một byte LF + JSON chuẩn của BOOTSTRAP. Không đưa seed hoặc khóa vào JSON, argv, môi trường, nhãn, image, log, volume hoặc Runner.
+- Dùng nguyên [codec runtime v1](../src/isolation/runtime-policy.ts) cho REGISTER, VERIFY và DECISION. Host kiểm tra từng route, vị trí, nonce mới và ràng buộc phiên. Peer chỉ chấp nhận DENY đúng yêu cầu đang chờ. Ba lượt trong cùng phiên chỉ dùng để thử kênh. `policyBinding` là giá trị thử nghiệm ngẫu nhiên, không thể dùng làm bằng chứng quyền.
+
+### Giới hạn và lỗi
+
+- [Mỗi frame](../src/isolation/control-channel.ts) có 4 byte đầu ghi độ dài dạng uint32 big-endian. Payload dài từ 1 byte đến 2 MiB. Kiểm tra trước cấp phát, xử lý tuần tự cả khi tách hoặc gộp chunk. Chờ callback ghi trước lượt sau. Từ chối UTF-8/JSON sai, frame thiếu, thừa, sai chữ ký hoặc sai phiên.
+- Peer có 10 giây cho bootstrap và 8 giây mỗi lượt, gồm chờ EOF ở lượt cuối. Host đặt giới hạn chờ riêng, dừng khi lỗi. Timeout thử nghiệm của transport độc lập với deadline quyền tại mục 11. Không tự nối lại. Kết thúc stdin, đợi CLI đóng, cưỡng bức dừng CLI nếu kẹt, gỡ listener và xóa buffer bí mật trong khả năng Node.js. Sau cùng `withProject` dọn project kèm volume. Việc dừng CLI riêng lẻ không bảo đảm tiến trình Linux đã dừng.
+- Chỉ chấp nhận kết thúc sạch sau đủ ba lượt với EOF, mã 0 và container cùng lần khởi động. Mã 41 của peer chỉ timeout, 42 chỉ lỗi giao thức hoặc kết thúc sớm. Dừng tiến trình hoặc container cũng làm mất phiên. Không có mã thoát nào cấp quyền chuyển tiếp.
+- Phải tin host, Docker CLI/daemon, bản build và môi trường trong Gateway. So ID image với bản cục bộ không xác thực chuỗi cung ứng. HMAC không mã hóa dữ liệu, không bảo vệ trước quản trị viên Docker độc hại. Không bảo đảm xóa mọi bản sao trong GC, kernel, pipe hoặc daemon.
+
+### Ranh giới bước tiếp theo
+
+[TC-CC-01–07](../tests/e2e/test-docker-channel.ts) độc lập với TC-GR-11–26. Hướng thiết kế GĐ 10.7.4 chờ phê duyệt là một socket Unix riêng trên tmpfs nội bộ Gateway giữa tiến trình Exec và `gateway.js`. Cần kiểm chứng nhận diện hai đầu, giới hạn một phiên, phân cách khóa, ngắt phiên khi mất kênh, deadline còn lại và bằng chứng Backend. Không đưa socket vào volume chung, không mở IP và không tự chuyển sang cơ chế cũ khi mất quyền.

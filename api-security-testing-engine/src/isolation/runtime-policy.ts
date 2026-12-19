@@ -18,6 +18,7 @@ const binding = {
   executionId: uuid,
   planDigest: hex256,
 };
+export const runtimeBindingSchema = z.strictObject(binding);
 const route = z.strictObject({
   index,
   requestKey: uuid,

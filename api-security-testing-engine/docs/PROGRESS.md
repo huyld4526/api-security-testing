@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.2 trên nền `c32a834`. Gateway Runtime **10/10**, cục bộ **273/273**, đầy đủ **289/289** trên mock và trong bộ nhớ. Dừng chờ nghiệm thu trước 10.7.3. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.3 trên nền `d0806c9`. Docker Control Channel **7/7**, Gateway Runtime **10/10**, cục bộ **273/273**, đầy đủ **296/296**. Dừng chờ nghiệm thu trước 10.7.4. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
 **Mốc lịch sử** · GĐ 9 đạt 230/230 và GĐ 10.2 đạt 236/236 trên mock. GĐ 10.5 đạt 250/250 cục bộ, dự kiến 266 ca đầy đủ. GĐ 10.6 đã chạy lại đủ 266 ca này cùng 13 ca mới. Các lượt chạy riêng không cộng lặp vào tổng.
 
@@ -16,7 +16,9 @@ Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.2 trên nền `c32a
 - [x] 10.6 · [Execution Plan](../src/services/execution-plan.ts) ngoại tuyến, 13/13 TC-EP. Giữ Policy và thứ tự tuyến đã xác thực, chưa cấp quyền chạy.
 - [x] 10.7.1 · [Hợp đồng và phiên](TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding) trong bộ nhớ. TC-GR-01–07 và 10 đạt 8/8.
 - [x] 10.7.2 · [Runtime Authorization](TARGET-CONTRACT.md#11-runtime-authorization) trong cùng host. TC-GR-08 và 09 đạt 2/2, toàn bộ TC-GR ngoại tuyến đạt 10/10.
-- [ ] 10.7.3–10.7.5 · Kiểm chứng kênh Docker Exec riêng, tích hợp Gateway trên mock và nghiệm thu. TC-GR-11–26 dự kiến.
+- [x] 10.7.3 · [Docker Control Channel PoC](TARGET-CONTRACT.md#12-docker-control-channel-poc). TC-CC-01–07 đạt 7/7. Tiến trình thử nghiệm riêng, chỉ dùng DENY.
+- [ ] 10.7.4 · Chờ duyệt thiết kế kết nối với Gateway chuyển tiếp HTTP trên mock.
+- [ ] 10.7.5 · Nghiệm thu Gateway Runtime Enforcement. TC-GR-11–26 chưa triển khai.
 - [ ] 10.8–10.9 · Phê duyệt riêng mô hình kết nối, kiểm chứng cô lập và bằng chứng phía nhận trên mock.
 - [ ] 10.10–10.11 · Chỉ thử kết nối lab sau cấp phép riêng, hồi quy và nghiệm thu GĐ 10.
 - [ ] 11.1–11.8 · Ma trận Postman, biến theo phiên, header, body, xác thực và dữ liệu giữa các bước.
@@ -1115,3 +1117,40 @@ npm run docker:build && npm run test:all
 ```
 
 **Điểm dừng GĐ 10.7.2** · ALLOW chỉ có giá trị trong mô phỏng ngoại tuyến. Việc nhận quyền và đọc nguồn chưa nguyên tử. Hủy chỉ dừng chờ, không bảo đảm hủy I/O ở adapter. Chờ xác nhận trước GĐ 10.7.3. Chưa triển khai kênh Docker Exec, thay đổi Gateway hoặc hoàn thành toàn bộ GĐ 10.7.
+
+### GĐ 10.7.3 · 19/12/2026 · Docker Control Channel PoC
+
+**Phạm vi** · Nền `d0806c9`, GĐ 10.7.2 đã được người dùng nghiệm thu 289/289. Chỉ dùng project Docker mock tạm và dữ liệu tổng hợp. [Host kiểm thử](../tests/fixtures/docker-channel.ts) dùng `spawn` và `docker exec -i` không TTY. [Tiến trình riêng](../src/isolation/control-peer.ts) không sở hữu socket chuyển tiếp. Giữ nguyên Dockerfile, Compose, defaultScope, API, Runner và Gateway. [Hợp đồng và sơ đồ](TARGET-CONTRACT.md#12-docker-control-channel-poc).
+
+| Ca [PoC](../tests/e2e/test-docker-channel.ts) | Tình huống và bằng chứng | Kết quả |
+|---|---|---|
+| TC-CC-01 | Project, image, lần khởi động, PID, bootstrap. Ba lượt VERIFY theo thứ tự với nonce riêng, DENY khớp HMAC, kết thúc mã 0. Kiểm tra các bề mặt có thể chứa seed hoặc khóa | PASS |
+| TC-CC-02 | Sửa tag và ký đúng DECISION cho sessionId khác. Peer dừng mã 42 ở cả hai trường hợp | PASS |
+| TC-CC-03 | Cắt giữa header và payload, gộp nhiều frame, đọc đúng biên 2 MiB. Kiểm tra chunk xác định trong bộ nhớ và thử ghi tách, gộp qua Docker | PASS |
+| TC-CC-04 | Quá 2 MiB, độ dài 0, JSON sai, UTF-8 lỗi, thiếu payload ở EOF. Từng tiến trình từ chối | PASS |
+| TC-CC-05 | Không bootstrap sau HELLO khiến peer hết hạn mã 41. Chờ phản hồi khi cố ý giữ lại DECISION khiến host hết hạn 100 ms và không cho ghi lại | PASS |
+| TC-CC-06 | Đóng stdin giữa lượt và dừng đúng PID PoC sau khi kiểm tra lại lệnh cùng mốc khởi động. Mã 42 và 137 | PASS |
+| TC-CC-07 | Dừng Gateway, từ chối dùng lại kênh cũ. Khởi động lại cùng container với StartedAt khác. Phiên mới có challenge, ID, seed và khóa mới. Hoàn tất ba lượt | PASS |
+
+- Trong cả bảy nhóm, `verifyProject` kiểm tra cấu hình ba container. Kiểm tra không còn `control-peer.js` trong /proc, gỡ listener do host gắn, Gateway events và Backend counts đều là mảng rỗng. Mỗi nhóm so sánh danh sách container, volume tạm trước và sau.
+- Kiểm tra trong bộ nhớ seed và khóa dạng byte, hex, Base64 trên cấu hình ba container, cấu hình image, argv, môi trường của peer và log Gateway. Kiểm tra đúng socket và manifest rỗng trên volume, đọc lại manifest từ Runner. Không phát hiện bí mật trên các bề mặt đó. Không kiểm chứng hệ thống đã bị chiếm quyền, nội dung RAM, mọi bản sao do OS quản lý hoặc toàn bộ layer image.
+- Giới hạn của công cụ một lượt là đóng stdin sau khi gửi. Vì vậy dùng tiến trình Docker CLI riêng trong fixture. Bổ sung kiểm tra thời gian đơn điệu sau khi chờ để không nhận kết quả muộn nếu timer chạy trễ. Không đổi cơ chế cấp quyền của GĐ 10.7.2.
+
+**Kết quả thực chạy** · Windows PowerShell, Node 24.17.0 và Docker Linux 29.1.3 cục bộ. Lệnh npm trên Windows dùng `npm.cmd`. Không đọc Collection cá nhân, không kết nối crAPI.
+
+- Typecheck, TypeScript Build, Docker Build và `git diff --check` đạt. Kiểm tra riêng khoảng trắng của bốn file mới. Git cảnh báo LF sang CRLF trên Windows.
+- `npm run test:suite -- gateway-runtime` đạt **10/10**. `npm test` đạt **273/273** gồm 214 ca cũ và 59 ca ngoại tuyến. Preflight tổng hợp **49/49**.
+- `npm run test:suite -- docker-channel` đạt **7/7** sau khi bổ sung đối chiếu byte thô và kiểm tra khóa mới sau khởi động lại. `npm run test:all` đạt **296/296** gồm 227 ca GĐ 0–8, 3 Portal E2E, 59 ngoại tuyến và 7 TC-CC. Đối chiếu độc lập mốc 289 trước khi cộng PoC. Không cộng lặp các lượt chạy riêng.
+- Cô lập mạng đạt trước fixture cố định, fixture 5/5 assertion và đối chiếu Backend đạt. Runtime Enforcement 20/20, Normalizer 32/32, Sanitizer 36/36, Execution API 34/34. Trước PoC, giữa hai bộ Docker và sau Full Regression, tiền tố `vnpt-g` đều có 0 container và 0 volume.
+
+Git Bash tại thư mục Engine với Docker Linux cục bộ và dependency đã cài. Xem [lệnh kiểm tra tài nguyên](../README.md#kiểm-thử).
+
+```bash
+export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
+npm run typecheck && npm run build &&
+npm run docker:build && npm run test:suite -- docker-channel &&
+npm run test:suite -- gateway-runtime && npm test &&
+npm run test:all && git diff --check
+```
+
+**Điểm dừng GĐ 10.7.3** · GO cho bước thiết kế GĐ 10.7.4 sau khi người dùng nghiệm thu. Tiến trình chuyển tiếp HTTP chưa nhận quyết định của PoC. Cần duyệt và kiểm chứng riêng cách nối hai tiến trình trong Gateway. Chưa cấp quyền chuyển tiếp, chưa triển khai TC-GR-11–26 và chưa hoàn tất GĐ 10.7.
