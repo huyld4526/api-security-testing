@@ -1,0 +1,22 @@
+
+{
+  "name": "testing-engine",
+  "version": "1.0.0",
+  "description": "Automated API Testing Engine using Newman CLI and Newman Library",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node src/index.js",
+    "start": "node src/index.js"
+  },
+  "keywords": [
+    "api-testing",
+    "newman",
+    "testing-engine"
+  ],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "newman": "^6.2.3"
+  }
+}
