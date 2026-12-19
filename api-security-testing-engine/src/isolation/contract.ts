@@ -8,6 +8,8 @@ export const origin = "http://127.0.0.1:30080";
 export const edgeSocket = "/ipc/edge/gateway.sock";
 export const backendSocket = "/ipc/backend/mock.sock";
 export const manifest = "/ipc/edge/plan.json";
+// Chỉ tồn tại trong tmpfs riêng của Gateway, không chứa khóa hay kế hoạch.
+export const runtimeTicket = "/tmp/runtime-gateway.ticket";
 export const scope = {
   allowedOrigins: [origin],
   allowedMethods: ["GET"],
@@ -43,5 +45,5 @@ export function checkSandbox() {
 
 export function deadline() {
   // Giới hạn cả khi callback không bao giờ hoàn tất.
-  setTimeout(() => process.exit(1), 180_000).unref();
+  return setTimeout(() => process.exit(1), 180_000).unref();
 }

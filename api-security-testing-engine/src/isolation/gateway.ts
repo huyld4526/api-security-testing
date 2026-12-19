@@ -1,18 +1,33 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { limits, profiles, registration } from "./plan.js";
 import { createScopeGateway } from "../gateways/scope.gateway.js";
 import type { GatewaySession } from "../types/gateway.types.js";
 import {
-  approvedPlan, backendSocket, checkSandbox, deadline, edgeSocket, manifest, origin, scope,
+  approvedPlan, backendSocket, checkSandbox, deadline, edgeSocket, manifest, origin, runtimeTicket, scope,
 } from "./contract.js";
 
 checkSandbox();
-deadline();
+const watchdog = deadline();
 process.umask(0o077);
-const session: GatewaySession = { pending: new Map(), events: [] };
 const mode = process.argv[2];
+if (mode === "runtime-mock") {
+  // Chỉ giữ container sống. Manifest rỗng phục vụ healthcheck cũ, không
+  // chứng minh READY. Từ chối volume đã dùng kể cả sau container restart.
+  try {
+    if (process.ppid !== 1 || readdirSync("/ipc/edge").length !== 0) process.exit(1);
+    writeFileSync(runtimeTicket, String(process.pid), { flag: "wx", mode: 0o600 });
+    writeFileSync(manifest, "[]", { flag: "wx", mode: 0o600 });
+    watchdog.ref();
+    await once(process, "SIGTERM");
+    process.exit(0);
+  } catch {
+    process.exit(1);
+  }
+}
+
+const session: GatewaySession = { pending: new Map(), events: [] };
 if (mode !== "fixture" && mode !== "engine" && mode !== "mock") process.exit(1);
 const ids = mode !== "fixture" ? [] : approvedPlan().map((request, requestIndex) => {
   const id = randomUUID();

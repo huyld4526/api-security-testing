@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { RunnerError } from "../types/newman.types.js";
 
-export function dockerProject(mode: "fixture" | "engine" | "mock") {
+export function dockerProject(mode: "fixture" | "engine" | "mock" | "runtime-mock") {
   const project = (mode === "fixture" ? "vnpt-g4-" : "vnpt-g5-") + randomUUID();
   const env = {
     ...process.env,

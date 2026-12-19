@@ -4,13 +4,14 @@ import {
   bootstrapMs, bounded, exchangeMs, frames, helloSchema, metadata, receive, writeBytes,
 } from "../../src/isolation/control-channel.js";
 import { verifyContainer, type DockerProject } from "../../src/isolation/docker-project.js";
+import { runtimeHelloV2 } from "../../src/isolation/runtime-contract.js";
 
 const image = "vnpt-engine-stage5:local";
-const peerFile = "dist/isolation/control-peer.js";
+type Mode = "mock" | "runtime-mock";
 
 // Chỉ chạy với project mock do withProject vừa tạo và kiểm tra.
 // So sánh ID image cục bộ, không chỉ tên tag do container khai báo.
-export async function identifyGateway(tools: DockerProject) {
+export async function identifyGateway(tools: DockerProject, mode: Mode = "mock") {
   const id = await tools.compose("ps", "-q", "gateway");
   assert(/^[a-f0-9]{64}$/.test(id));
   const imageId = await tools.docker("image", "inspect", "--format", "{{.Id}}", image);
@@ -23,20 +24,20 @@ export async function identifyGateway(tools: DockerProject) {
   assert(actual === id && built === imageId && tag === image && running === true && health === "healthy");
   assert(labels["com.docker.compose.project"] === tools.project &&
     labels["com.docker.compose.service"] === "gateway");
-  assert(JSON.stringify(cmd) === '["node","dist/isolation/gateway.js","mock"]');
+  assert.deepEqual(cmd, ["node", "dist/isolation/gateway.js", mode]);
   assert(typeof started === "string" && Number.isFinite(Date.parse(started)) && Number.isInteger(restarts));
   return { id, imageId, started, restarts };
 }
 
 // PID thuộc namespace Linux của container. Chỉ gửi tín hiệu cho đúng
-// tiến trình PoC có lệnh và thời điểm khởi động đã đối chiếu.
+// tiến trình thử nghiệm có lệnh và thời điểm khởi động đã đối chiếu.
 const inspectProcess = `
 const fs = require("node:fs");
-const [pid, start, action] = process.argv.slice(1);
+const [pid, start, action, file] = process.argv.slice(1);
 const base = "/proc/" + pid;
 const cmd = fs.readFileSync(base + "/cmdline", "utf8").split(String.fromCharCode(0));
 const stat = fs.readFileSync(base + "/stat", "utf8");
-if (cmd.length !== 3 || cmd[0] !== "node" || cmd[1] !== "dist/isolation/control-peer.js" ||
+if (cmd.length !== 3 || cmd[0] !== "node" || cmd[1] !== file ||
     stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] !== start) process.exit(1);
 if (action === "stop") process.kill(Number(pid), "SIGKILL");
 `;
@@ -52,9 +53,18 @@ export interface ControlPeer {
 }
 
 export async function withPeer(tools: DockerProject, exercise: (peer: ControlPeer) => Promise<void>) {
+  return withVerifiedProcess(tools, "mock", exercise);
+}
+
+export async function withRuntimeGateway(tools: DockerProject, exercise: (peer: ControlPeer) => Promise<void>) {
+  return withVerifiedProcess(tools, "runtime-mock", exercise);
+}
+
+async function withVerifiedProcess(tools: DockerProject, mode: Mode, exercise: (peer: ControlPeer) => Promise<void>) {
   await tools.verifyLocal();
   await verifyContainer(tools, "gateway", ["/ipc/backend:ro", "/ipc/edge:rw"]);
-  const gateway = await identifyGateway(tools);
+  const gateway = await identifyGateway(tools, mode);
+  const peerFile = mode === "mock" ? "dist/isolation/control-peer.js" : "dist/isolation/runtime-gateway.js";
   const child = spawn("docker", ["exec", "-i", gateway.id, "node", peerFile], {
     shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
   });
@@ -99,12 +109,13 @@ export async function withPeer(tools: DockerProject, exercise: (peer: ControlPee
 
   try {
     const deadline = performance.now() + bootstrapMs;
-    const hello = metadata(helloSchema, await bounded(bootstrapMs, receive(reader)));
+    const frame = await bounded(bootstrapMs, receive(reader));
+    const hello = mode === "mock" ? metadata(helloSchema, frame) : metadata(runtimeHelloV2, frame);
     const checkPeer = (action: "check" | "stop") => tools.docker("exec", gateway.id, "node", "-e",
-      inspectProcess, String(hello.pid), hello.started, action);
+      inspectProcess, String(hello.pid), hello.started, action, peerFile);
     await bounded(deadline - performance.now(), (async () => {
       await checkPeer("check");
-      assert.deepEqual(await identifyGateway(tools), gateway);
+      assert.deepEqual(await identifyGateway(tools, mode), gateway);
     })());
     assert(active && !failed && performance.now() < deadline);
     await exercise({
@@ -117,9 +128,9 @@ export async function withPeer(tools: DockerProject, exercise: (peer: ControlPee
     end();
     assert((await bounded(exchangeMs, reader.next())).done, "CONTROL_TRAILING");
     const code = await bounded(exchangeMs, closed);
-    if (code === 0) {
+    if (code === 0 || (mode === "runtime-mock" && (code === 41 || code === 42))) {
       assert(!failed && diagnostics === 0);
-      assert.deepEqual(await identifyGateway(tools), gateway);
+      assert.deepEqual(await identifyGateway(tools, mode), gateway);
     }
     return code;
   } finally {

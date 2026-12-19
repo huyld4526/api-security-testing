@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10.1–10.7.4.1 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Hợp đồng v2 mới được kiểm tra trong bộ nhớ. Chưa tích hợp nguồn cấp quyền thật, API mới, thay đổi Gateway hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
+**GĐ 10.1–10.7.4.2 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Hợp đồng v2 được kiểm tra trong bộ nhớ. Docker mock chỉ thử vòng đời đến HELLO v2. Chưa tích hợp nguồn cấp quyền thật, API mới, chuyển tiếp HTTP v2 hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -665,7 +665,7 @@ sequenceDiagram
 
 ### Ranh giới bước tiếp theo
 
-[TC-CC-01–07](../tests/e2e/test-docker-channel.ts) độc lập với TC-GR-11–26. Phương án B đã được duyệt cho GĐ 10.7.4. Dự kiến một tiến trình Docker Exec sẽ sở hữu cả Control Channel và Gateway HTTP trong chế độ mock riêng. GĐ 10.7.4.1 chưa triển khai tiến trình đó hoặc thay đổi PoC.
+[TC-CC-01–07](../tests/e2e/test-docker-channel.ts) độc lập với TC-GR-11–26. Phương án B đã được duyệt cho GĐ 10.7.4. [GĐ 10.7.4.2](#14-gateway-runtime-process--lifecycle) thử tiến trình sở hữu socket riêng, tách khỏi PoC v1.
 
 ## 13. Runtime Contract & Key Binding v2
 
@@ -728,4 +728,23 @@ Schema chặt, tối đa 2 MiB cho frame, 50.000 nút, độ sâu 64. Mỗi thô
 
 Chỉ RESPONSE mới chuyển sang lượt tiếp theo hoặc COMPLETE. Sau kết quả khác chỉ được ABORT. Dữ liệu sai, phát lại, nhầm chiều hoặc sai thứ tự đều làm đóng codec nhận lỗi. Hai chiều có chung một chuỗi trạng thái ở mỗi đầu, không có hai nguồn quyết định cấp quyền.
 
-**Giới hạn nghiệm thu** · Handle thật dừng ở REGISTERED. Các thông điệp sau đó chỉ được dựng bằng fixture codec trong [RC-01–07](../tests/e2e/test-runtime-contract.ts). Kiểm tra số mili giây là kiểm tra hợp đồng, chưa đo thời gian truyền, đọc Approval Source, tiêu thụ ALLOW, mở kênh Docker hoặc chứng minh request đến Backend. Không có khóa, frame hay quyết định v2 nào truyền sang Runner. Dùng `npm run test:suite -- runtime-contract` để kiểm tra riêng.
+**Giới hạn nghiệm thu GĐ 10.7.4.1** · Handle thật dừng ở REGISTERED. Các thông điệp sau đó chỉ được dựng bằng fixture codec trong [RC-01–07](../tests/e2e/test-runtime-contract.ts). Kiểm tra số mili giây là kiểm tra hợp đồng, chưa đo thời gian truyền, đọc Approval Source, tiêu thụ ALLOW, mở kênh Docker hoặc chứng minh request đến Backend. Không có khóa, frame hay quyết định v2 nào truyền sang Runner. Dùng `npm run test:suite -- runtime-contract` để kiểm tra riêng.
+
+## 14. Gateway Runtime Process & Lifecycle
+
+GĐ 10.7.4.2 kiểm tra phương án B trên Docker Linux cục bộ. Chỉ bộ kiểm thử tạo project mới ở chế độ `runtime-mock`. Ba container, mạng `none`, hai volume IPC và quyền mount giữ nguyên.
+
+1. [Supervisor](../src/isolation/gateway.ts) kiểm tra sandbox và yêu cầu thư mục edge trống. Nó tạo vé dùng một lần chứa PID trong tmpfs riêng của Gateway và ghi `[]` vào `plan.json` cho healthcheck. Supervisor không mở socket. Giới hạn sống của container vẫn là 180 giây.
+2. [Fixture Host](../tests/fixtures/docker-channel.ts) kiểm tra project, service, image, lệnh, lần khởi động và cấu hình cô lập trước khi dùng `docker exec -i` không TTY. [Tiến trình runtime](../src/isolation/runtime-gateway.ts) nhận vé bằng thao tác đổi tên nguyên tử, kiểm tra lệnh của supervisor, manifest và yêu cầu socket chưa tồn tại. Không xóa socket cũ để chiếm chỗ.
+3. Sau khi listen trên `/ipc/edge/gateway.sock`, tiến trình phát duy nhất `HELLO` theo schema v2 qua stdout riêng. Host kiểm tra lại container, PID, lệnh và thời điểm khởi động trong `/proc`. Kiểm thử đối chiếu thêm inode socket với descriptor của tiến trình. Không ghi frame hoặc challenge vào log.
+4. Socket đóng ngay mọi kết nối, không đọc HTTP hay mở kết nối Backend. Healthcheck và HELLO chưa xác nhận READY. Chưa gửi seed, BOOTSTRAP, đăng ký hoặc quyết định trên kênh này.
+
+| Sự kiện | Kết quả |
+|---|---|
+| Hết ngân sách 10 giây cho listen, HELLO và chờ | Thoát 41 |
+| EOF, dữ liệu điều khiển bất kỳ hoặc tín hiệu dừng có xử lý trong khi chờ | Thoát 42 |
+| Không lấy được vé, sai chế độ, lỗi khởi tạo | Thoát 43 |
+| SIGKILL | Mất listener dù tên socket có thể còn trên volume |
+| Khởi động lại với manifest cũ | Supervisor từ chối, thoát 1 |
+
+Vé không phải khóa và không xác thực Host. Mô hình dựa vào daemon, image và Host được tin cậy. Không cấp lại vé, không kết nối lại và không chuyển sang Gateway v1. Hủy project cùng volume sau mỗi lần thử. [RL-01–06](../tests/e2e/test-runtime-lifecycle.ts) kiểm tra thêm số request bằng 0 từ Backend và cleanup. Chưa nghiệm thu TC-GR-11–26.

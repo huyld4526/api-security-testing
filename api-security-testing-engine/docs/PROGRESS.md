@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.1 trên nền `b135964`. Hợp đồng v2 **7/7** riêng. Hồi quy cục bộ **273/273**, đầy đủ **296/296**. Dừng chờ nghiệm thu trước 10.7.4.2. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.2 trên nền `bd94f6e`. Vòng đời Docker **6/6**, hợp đồng v2 **7/7**, kênh Docker v1 **7/7**. Dừng chờ nghiệm thu trước 10.7.4.3. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
 **Mốc lịch sử** · GĐ 9 đạt 230/230 và GĐ 10.2 đạt 236/236 trên mock. GĐ 10.5 đạt 250/250 cục bộ, dự kiến 266 ca đầy đủ. GĐ 10.6 đã chạy lại đủ 266 ca này cùng 13 ca mới. Các lượt chạy riêng không cộng lặp vào tổng.
 
@@ -18,7 +18,8 @@ Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.1 trên nền `b1
 - [x] 10.7.2 · [Runtime Authorization](TARGET-CONTRACT.md#11-runtime-authorization) trong cùng host. TC-GR-08 và 09 đạt 2/2, toàn bộ TC-GR ngoại tuyến đạt 10/10.
 - [x] 10.7.3 · [Docker Control Channel PoC](TARGET-CONTRACT.md#12-docker-control-channel-poc). TC-CC-01–07 đạt 7/7. Tiến trình thử nghiệm riêng, chỉ dùng DENY.
 - [x] 10.7.4.1 · [Runtime Contract & Key Binding v2](TARGET-CONTRACT.md#13-runtime-contract--key-binding-v2) trong bộ nhớ theo phương án B. RC-01–07 đạt 7/7.
-- [ ] 10.7.4.2–10.7.4.6 · Kiểm chứng tiến trình, ghép kênh Host, kiểm tra request, bằng chứng và chuyển tiếp trên mock. TC-GR-11–24 chưa triển khai.
+- [x] 10.7.4.2 · [Gateway Runtime Process & Lifecycle](TARGET-CONTRACT.md#14-gateway-runtime-process--lifecycle). RL-01–06 đạt 6/6, HELLO v2 và một chủ socket, chưa chuyển tiếp HTTP v2.
+- [ ] 10.7.4.3–10.7.4.6 · Ghép kênh Host, kiểm tra request, bằng chứng và chuyển tiếp trên mock. TC-GR-11–24 chưa nghiệm thu.
 - [ ] 10.7.5 · Nghiệm thu bằng chứng độc lập và cleanup. TC-GR-25–26 chưa triển khai.
 - [ ] 10.8–10.9 · Phê duyệt riêng mô hình kết nối, kiểm chứng cô lập và bằng chứng phía nhận trên mock.
 - [ ] 10.10–10.11 · Chỉ thử kết nối lab sau cấp phép riêng, hồi quy và nghiệm thu GĐ 10.
@@ -1191,3 +1192,31 @@ git diff --check
 ```
 
 **Điểm dừng GĐ 10.7.4.1** · Chưa xác minh PID hoặc truyền seed v2 giữa các tiến trình. Các ngân sách trong frame chỉ qua kiểm tra cấu trúc và tính nhất quán. Chưa tích hợp kiểm tra quyền runtime vào HTTP. Dừng chờ người dùng nghiệm thu trước 10.7.4.2.
+
+## GĐ 10.7.4.2 · Gateway Runtime Process & Lifecycle
+
+Baseline `bd94f6e`. Phương án B giữ nguyên Compose, Dockerfile, Runner, Execution API và các chế độ v1. Trong project mới `runtime-mock`, [supervisor](../src/isolation/gateway.ts) tạo manifest `[]` cho healthcheck. [Tiến trình Docker Exec](../src/isolation/runtime-gateway.ts) giữ socket độc quyền, phát HELLO v2 và đóng kết nối từ Runner trước khi đọc HTTP. [Hợp đồng vòng đời](TARGET-CONTRACT.md#14-gateway-runtime-process--lifecycle) ghi rõ điều kiện dừng và yêu cầu tạo project mới.
+
+| [Kiểm tra Docker mock](../tests/e2e/test-runtime-lifecycle.ts) | Bằng chứng | Kết quả |
+|---|---|---|
+| RL-01 | Ban đầu không có listener, đúng PID và inode sau HELLO, từ chối tiến trình thứ hai, đóng sau EOF | PASS |
+| RL-02 | Nhận dữ liệu điều khiển sớm, đóng kênh và không nhận lại phiên | PASS |
+| RL-03 | Hết ngân sách 10 giây, thoát 41 và không mở lại socket | PASS |
+| RL-04 | SIGKILL tiến trình runtime, không có listener hoặc Gateway dự phòng | PASS |
+| RL-05 | Dừng container, từ chối khởi động lại với volume đã dùng | PASS |
+| RL-06 | Từ chối nhầm Gateway mock v1 và không phát HELLO v2 | PASS |
+
+Cả sáu nhóm xác nhận 0 request qua bộ đếm riêng của Mock Backend. RL-01–05 đối chiếu cùng container Backend và thời điểm khởi động trước, sau từng kịch bản.
+
+**Đã chạy** · Typecheck, Build, Docker Build, kiểm tra mạng trước hai bộ Docker, RC-01–07 **7/7**, RL-01–06 **6/6**, TC-CC-01–07 v1 **7/7**. Docker Linux cục bộ có **0 container, 0 volume** thử nghiệm trước và sau. `git diff --check` đạt.
+
+```bash
+npm run typecheck && npm run build &&
+npm run test:suite -- runtime-contract &&
+npm run docker:build &&
+npm run test:suite -- runtime-lifecycle &&
+npm run test:suite -- docker-channel &&
+git diff --check
+```
+
+**Giới hạn** · Theo phạm vi yêu cầu, không chạy `npm test` hoặc `npm run test:all`. Mốc 273/273 và 296/296 là kết quả lịch sử. RC và RL được kiểm tra riêng, không cộng vào baseline hoặc công nhận thay cho TC-GR-11–26. Chưa bootstrap v2 qua Docker, chưa READY, ALLOW hay chuyển tiếp HTTP v2. Dừng chờ nghiệm thu trước GĐ 10.7.4.3.
