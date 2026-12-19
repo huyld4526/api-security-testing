@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { RunnerError } from "../types/newman.types.js";
+
+type ChannelMode = "mock" | "runtime-mock";
+const channels = new WeakMap<object, (id: string, mode: ChannelMode) => ChildProcessWithoutNullStreams>();
+
+export function spawnGatewayPeer(tools: DockerProject, id: string, mode: ChannelMode) {
+  const open = channels.get(tools);
+  assert(open && /^[0-9a-f]{64}$/.test(id));
+  return open(id, mode);
+}
 
 export function dockerProject(mode: "fixture" | "engine" | "mock" | "runtime-mock") {
   const project = (mode === "fixture" ? "vnpt-g4-" : "vnpt-g5-") + randomUUID();
@@ -43,7 +52,19 @@ export function dockerProject(mode: "fixture" | "engine" | "mock" | "runtime-moc
     await compose("config", "--quiet");
   }
 
-  return { project, compose, exec, verifyLocal, docker: (...args: string[]) => docker(args) };
+  const tools = { project, compose, exec, verifyLocal, docker: (...args: string[]) => docker(args) };
+  if (mode === "mock" || mode === "runtime-mock") {
+    // Dùng cùng môi trường Docker đã kiểm tra, không nhận lệnh từ bên gọi.
+    channels.set(tools, (id, expected) => {
+      assert(mode === expected);
+      const file = mode === "mock" ? "dist/isolation/control-peer.js" : "dist/isolation/runtime-gateway.js";
+      return spawn("docker", ["exec", "-i", id, "node", file], {
+        env, shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
+      });
+    });
+    if (mode === "runtime-mock") Object.freeze(tools);
+  }
+  return tools;
 }
 
 export type DockerProject = ReturnType<typeof dockerProject>;

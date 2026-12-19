@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.2 trên nền `bd94f6e`. Vòng đời Docker **6/6**, hợp đồng v2 **7/7**, kênh Docker v1 **7/7**. Dừng chờ nghiệm thu trước 10.7.4.3. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.3 trên nền `18820c7`. Kênh Host v2 **9/9**, vòng đời **6/6**, hợp đồng **7/7**, Gateway Runtime **10/10**, kênh Docker v1 **7/7**. Dừng chờ nghiệm thu trước 10.7.4.4. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
 **Mốc lịch sử** · GĐ 9 đạt 230/230 và GĐ 10.2 đạt 236/236 trên mock. GĐ 10.5 đạt 250/250 cục bộ, dự kiến 266 ca đầy đủ. GĐ 10.6 đã chạy lại đủ 266 ca này cùng 13 ca mới. Các lượt chạy riêng không cộng lặp vào tổng.
 
@@ -19,7 +19,8 @@ Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.2 trên nền `bd
 - [x] 10.7.3 · [Docker Control Channel PoC](TARGET-CONTRACT.md#12-docker-control-channel-poc). TC-CC-01–07 đạt 7/7. Tiến trình thử nghiệm riêng, chỉ dùng DENY.
 - [x] 10.7.4.1 · [Runtime Contract & Key Binding v2](TARGET-CONTRACT.md#13-runtime-contract--key-binding-v2) trong bộ nhớ theo phương án B. RC-01–07 đạt 7/7.
 - [x] 10.7.4.2 · [Gateway Runtime Process & Lifecycle](TARGET-CONTRACT.md#14-gateway-runtime-process--lifecycle). RL-01–06 đạt 6/6, HELLO v2 và một chủ socket, chưa chuyển tiếp HTTP v2.
-- [ ] 10.7.4.3–10.7.4.6 · Ghép kênh Host, kiểm tra request, bằng chứng và chuyển tiếp trên mock. TC-GR-11–24 chưa nghiệm thu.
+- [x] 10.7.4.3 · [Host Control Channel Integration](TARGET-CONTRACT.md#15-host-control-channel-integration). HC-01–09 đạt 9/9. Dừng ở READY, đóng kênh thử nghiệm, chưa mở HTTP v2.
+- [ ] 10.7.4.4–10.7.4.6 · Kiểm tra request, bằng chứng và chuyển tiếp trên mock. TC-GR-11–24 chưa nghiệm thu.
 - [ ] 10.7.5 · Nghiệm thu bằng chứng độc lập và cleanup. TC-GR-25–26 chưa triển khai.
 - [ ] 10.8–10.9 · Phê duyệt riêng mô hình kết nối, kiểm chứng cô lập và bằng chứng phía nhận trên mock.
 - [ ] 10.10–10.11 · Chỉ thử kết nối lab sau cấp phép riêng, hồi quy và nghiệm thu GĐ 10.
@@ -1220,3 +1221,40 @@ git diff --check
 ```
 
 **Giới hạn** · Theo phạm vi yêu cầu, không chạy `npm test` hoặc `npm run test:all`. Mốc 273/273 và 296/296 là kết quả lịch sử. RC và RL được kiểm tra riêng, không cộng vào baseline hoặc công nhận thay cho TC-GR-11–26. Chưa bootstrap v2 qua Docker, chưa READY, ALLOW hay chuyển tiếp HTTP v2. Dừng chờ nghiệm thu trước GĐ 10.7.4.3.
+
+## GĐ 10.7.4.3 · Host Control Channel Integration
+
+Baseline `18820c7`. [Kênh Host](../src/services/docker-channel.ts) dùng lại phần kiểm tra Docker Exec trước đây trong fixture. [Runtime Session](../src/services/runtime-session.ts) giữ chỗ cùng sổ executionId với v1 và cùng sổ challenge với mô phỏng v2. Host chỉ gửi seed nhị phân sau khi đối chiếu container, PID, lệnh, thời điểm khởi động và inode socket. [Gateway Runtime](../src/isolation/runtime-gateway.ts) giữ duy nhất socket nhưng đóng ngay mọi kết nối HTTP.
+
+`HELLO → BOOTSTRAP → seed → REGISTER → REGISTERED → xét lại quyền → ACTIVATE → READY → ABORT → EOF`. [Hợp đồng mục 15](TARGET-CONTRACT.md#15-host-control-channel-integration) quy định HMAC, giới hạn thời gian và điều kiện đóng sạch. Không reconnect, không fallback.
+
+| [Kiểm tra Docker mock](../tests/e2e/test-runtime-channel.ts) | Kết quả |
+|---|---|
+| HC-01 · Plan gốc, Policy đúng, một lần giữ chỗ, xác minh READY và đóng sạch | PASS |
+| HC-02 · Thu hồi Subject Grant trước ACTIVATE | PASS |
+| HC-03 · Hết hạn khi chờ nguồn, bỏ kết quả muộn | PASS |
+| HC-04 · BOOTSTRAP sai challenge | PASS |
+| HC-05 · Seed thiếu byte | PASS |
+| HC-06 · REGISTER sai HMAC | PASS |
+| HC-07 · REGISTER đúng HMAC nhưng sai sessionId | PASS |
+| HC-08 · Chặn HTTP sau READY, kiểm tra seed và khóa thử nghiệm trên các bề mặt quan sát, chặn phát lại ACTIVATE | PASS |
+| HC-09 · Hết ngân sách phiên khi còn thời gian bắt tay | PASS |
+
+Cả 9 nhóm đối chiếu cùng Backend, thời điểm khởi động và 0 request. HC-01–03 dùng Host của Engine. HC-04–09 dùng Host thử nghiệm gửi frame đến tiến trình Gateway thật. RL, HC và RC được đếm riêng.
+
+**Lỗi đã xử lý** · Lần Docker Build đầu không tìm thấy `docker-project.js` do `.dockerignore` loại mã điều khiển Docker khỏi image. Đặt module Host mới trong `src/services/` để giữ nguyên ranh giới này. Docker Build lại thành công. Không thay đổi Dockerfile, Compose, quyền Docker, API hoặc Runner. Sandbox Windows báo `uv_os_get_passwd` khi nạp tsx, chạy lại bộ liên quan ngoài sandbox thành công.
+
+**Đã chạy** · Typecheck, Build, Docker Build, kiểm tra cô lập mạng trước từng bộ Docker và `git diff --check` đạt. Gateway Runtime **10/10**, Runtime Contract **7/7**, Runtime Lifecycle **6/6**, Runtime Channel **9/9**, Docker Channel v1 **7/7**. Docker Linux 29.1.3 có 0 container và 0 volume thử nghiệm trước và sau. Không chạy `npm test` hoặc `npm run test:all`. Các mốc 273/273 và 296/296 là kết quả các lần trước.
+
+```bash
+npm run typecheck && npm run build &&
+npm run test:suite -- runtime-contract &&
+npm run test:suite -- gateway-runtime &&
+npm run docker:build &&
+npm run test:suite -- runtime-lifecycle &&
+npm run test:suite -- runtime-channel &&
+npm run test:suite -- docker-channel &&
+git diff --check
+```
+
+**Điểm dừng** · READY xác minh bắt tay, không cấp quyền HTTP. Chưa tích hợp VERIFY, DECISION hoặc chuyển tiếp v2. Chưa nghiệm thu TC-GR-11–26. Chờ xác nhận trước GĐ 10.7.4.4.

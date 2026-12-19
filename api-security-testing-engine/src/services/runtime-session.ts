@@ -7,6 +7,9 @@ import {
 import {
   createRuntimeCodecV2, planDigestV2, runtimeHelloV2, type RuntimeBootstrapV2, type RuntimeCodecV2,
 } from "../isolation/runtime-contract.js";
+import { bounded, pack, textFrame } from "../isolation/control-channel.js";
+import { withVerifiedProcess, type VerifiedPeer } from "./docker-channel.js";
+import type { DockerProject } from "../isolation/docker-project.js";
 import type { ExecutionPlan, ExecutionPolicy } from "../types/execution-policy.types.js";
 import { strictBoundedJson } from "../validators/input-limits.js";
 import { policySchema } from "../validators/scope-policy.validator.js";
@@ -106,16 +109,52 @@ export interface RuntimeBindingV2 {
   close(): void;
 }
 
-// Hai đầu v2 chỉ được mô phỏng trong bộ nhớ. Handle này không nằm trong
-// managed của v1, không có thao tác kích hoạt, cấp ALLOW hay mở kênh Docker.
+// Chung sổ ID và đúng một lần bind cho cả mô phỏng và Docker. Chỉ Host
+// giữ policyKey. Seed độc lập do bên gọi nội bộ tạo và xóa sau khi dùng.
+function reserveV2(plan: ExecutionPlan) {
+  const { policy } = plan;
+  const { executionId, scope, limits } = policy;
+  const routes = registrationFields.shape.routes.parse(keyedRoutes(plan));
+  const sessionId = randomUUID();
+  spent.add(executionId);
+  let bound = false;
+  return (input: unknown, seed: Buffer) => {
+    if (bound) throw new Error("ALREADY_BOUND");
+    bound = true;
+    const hello = runtimeHelloV2.parse(input);
+    const { challenge } = hello;
+    if (spentChallenges.has(challenge)) throw new Error("REUSED_CHALLENGE");
+    spentChallenges.add(challenge);
+    const policyKey = randomBytes(32);
+    let host: RuntimeCodecV2 | null = null;
+    try {
+      const policyBinding = createHmac("sha256", policyKey).update("vnpt/runtime/v2/POLICY\n")
+        .update(canonicalJson({ sessionId, challenge, policy })).digest("hex");
+      const bootstrap: RuntimeBootstrapV2 = Object.freeze({
+        version: 2, kind: "BOOTSTRAP", sessionId, executionId, challenge,
+        planDigest: planDigestV2(policyBinding, routes),
+      });
+      host = createRuntimeCodecV2("HOST", hello, bootstrap, seed);
+      const registration = host?.encode({
+        kind: "REGISTER", policyBinding, origin: scope.baseUrl,
+        validFrom: scope.validFrom, expiresAt: scope.expiresAt, limits, routes,
+      });
+      if (!host || !registration) throw new Error("INVALID_REGISTRATION");
+      return { host, hello, bootstrap, registration };
+    } catch (error) {
+      host?.close();
+      throw error;
+    } finally {
+      policyKey.fill(0);
+    }
+  };
+}
+
+// Đường mô phỏng cũ vẫn xác nhận hai chiều trong bộ nhớ.
 export function reserveRuntimeSessionV2(plan: unknown, expected: ExecutionPolicy): RuntimeBindingV2 | null {
   try {
     if (!eligible(plan, expected)) return null;
-    const { policy } = plan;
-    const { executionId, scope, limits } = policy;
-    const routes = registrationFields.shape.routes.parse(keyedRoutes(plan));
-    const sessionId = randomUUID();
-    spent.add(executionId);
+    const prepare = reserveV2(plan);
     let state: RuntimeBindingV2["state"] = "RESERVED";
     let host: RuntimeCodecV2 | undefined;
     let gateway: RuntimeCodecV2 | undefined;
@@ -132,36 +171,18 @@ export function reserveRuntimeSessionV2(plan: unknown, expected: ExecutionPolicy
     }
     function bind(input: unknown) {
       if (state !== "RESERVED") return abort();
-      let policyKey: Buffer | undefined;
       let seed: Buffer | undefined;
       try {
-        const hello = runtimeHelloV2.parse(input);
-        const { challenge } = hello;
-        if (spentChallenges.has(challenge)) return abort();
-        spentChallenges.add(challenge);
-        policyKey = randomBytes(32);
-        const policyBinding = createHmac("sha256", policyKey).update("vnpt/runtime/v2/POLICY\n")
-          .update(canonicalJson({ sessionId, challenge, policy })).digest("hex");
-        const bootstrap: RuntimeBootstrapV2 = Object.freeze({
-          version: 2, kind: "BOOTSTRAP", sessionId, executionId, challenge,
-          planDigest: planDigestV2(policyBinding, routes),
-        });
-        // Seed độc lập với policyKey. Chỉ sau khi có digest mới dẫn xuất khóa kênh.
         seed = randomBytes(32);
-        host = createRuntimeCodecV2("HOST", hello, bootstrap, seed) ?? undefined;
-        gateway = createRuntimeCodecV2("GATEWAY", hello, bootstrap, seed) ?? undefined;
-        if (!host || !gateway) return abort();
-        const registration = host.encode({
-          kind: "REGISTER", policyBinding, origin: scope.baseUrl,
-          validFrom: scope.validFrom, expiresAt: scope.expiresAt, limits, routes,
-        });
-        if (!registration) return abort();
+        const data = prepare(input, seed);
+        host = data.host;
+        gateway = createRuntimeCodecV2("GATEWAY", data.hello, data.bootstrap, seed) ?? undefined;
+        if (!gateway) return abort();
         state = "BOUND";
-        return Object.freeze({ bootstrap, registration });
+        return Object.freeze({ bootstrap: data.bootstrap, registration: data.registration });
       } catch {
         return abort();
       } finally {
-        policyKey?.fill(0);
         seed?.fill(0);
       }
     }
@@ -182,6 +203,83 @@ export function reserveRuntimeSessionV2(plan: unknown, expected: ExecutionPolicy
     });
   } catch {
     return null;
+  }
+}
+
+// Chỉ kiểm chứng kênh trong project runtime-mock do withProject quản lý.
+// Không nhận transport, frame hoặc seed từ người gọi. READY là kết quả
+// kiểm tra bắt tay sau khi đã đóng phiên, không phải quyền chuyển tiếp.
+export async function checkRuntimeChannelV2(
+  tools: DockerProject, plan: unknown, context: RuntimeContext,
+): Promise<"READY" | null> {
+  try {
+    if (!eligible(plan, context.policy)) return null;
+    const prepare = reserveV2(plan);
+    const code = await withVerifiedProcess(tools, "runtime-mock", async peer => {
+      await handshake(peer, prepare, plan, context);
+    });
+    return code === 0 ? "READY" : null;
+  } catch {
+    return null;
+  }
+}
+
+async function handshake(
+  peer: VerifiedPeer, prepare: ReturnType<typeof reserveV2>, plan: ExecutionPlan, context: RuntimeContext,
+) {
+  const controller = new AbortController();
+  let host: RuntimeCodecV2 | undefined;
+  let checks: ReturnType<typeof createRuntimeChecks> | undefined;
+  function budget() {
+    const ms = Math.floor(Math.min(peer.deadline - performance.now(),
+      checks ? checks.remainingExecution() : Infinity));
+    if (ms <= 0 || (checks && !checks.matchesHost())) throw new Error("CONTROL_STOPPED");
+    return ms;
+  }
+  async function send(frame: string | null) {
+    if (!frame) throw new Error("CONTROL_ENCODE");
+    await peer.send(pack(frame), budget());
+    budget();
+  }
+  async function expect(kind: "REGISTERED" | "READY") {
+    const bytes = await peer.read(budget());
+    if (host?.decode(textFrame(bytes))?.kind !== kind) throw new Error("CONTROL_REJECTED");
+    budget();
+  }
+
+  try {
+    const seed = randomBytes(32);
+    let registration: string;
+    try {
+      const data = prepare(peer.hello, seed);
+      host = data.host;
+      registration = data.registration;
+      await send(canonicalJson(data.bootstrap));
+      const material = pack(seed);
+      try {
+        await peer.send(material, budget());
+      } finally {
+        material.fill(0);
+      }
+    } finally {
+      seed.fill(0);
+    }
+    await send(registration);
+    await expect("REGISTERED");
+
+    checks = createRuntimeChecks(plan, context, controller.signal);
+    if (!await bounded(budget(), checks.review(null)) || checks.remaining() <= 0) {
+      throw new Error("ACTIVATION_DENIED");
+    }
+    budget();
+    const remainingExecutionMs = Math.floor(checks.remainingExecution());
+    await send(host.encode({ kind: "ACTIVATE", remainingExecutionMs }));
+    await expect("READY");
+    // Chủ động kết thúc thử nghiệm kênh, chưa xử lý VERIFY.
+    await send(host.encode({ kind: "ABORT" }));
+  } finally {
+    controller.abort();
+    host?.close();
   }
 }
 

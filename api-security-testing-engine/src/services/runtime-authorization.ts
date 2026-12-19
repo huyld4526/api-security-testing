@@ -114,5 +114,6 @@ export function createRuntimeChecks(plan: ExecutionPlan, context: RuntimeContext
   execution = deadline(start, limits.executionTimeoutMs);
   constrain(end, start);
   request = deadline(start, limits.requestTimeoutMs);
-  return { begin, review, remaining, matchesHost };
+  // Sau khi xét quyền, ACTIVATE mang hạn phiên, không mang hạn chờ nguồn.
+  return { begin, review, remaining, matchesHost, remainingExecution: () => left(execution, sample()) };
 }

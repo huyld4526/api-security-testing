@@ -3,8 +3,8 @@ import { once } from "node:events";
 import { lstatSync, readFileSync, renameSync } from "node:fs";
 import { createServer } from "node:net";
 import { checkSandbox, edgeSocket, manifest, runtimeTicket } from "./contract.js";
-import { bootstrapMs, bounded, pack, writeBytes } from "./control-channel.js";
-import { runtimeHelloV2 } from "./runtime-contract.js";
+import { bootstrapMs, bounded, frames, metadata, pack, receive, textFrame, writeBytes } from "./control-channel.js";
+import { createRuntimeCodecV2, runtimeBootstrapV2, runtimeHelloV2, type RuntimeCodecV2 } from "./runtime-contract.js";
 import { canonicalJson } from "./runtime-policy.js";
 
 function claimRuntime() {
@@ -35,44 +35,91 @@ async function run() {
     challenge: randomBytes(32).toString("hex"),
   });
 
-  // GĐ 10.7.4.2 chỉ kiểm chứng quyền sở hữu socket. Không có parser HTTP,
-  // kết nối upstream, READY hoặc đường quay về Gateway tĩnh.
+  // Socket vẫn đóng mọi kết nối, kể cả sau READY.
   const server = createServer(socket => {
     socket.on("error", () => socket.destroy());
     socket.destroy();
   });
-  let stop!: () => void;
-  const stopped = new Promise<void>(resolve => { stop = resolve; });
+  const reader = frames(process.stdin);
+  let codec: RuntimeCodecV2 | null = null;
+  let deadline = performance.now() + bootstrapMs;
+  let validFrom = 0;
+  let expiresAt = Infinity;
+  let lastUtc = Date.now();
+  let stopped = false;
+  function stop() {
+    stopped = true;
+    process.stdin.destroy();
+    process.stdout.destroy();
+  }
+  function budget() {
+    if (stopped) throw new Error("CONTROL_CLOSED");
+    const utc = Date.now();
+    const ms = Math.min(deadline - performance.now(), expiresAt - utc);
+    if (!Number.isSafeInteger(utc) || utc < lastUtc || utc < validFrom || !(ms > 0)) {
+      throw new Error("CONTROL_TIMEOUT");
+    }
+    lastUtc = utc;
+    return ms;
+  }
+  const read = () => bounded(budget(), receive(reader));
+  async function send(frame: string | null) {
+    if (!frame) throw new Error("CONTROL_ENCODE");
+    await bounded(budget(), writeBytes(process.stdout, pack(frame)));
+    budget();
+  }
+
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
-  process.stdin.once("end", stop);
-  process.stdin.once("close", stop);
   process.stdin.on("error", stop);
   process.stdout.on("error", stop);
   process.stdout.once("close", stop);
   server.on("error", stop);
-  // Chưa nhận BOOTSTRAP. Bất kỳ byte nào trên stdin cũng kết thúc phiên.
-  process.stdin.once("data", stop);
   try {
-    await bounded(bootstrapMs, (async () => {
-      server.listen(edgeSocket);
-      await once(server, "listening");
-      await writeBytes(process.stdout, pack(canonicalJson(hello)));
-      await stopped;
-    })());
-    process.exitCode = 42;
+    server.listen(edgeSocket);
+    await bounded(budget(), once(server, "listening"));
+    await send(canonicalJson(hello));
+    const bootstrap = metadata(runtimeBootstrapV2, await read());
+    if (bootstrap.challenge !== hello.challenge) throw new Error("CONTROL_CHALLENGE");
+    const seed = await read();
+    try {
+      codec = createRuntimeCodecV2("GATEWAY", hello, bootstrap, seed);
+    } finally {
+      seed.fill(0);
+    }
+    if (!codec) throw new Error("CONTROL_BINDING");
+    const plan = codec.decode(textFrame(await read()));
+    if (plan?.kind !== "REGISTER") throw new Error("CONTROL_REGISTER");
+    validFrom = Date.parse(plan.validFrom);
+    expiresAt = Date.parse(plan.expiresAt);
+    // Tính cả thời gian chờ ACTIVATE, không đặt lại hạn khi nhận frame.
+    const registeredAt = performance.now();
+    deadline = Math.min(deadline, registeredAt + plan.limits.executionTimeoutMs);
+    await send(codec.encode({ kind: "REGISTERED" }));
+    const activation = codec.decode(textFrame(await read()));
+    if (activation?.kind !== "ACTIVATE") throw new Error("CONTROL_ACTIVATE");
+    deadline = Math.min(deadline, registeredAt + activation.remainingExecutionMs);
+    await send(codec.encode({ kind: "READY" }));
+
+    // Chỉ kết thúc sạch sau ABORT đúng phiên và EOF không có dữ liệu thừa.
+    if (codec.decode(textFrame(await read()))?.kind !== "ABORT" ||
+        !(await bounded(budget(), reader.next())).done) throw new Error("CONTROL_STOP");
+    budget();
+  } catch (error) {
+    process.exitCode = error instanceof Error && error.message === "CONTROL_TIMEOUT" ? 41 : 42;
   } finally {
+    codec?.close();
     if (server.listening) server.close();
-    process.stdin.destroy();
-    process.stdout.destroy();
+    stop();
     process.off("SIGTERM", stop);
     process.off("SIGINT", stop);
+    await reader.return(undefined);
   }
 }
 
 try {
   await run();
-} catch (error) {
+} catch {
   // Không xuất frame, lỗi thô, PID hay challenge ra log.
-  process.exitCode = error instanceof Error && error.message === "CONTROL_TIMEOUT" ? 41 : 43;
+  process.exitCode = 43;
 }

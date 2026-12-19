@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { test } from "node:test";
-import { isDeepStrictEqual, promisify } from "node:util";
+import { isDeepStrictEqual } from "node:util";
 import { origin } from "../../src/isolation/contract.js";
 import {
   bootstrapMs, bootstrapSchema, frames, pack, receive, sessionKey, textFrame,
@@ -14,7 +13,7 @@ import {
   canonicalJson, decodeRuntimeFrame, encodeRuntimeFrame, planDigest,
 } from "../../src/isolation/runtime-policy.js";
 import { MAX_INPUT_BYTES } from "../../src/validators/input-limits.js";
-import { identifyGateway, withPeer, type ControlPeer } from "../fixtures/docker-channel.js";
+import { checkSurfaces, identifyGateway, withPeer } from "../fixtures/docker-channel.js";
 import { checkCleanup } from "../fixtures/docker-state.js";
 
 function scenario(name: string, run: (tools: DockerProject) => Promise<void>) {
@@ -38,44 +37,6 @@ function scenario(name: string, run: (tools: DockerProject) => Promise<void>) {
       `);
     });
   }));
-}
-
-// Không truyền bí mật vào câu lệnh kiểm tra. So sánh ở host, chỉ báo đạt/trượt.
-async function checkSurfaces(tools: DockerProject, peer: ControlPeer, seed: Buffer, key: Buffer) {
-  const ids = await tools.compose("ps", "-q");
-  const containers = ids.split(/\r?\n/);
-  assert(containers.length === 3 && containers.every(id => /^[0-9a-f]{64}$/.test(id)));
-  for (const args of [
-    ["inspect", "--format", "{{json .Config}}", ...containers],
-    ["image", "inspect", "--format", "{{json .Config}}", "vnpt-engine-stage5:local"],
-    ["exec", peer.id, "cat", "/proc/" + peer.pid + "/cmdline", "/proc/" + peer.pid + "/environ"],
-    ["logs", peer.id],
-  ]) {
-    // Giữ dạng nhị phân để phát hiện cả byte thô trên stdout và stderr.
-    const { stdout, stderr } = await promisify(execFile)("docker", args, {
-      encoding: "buffer", timeout: 4000, windowsHide: true,
-    });
-    try {
-      for (const secret of [seed, key]) {
-        for (const value of [stdout, stderr]) {
-          assert(!value.includes(secret) && !value.includes(secret.toString("hex")) &&
-            !value.includes(secret.toString("base64")));
-        }
-      }
-    } finally {
-      stdout.fill(0);
-      stderr.fill(0);
-    }
-  }
-  // Hai volume chỉ có socket và manifest rỗng. Kiểm tra từ cả phía Runner.
-  await tools.docker("exec", peer.id, "node", "-e", `
-    const fs = require("node:fs");
-    for (const [dir, socket, count] of [["edge","gateway.sock",2], ["backend","mock.sock",1]]) {
-      const base = "/ipc/" + dir;
-      if (fs.readdirSync(base).length !== count || !fs.lstatSync(base + "/" + socket).isSocket()) process.exit(1);
-    }
-  `);
-  assert(await tools.compose("exec", "-T", "runner", "cat", "/ipc/edge/plan.json") === "[]");
 }
 
 type Probe = "normal" | "split" | "bad-tag" | "wrong-session" | "late" | "eof" | "kill" | "stop";

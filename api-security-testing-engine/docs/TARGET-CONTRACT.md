@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10.1–10.7.4.2 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Hợp đồng v2 được kiểm tra trong bộ nhớ. Docker mock chỉ thử vòng đời đến HELLO v2. Chưa tích hợp nguồn cấp quyền thật, API mới, chuyển tiếp HTTP v2 hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
+**GĐ 10.1–10.7.4.3 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Hợp đồng v2 được kiểm tra trong bộ nhớ. Docker mock kiểm tra bắt tay đến READY và đóng kênh v2. Chưa tích hợp nguồn cấp quyền thật, API mới, chuyển tiếp HTTP v2 hay kết nối lab. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -675,7 +675,7 @@ sequenceDiagram
 
 - `reserveRuntimeSessionV2(plan, expected)` chỉ nhận plan gốc có dấu route-only. Engine giữ Policy dự kiến riêng trước khi lập plan. Đối chiếu toàn bộ Policy, kể cả runId, executionId, subjectId, Project, Target, Scope, revision, thời hạn, giới hạn và các tuyến. Chỉ GET, đúng origin mock, exact path từ `/api` hoặc dưới `/api/`, query rỗng và không có payload nghiệp vụ.
 - Host sinh sessionId và một requestKey riêng cho mỗi vị trí, kể cả tuyến lặp. V1 và v2 dùng chung sổ tối đa 4.096 executionId trong một tiến trình. V2 giữ cả ID đã hủy, ID đã đóng và challenge đã nhận. Không tự loại mục cũ khi đầy. Khởi động lại Host làm mất sổ này.
-- `bind(hello)` chỉ gọi một lần với HELLO v2 gồm `kind`, `version`, `pid`, `started` và `challenge`. Host dùng đúng challenge đó. HELLO tổng hợp chỉ chứng minh tính đúng cấu trúc. Xác minh danh tính tiến trình Docker trước bootstrap còn thuộc bước sau.
+- `bind(hello)` chỉ gọi một lần với HELLO v2 gồm `kind`, `version`, `pid`, `started` và `challenge`. Host dùng đúng challenge đó. HELLO tổng hợp chỉ chứng minh tính đúng cấu trúc. Xem mục 15 về xác minh danh tính tiến trình Docker trước bootstrap.
 - `bind` trả BOOTSTRAP bất biến và chuỗi REGISTER dùng nội bộ. Không log hoặc đưa chúng vào báo cáo. `confirm(registration)` mô phỏng đầu nhận kiểm tra REGISTER, gửi lại REGISTERED có HMAC và kiểm tra tại Host. Sau đối chiếu, hai đầu giải phóng khóa. Handle v2 không thể kích hoạt bằng `activateRuntimeSession` của v1. Luôn gọi `close()` trong `finally`.
 
 ```mermaid
@@ -735,16 +735,53 @@ Chỉ RESPONSE mới chuyển sang lượt tiếp theo hoặc COMPLETE. Sau kế
 GĐ 10.7.4.2 kiểm tra phương án B trên Docker Linux cục bộ. Chỉ bộ kiểm thử tạo project mới ở chế độ `runtime-mock`. Ba container, mạng `none`, hai volume IPC và quyền mount giữ nguyên.
 
 1. [Supervisor](../src/isolation/gateway.ts) kiểm tra sandbox và yêu cầu thư mục edge trống. Nó tạo vé dùng một lần chứa PID trong tmpfs riêng của Gateway và ghi `[]` vào `plan.json` cho healthcheck. Supervisor không mở socket. Giới hạn sống của container vẫn là 180 giây.
-2. [Fixture Host](../tests/fixtures/docker-channel.ts) kiểm tra project, service, image, lệnh, lần khởi động và cấu hình cô lập trước khi dùng `docker exec -i` không TTY. [Tiến trình runtime](../src/isolation/runtime-gateway.ts) nhận vé bằng thao tác đổi tên nguyên tử, kiểm tra lệnh của supervisor, manifest và yêu cầu socket chưa tồn tại. Không xóa socket cũ để chiếm chỗ.
-3. Sau khi listen trên `/ipc/edge/gateway.sock`, tiến trình phát duy nhất `HELLO` theo schema v2 qua stdout riêng. Host kiểm tra lại container, PID, lệnh và thời điểm khởi động trong `/proc`. Kiểm thử đối chiếu thêm inode socket với descriptor của tiến trình. Không ghi frame hoặc challenge vào log.
-4. Socket đóng ngay mọi kết nối, không đọc HTTP hay mở kết nối Backend. Healthcheck và HELLO chưa xác nhận READY. Chưa gửi seed, BOOTSTRAP, đăng ký hoặc quyết định trên kênh này.
+2. [Host](../src/services/docker-channel.ts) kiểm tra project, service, image, lệnh, lần khởi động và cấu hình cô lập trước khi dùng `docker exec -i` không TTY. [Tiến trình runtime](../src/isolation/runtime-gateway.ts) nhận vé bằng thao tác đổi tên nguyên tử, kiểm tra lệnh của supervisor, manifest và yêu cầu socket chưa tồn tại. Không xóa socket cũ để chiếm chỗ.
+3. Sau khi listen trên `/ipc/edge/gateway.sock`, tiến trình mở đầu bằng `HELLO` theo schema v2 qua stdout riêng. Host kiểm tra lại container, PID, lệnh và thời điểm khởi động trong `/proc`. Host đối chiếu thêm inode socket với descriptor của tiến trình. Không ghi frame hoặc challenge vào log.
+4. Socket đóng ngay mọi kết nối, không đọc HTTP hay mở kết nối Backend. Healthcheck và HELLO chưa xác nhận READY. Các kiểm tra riêng RL dừng ở HELLO hoặc gửi dữ liệu sai.
 
 | Sự kiện | Kết quả |
 |---|---|
-| Hết ngân sách 10 giây cho listen, HELLO và chờ | Thoát 41 |
-| EOF, dữ liệu điều khiển bất kỳ hoặc tín hiệu dừng có xử lý trong khi chờ | Thoát 42 |
+| Hết hạn bắt tay, hết hạn phiên hoặc ngoài cửa sổ UTC | Thoát 41 |
+| EOF sớm, lỗi giao thức, dữ liệu thừa hoặc tín hiệu dừng có xử lý trong khi chờ | Thoát 42 |
 | Không lấy được vé, sai chế độ, lỗi khởi tạo | Thoát 43 |
 | SIGKILL | Mất listener dù tên socket có thể còn trên volume |
 | Khởi động lại với manifest cũ | Supervisor từ chối, thoát 1 |
 
 Vé không phải khóa và không xác thực Host. Mô hình dựa vào daemon, image và Host được tin cậy. Không cấp lại vé, không kết nối lại và không chuyển sang Gateway v1. Hủy project cùng volume sau mỗi lần thử. [RL-01–06](../tests/e2e/test-runtime-lifecycle.ts) kiểm tra thêm số request bằng 0 từ Backend và cleanup. Chưa nghiệm thu TC-GR-11–26.
+
+## 15. Host Control Channel Integration
+
+[`checkRuntimeChannelV2(tools, plan, context)`](../src/services/runtime-session.ts) chỉ kiểm tra bắt tay trên project `runtime-mock` do `withProject` quản lý. Đầu vào gồm handle Docker nội bộ, Execution Plan gốc và RuntimeContext của Host. Đầu ra là `"READY"` sau khi **đã đóng kênh sạch** hoặc `null` nếu có lỗi. Không trả frame, seed, khóa hay handle cấp quyền. Không nối Runner hoặc Execution API.
+
+```mermaid
+sequenceDiagram
+    participant H as Engine Host
+    participant G as Gateway Runtime
+    participant S as Nguồn phê duyệt thử nghiệm
+    G-->>H: HELLO v2
+    H->>H: Kiểm tra container, PID, lệnh, starttime và socket
+    H->>G: BOOTSTRAP khớp challenge
+    H->>G: Frame nhị phân 32 byte qua stdin riêng
+    H->>G: REGISTER (HOST 1)
+    G-->>H: REGISTERED (GATEWAY 1)
+    H->>S: Đọc lại Scope và Subject Grant
+    S-->>H: Bằng chứng hiện hành
+    H->>G: ACTIVATE (HOST 2)
+    G-->>H: READY (GATEWAY 2)
+    H->>G: ABORT (HOST 3) và EOF
+    G-->>H: EOF sạch, mã thoát 0
+```
+
+### Xác minh và bảo vệ dữ liệu
+
+- Dùng cùng sổ executionId và challenge như mục 13. Giữ chỗ trước khi chờ Docker. Không dùng lại ID sau lỗi. Chỉ [project do Engine tạo](../src/isolation/docker-project.ts) có thể mở tiến trình theo chế độ đã chọn. Docker Exec dùng môi trường của lần kiểm tra, ID container đầy đủ, lệnh cố định, không shell hoặc TTY. Kiểm tra lại ID image, service, project, thời điểm khởi động và số lần restart sau HELLO và khi kết thúc.
+- Chỉ sau xác minh ở mục 14 mới ràng buộc HELLO và gửi metadata chuẩn. Dùng khung độ dài mục 12 và công thức v2 mục 13. Gateway đối chiếu challenge trước khi nhận seed. Seed sinh độc lập với policyKey, chỉ qua stdin riêng. Xóa buffer seed và bản đóng khung sau khi dùng. Khóa kênh được dẫn xuất riêng ở mỗi đầu và xóa khi kết thúc. Không in nội dung stderr, khóa hoặc ngoại lệ gốc.
+- Từ REGISTER, codec v2 xác thực HMAC, phiên, executionId, challenge, planDigest, vai trò và số thứ tự. Từ chối frame sai, lặp hoặc thừa. Chỉ chấp nhận kết thúc thành công sau READY đúng phiên, ABORT đã ký, EOF hai chiều, mã thoát 0, không stderr và container không thay đổi. Đóng kênh và hủy cả project khi lỗi, không thử lại hoặc chuyển sang v1.
+
+### Thời hạn và ranh giới
+
+Host giữ giới hạn 10 giây từ lúc mở Docker Exec qua xác minh danh tính đến khi gửi ABORT. Gateway giữ hạn riêng 10 giây từ lúc mở listener đến EOF. Khi nhận REGISTERED hợp lệ, Host bắt đầu tính hạn execution theo mục 11 trước khi đọc lại quyền toàn lô. Hạn chờ nguồn còn chịu timeout request. ACTIVATE mang số mili giây nguyên còn lại của execution, giới hạn bởi Scope và Subject Grant. Host kiểm tra lại thời gian và Policy khi nhận READY. Thời gian dọn tài nguyên được giới hạn riêng.
+
+Gateway kiểm tra cửa sổ UTC của REGISTER, không chấp nhận đồng hồ lùi. Gateway tính hạn cục bộ từ trước khi gửi REGISTERED và chỉ rút ngắn theo ACTIVATE. Cách tính này có thể từ chối sớm khi việc đọc nguồn chậm. Không dùng chung mốc thời gian đơn điệu giữa hai tiến trình.
+
+[HC-01–09](../tests/e2e/test-runtime-channel.ts) dùng dữ liệu tổng hợp và bằng chứng riêng của Backend. Tiếp tục giả định Host, Docker daemon, CLI và image cục bộ đáng tin cậy. HMAC bảo vệ tính toàn vẹn, không mã hóa kênh hoặc bảo đảm xóa mọi bản sao bộ nhớ. READY chưa xử lý VERIFY, DECISION, request HTTP hay kết quả Newman. Không cộng HC vào TC-GR-11–26.

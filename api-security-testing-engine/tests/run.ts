@@ -37,11 +37,13 @@ const contract = "runtime-contract";
 const contractChecks = ["RC-01", "RC-02", "RC-03", "RC-04", "RC-05", "RC-06", "RC-07"];
 const lifecycle = "runtime-lifecycle";
 const lifecycleChecks = ["RL-01", "RL-02", "RL-03", "RL-04", "RL-05", "RL-06"];
+const runtimeChannel = "runtime-channel";
+const hostChecks = ["HC-01", "HC-02", "HC-03", "HC-04", "HC-05", "HC-06", "HC-07", "HC-08", "HC-09"];
 const channel = "docker-channel";
 const channelCases = ["TC-CC-01", "TC-CC-02", "TC-CC-03", "TC-CC-04",
   "TC-CC-05", "TC-CC-06", "TC-CC-07"];
 const e2eCases = new Map([...offlineCases, [channel, channelCases], [contract, contractChecks],
-  [lifecycle, lifecycleChecks]]);
+  [lifecycle, lifecycleChecks], [runtimeChannel, hostChecks]]);
 const [mode, ...args] = process.argv.slice(2);
 const crapi = args.includes("--crapi");
 process.env.COMPOSE_DISABLE_ENV_FILE = "1";
@@ -63,7 +65,7 @@ function run(name: string, flags: string[] = []) {
     encoding: "utf8", windowsHide: true, maxBuffer: 2 * 1024 * 1024,
   });
   const output = child.stdout ?? "";
-  const failed = [...output.matchAll(/^not ok \d+ - ((?:TC-[A-Z]+|RC|RL)-\d+)/gm)].map(m => m[1]);
+  const failed = [...output.matchAll(/^not ok \d+ - ((?:TC-[A-Z]+|RC|RL|HC)-\d+)/gm)].map(m => m[1]);
   check(child.status === 0, "FAIL " + name + " " + failed.join(" "));
   if (name === "docker-isolation") {
     check(output.includes("PASS network checks before scripts"), "Thiếu bằng chứng mạng");
@@ -85,7 +87,7 @@ function run(name: string, flags: string[] = []) {
   check(total > 0 && passed === total, "Thiếu bằng chứng hoặc có ca bị bỏ qua trong " + name);
   const expected = e2eCases.get(name);
   if (expected) {
-    const ids = new Set([...output.matchAll(/^ok \d+ - ((?:TC-[A-Z]+|RC|RL)-\d+)\b/gm)].map(m => m[1]));
+    const ids = new Set([...output.matchAll(/^ok \d+ - ((?:TC-[A-Z]+|RC|RL|HC)-\d+)\b/gm)].map(m => m[1]));
     check(total === expected.length && expected.every(id => ids.has(id)), "Thiếu hoặc trùng ca " + name);
   }
   console.log("PASS " + name + " " + passed + "/" + total);
@@ -113,8 +115,9 @@ async function main() {
   } else check(!crapi, "Tùy chọn --crapi chỉ dành cho kiểm tra tĩnh");
 
   const runChannel = mode === "all" || mode === "docker" || selected.includes(channel);
-  const runLifecycle = mode === "all" || mode === "docker" || selected.includes(lifecycle);
-  const network = full || e2e || useDocker || mode === "network" || runChannel || runLifecycle;
+  const runtimeSuites = [lifecycle, runtimeChannel].filter(name =>
+    mode === "all" || mode === "docker" || selected.includes(name));
+  const network = full || e2e || useDocker || mode === "network" || runChannel || runtimeSuites.length > 0;
   if (network || mode === "build") {
     await dockerProject("mock").verifyLocal().catch(() => {
       throw new Error("Cần Docker cục bộ và Compose hợp lệ");
@@ -128,7 +131,7 @@ async function main() {
   }
   let count = 0;
   for (const name of selected) {
-    if (name === channel || name === lifecycle) continue;
+    if (name === channel || runtimeSuites.includes(name)) continue;
     if (!(full || useDocker) || !dockerSuites.includes(name)) count += run(name);
   }
   if (network) run("docker-isolation", ["--network-only"]);
@@ -150,9 +153,9 @@ async function main() {
     check(count === (mode === "all" ? 296 : 273), "Thiếu baseline GĐ 10.7.3");
     run(contract);
   }
-  // Nhóm RL kiểm tra vòng đời riêng, không cộng vào baseline 296 hoặc TC-GR.
-  if (runLifecycle) {
-    const checks = run(lifecycle);
+  // RL và HC là kiểm tra riêng, không cộng vào baseline 296 hoặc TC-GR.
+  for (const name of runtimeSuites) {
+    const checks = run(name);
     if (single) count += checks;
   }
   if (count) console.log("PASS total " + count + "/" + count);

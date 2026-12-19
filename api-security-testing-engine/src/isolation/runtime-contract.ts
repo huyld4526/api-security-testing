@@ -13,7 +13,7 @@ const hello = helloSchema.extend({ version });
 const binding = runtimeBindingSchema.extend({ version });
 const bootstrap = binding.extend({ kind: z.literal("BOOTSTRAP") });
 export const runtimeHelloV2 = strictBoundedJson.pipe(hello);
-const runtimeBootstrapV2 = strictBoundedJson.pipe(bootstrap);
+export const runtimeBootstrapV2 = strictBoundedJson.pipe(bootstrap);
 export type RuntimeBootstrapV2 = z.infer<typeof bootstrap>;
 
 export function planDigestV2(policyBinding: string, routes: unknown): string {
