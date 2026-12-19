@@ -173,15 +173,19 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 |`npm run test:suite -- docker-channel`|Docker Linux cục bộ, kiểm tra mạng rồi chạy 7 nhóm TC-CC trên tiến trình thử nghiệm riêng trong Gateway mock|
 |`npm run test:suite -- runtime-contract`|7 kiểm tra RC-01–07 ngoại tuyến về hợp đồng v2, khóa và ràng buộc phiên. Không cần Docker|
 |`npm run test:suite -- runtime-lifecycle`|Docker Linux cục bộ, kiểm tra mạng rồi chạy RL-01–06 về tiến trình, socket và dừng phiên v2|
-|`npm run test:suite -- runtime-channel`|Docker Linux cục bộ, kiểm tra mạng rồi chạy HC-01–09 về kênh Host, xác minh quyền và kết thúc phiên sau READY|
-|`npm run test:suite -- runtime-request`|10 nhóm RQ kiểm tra HTTP đầu vào và đối chiếu bằng chứng độc lập trên Docker mock, chế độ thụ động|
-|`npm run test:suite -- runtime-forwarding`|14 nhóm RF trên Docker mock kiểm tra quyền từng lượt, chuyển tiếp, hủy và đối chiếu bằng chứng|
+|`npm run test:suite -- runtime-channel`|Docker Linux cục bộ, kiểm tra mạng rồi chạy HC-01–11 về kênh Host, xác minh quyền và kết thúc phiên sau READY, hạn mức và phát lại giữa hai project|
+|`npm run test:suite -- runtime-request`|14 nhóm RQ kiểm tra HTTP đầu vào và đối chiếu bằng chứng độc lập trên Docker mock, gồm chặn method, Host, path và query trước VERIFY|
+|`npm run test:suite -- runtime-forwarding`|23 nhóm RF trên Docker mock kiểm tra quyền từng lượt, chuyển tiếp, hủy và đối chiếu bằng chứng|
+|`npm run test:suite -- gateway-integration`|RC, kiểm tra mạng, RL, HC, RQ và RF. Đối chiếu [TC-GR-11–24](docs/TARGET-CONTRACT.md#18-nghiệm-thu-gateway) theo từng ID vừa chạy|
+|`npm run test:suite -- gateway-acceptance`|TC-GR-25–26 với biên nhận bị đổi và sự cố tiến trình|
+|`npm run test:suite -- target-connector`|TC-CT-01–04, Connector chỉ trong Gateway mock, cần Docker|
+|`npm run test:suite -- receiver-evidence`|TC-IE-01–02, kiểm tra mất bản ghi và Receiver restart trên Docker|
 |`npm run test:unit`|5 bộ unit|
 |`npm run test:integration`|7 bộ tích hợp ở chế độ cục bộ, gồm preflight|
 |`npm run test:suite -- input`|Một bộ theo tên, thay input bằng tên ở bảng dưới|
 |`npm run test:suite -- execution-api --docker`|Kiểm tra mạng rồi chạy bộ chỉ định với Docker|
 |`npm run test:network`|Chỉ kiểm chứng mạng, Gateway dừng và bộ đếm mock|
-|`npm run test:docker`|Kiểm tra mạng, fixture cố định, 4 bộ hỗn hợp có Docker, docker-channel, runtime-lifecycle, runtime-channel, runtime-request và runtime-forwarding|
+|`npm run test:docker`|Kiểm tra mạng, fixture cố định, 4 bộ hỗn hợp có Docker, docker-channel, runtime-lifecycle, runtime-channel, runtime-request, runtime-forwarding, gateway-acceptance, target-connector và receiver-evidence|
 |`npm run test:regression`|Hồi quy GĐ 0–8, gồm Docker, không đếm trùng phần cục bộ|
 |`npm run test:e2e`|Build, kiểm chứng mạng rồi chạy riêng luồng Portal mock|
 |`npm run test:all`|Build, hồi quy, E2E Portal trên mock, sáu bộ ngoại tuyến GĐ 10.2–10.7.2 và PoC Docker Control Channel. Kiểm tra riêng hợp đồng, vòng đời, kênh Host, kiểm tra request và chuyển tiếp v2 sau mốc 296|
@@ -192,7 +196,7 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 |---|---|
 |scope, collection-cases, input, variable-resolver, postman-validation|Unit|
 |approval-source, target-validator, scope-policy-validator, input-integration, execution-plan, gateway-runtime|Ngoại tuyến, chỉ dùng dữ liệu tổng hợp|
-|docker-channel, runtime-lifecycle, runtime-channel, runtime-request, runtime-forwarding|Chỉ Docker, không thêm `--docker`. Cần `npm run docker:build` trước khi chạy|
+|docker-channel, runtime-lifecycle, runtime-channel, runtime-request, runtime-forwarding, gateway-integration, gateway-acceptance, target-connector, receiver-evidence|Chỉ Docker, không thêm `--docker`. Cần `npm run docker:build` trước khi chạy|
 |runtime-contract|Ngoại tuyến, fixture tổng hợp trong bộ nhớ, không tạo tiến trình Docker|
 |collection, scope-gateway, newman-gateway|Tích hợp cục bộ|
 |runtime-enforcement, newman-normalizer, result-sanitizer, execution-api|Cục bộ hoặc thêm `--docker`|
@@ -226,7 +230,9 @@ npm run typecheck && npm run build && npm run docker:build &&
 npm run test:suite -- runtime-forwarding
 ```
 
-### Nghiệm thu từ bản clone có đủ file GĐ 10.7.4.5
+[Connector mock](docs/TARGET-CONTRACT.md#19-target-connector-mock--thiết-kế-g108) chỉ dùng socket Backend cố định. [Hồ sơ đề nghị cấp quyền crAPI](docs/CRAPI-LAB-APPROVAL.md) là mẫu để nhóm lab xác nhận. Các lệnh kiểm thử bên trên không khởi động hoặc gọi crAPI.
+
+### Nghiệm thu từ bản clone có đủ file GĐ 10
 
 ```bash
 export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
@@ -237,7 +243,7 @@ npm run test:all
 
 Kỳ vọng `npm test` đạt 273 ca (214 + 6 + 7 + 11 + 12 + 13 + 10). `npm run test:regression` có 227 ca GĐ 0–8, gồm các ca Docker. `npm run test:all` kiểm tra mốc 230 ca (227 + 3 E2E Portal) rồi thêm 59 ca ngoại tuyến. Sau khi đối chiếu 289 ca cũ, cộng riêng 7 ca TC-CC để đạt 296 ca. Xem [các lượt đã chạy](docs/PROGRESS.md). Không cộng lại lượt cục bộ. Preflight 49/49, kiểm tra mạng và 5 assertion cố định được ghi riêng. Thiếu Docker hoặc image khi chọn bộ Docker phải dừng kiểm thử.
 
-`npm test` và `npm run test:all` còn yêu cầu dòng `PASS runtime-contract 7/7`. `npm run test:all` và `npm run test:docker` còn kiểm tra `PASS runtime-lifecycle 6/6`, `PASS runtime-channel 9/9`, `PASS runtime-request 10/10` và `PASS runtime-forwarding 14/14`. `PASS total` của `npm test` và `npm run test:all` vẫn đếm 273 và 296 ca đã nghiệm thu. Chưa có TC-GR-11–26.
+`npm test` và `npm run test:all` còn yêu cầu dòng `PASS runtime-contract 7/7`. `npm run test:all` và `npm run test:docker` còn kiểm tra `PASS runtime-lifecycle 6/6`, `PASS runtime-channel 11/11`, `PASS runtime-request 14/14` và `PASS runtime-forwarding 23/23`. `PASS total` của `npm test` và `npm run test:all` vẫn đếm 273 và 296 ca đã nghiệm thu. Các bộ bổ sung còn kiểm tra TC-GR-25–26, TC-CT-01–04 và TC-IE-01–02. Các tiêu chí TC-GR-11–24 tổng hợp bằng chứng từ các bộ trên. Không cộng thêm số tiêu chí vào số kiểm thử thực chạy.
 
 Kiểm tra chỉ đọc trước và sau khi chạy. Khi không có phiên khác, cả bốn danh sách phải trống.
 

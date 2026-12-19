@@ -81,6 +81,21 @@ export interface RuntimeCodecV2 {
   close(): void;
 }
 
+type RegisteredRoute = RuntimeRegistrationV2["routes"][number];
+
+// Chỉ cấp trong tiến trình Gateway, khi codec đã đối chiếu chữ ký, phiên
+// và chuỗi REGISTER → VERIFY → DECISION. Không nhận route từ bên gọi.
+const dispatches = new WeakMap<RuntimeCodecV2, {
+  decision: RuntimeDecisionV2; route: RegisteredRoute; record: BackendRecord; until: number;
+}>();
+
+export function takeMockDispatch(codec: RuntimeCodecV2, decision: RuntimeDecisionV2) {
+  const pending = dispatches.get(codec);
+  dispatches.delete(codec);
+  if (!pending || pending.decision !== decision) return null;
+  return pending;
+}
+
 // Chỉ kiểm tra thứ tự và tính nhất quán của thông điệp. Không đọc quyền,
 // không chạy timer, không tiêu thụ ALLOW và không thực hiện HTTP.
 function transcript() {
@@ -162,8 +177,14 @@ export function createRuntimeCodecV2(
     let received = 0;
     let records: BackendRecord[] = [];
     const accept = transcript();
+    const codec = Object.freeze({ encode, decode, evidence, close });
+    let controlled = false;
+    let verifying: RegisteredRoute | undefined;
+    let verifiedAt = 0;
 
     function close() {
+      dispatches.delete(codec);
+      verifying = undefined;
       records = [];
       channelKey?.fill(0);
       channelKey = undefined;
@@ -177,7 +198,25 @@ export function createRuntimeCodecV2(
         .update(canonicalJson(data)).digest();
     }
     function advance(data: Message) {
+      dispatches.delete(codec);
       if (!accept(data)) return false;
+      if (role === "GATEWAY") {
+        if (data.kind === "ACTIVATE") controlled = data.mode === "CONTROLLED_MOCK";
+        if (controlled && data.kind === "VERIFY") {
+          verifiedAt = performance.now();
+          verifying = Object.freeze(data.route);
+        }
+        if (controlled && data.kind === "DECISION") {
+          const record = evidence(data.index);
+          if (!verifying || !record) return false;
+          if (data.decision === "ALLOW") {
+            dispatches.set(codec, {
+              decision: Object.freeze(data), route: verifying, record, until: verifiedAt + data.remainingRequestMs,
+            });
+          }
+          verifying = undefined;
+        }
+      }
       if (data.kind === "REGISTER") {
         // Hai đầu tính độc lập từ đúng phiên và vị trí đã xác thực.
         // Không đưa requestKey vào Backend hoặc thay đổi frame v2.
@@ -223,7 +262,7 @@ export function createRuntimeCodecV2(
         return data;
       } catch { return reject(); }
     }
-    return Object.freeze({ encode, decode, evidence, close });
+    return codec;
   } catch {
     channelKey?.fill(0);
     return null;

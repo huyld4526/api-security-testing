@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.5 trên nền `3437b2d`. Chuyển tiếp có kiểm soát qua socket Unix đến Mock Backend, RF **14/14**. Chưa nghiệm thu toàn bộ GĐ 10.7.4. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10 trên nền `32110c2`. Full Regression G10.7.4.6 đạt **357/357** kiểm tra. Đã kiểm tra đến G10.9 trong phạm vi mock. **G10 chưa hoàn thành**, chờ duyệt lab. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
 **Mốc lịch sử** · GĐ 9 đạt 230/230 và GĐ 10.2 đạt 236/236 trên mock. GĐ 10.5 đạt 250/250 cục bộ, dự kiến 266 ca đầy đủ. GĐ 10.6 đã chạy lại đủ 266 ca này cùng 13 ca mới. Các lượt chạy riêng không cộng lặp vào tổng.
 
@@ -21,11 +21,13 @@ Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10.7.4.5 trên nền `34
 - [x] 10.7.4.2 · [Gateway Runtime Process & Lifecycle](TARGET-CONTRACT.md#14-gateway-runtime-process--lifecycle). RL-01–06 đạt 6/6, HELLO v2 và một chủ socket, chưa chuyển tiếp HTTP v2.
 - [x] 10.7.4.3 · [Host Control Channel Integration](TARGET-CONTRACT.md#15-host-control-channel-integration). HC-01–09 đạt 9/9. Dừng ở READY, đóng kênh thử nghiệm, chưa mở HTTP v2.
 - [x] 10.7.4.4 · [Gateway Request Enforcement & Backend Evidence](TARGET-CONTRACT.md#16-gateway-request-enforcement--backend-evidence). RQ-01–10 đạt 10/10. Đã nghiệm thu tại `3437b2d`.
-- [x] 10.7.4.5 · [Runtime Authorization & Controlled Forwarding](TARGET-CONTRACT.md#17-runtime-authorization--controlled-forwarding). RF-01–14 đạt 14/14 trên Docker mock. Chờ người dùng nghiệm thu.
-- [ ] 10.7.4.6 · Hồi quy tích hợp và kiểm thử lỗi. TC-GR-11–24 chưa nghiệm thu.
-- [ ] 10.7.5 · Nghiệm thu bằng chứng độc lập và cleanup. TC-GR-25–26 chưa triển khai.
-- [ ] 10.8–10.9 · Phê duyệt riêng mô hình kết nối, kiểm chứng cô lập và bằng chứng phía nhận trên mock.
-- [ ] 10.10–10.11 · Chỉ thử kết nối lab sau cấp phép riêng, hồi quy và nghiệm thu GĐ 10.
+- [x] 10.7.4.5 · [Runtime Authorization & Controlled Forwarding](TARGET-CONTRACT.md#17-runtime-authorization--controlled-forwarding). RF-01–14 đạt 14/14 trên Docker mock. Đã nghiệm thu tại `32110c2`.
+- [x] 10.7.4.6 · Hồi quy tích hợp và kiểm thử lỗi. TC-GR-11–24 đạt 14/14.
+- [x] 10.7.5 · TC-GR-01–26 đạt trên mock theo hai lượt. Đã kiểm tra biên nhận sai ID và dừng Gateway giữa hai request.
+- [x] 10.8 · Target Connector trong Gateway mock, 4/4 TC-CT.
+- [x] 10.9 · Bằng chứng độc lập tại Receiver mock. TC-IE-01–02 đạt 2/2.
+- [ ] 10.10 · Chờ [hồ sơ lab](CRAPI-LAB-APPROVAL.md) và duyệt phương án kết nối. Chưa thử Newman v2 hoặc gửi request tới crAPI.
+- [ ] 10.11 · Chưa thực hiện nghiệm thu cuối cùng, chưa chạy Full Regression ở mốc này.
 - [ ] 11.1–11.8 · Ma trận Postman, biến theo phiên, header, body, xác thực và dữ liệu giữa các bước.
 - [ ] 11.9–11.14 · Kịch bản có kiểm soát, assertion, bằng chứng runtime, chuẩn hóa, lọc và hồi quy.
 - [ ] 12.1–12.9 · Duyệt lab, đối chiếu Collection và Postman, quyền theo vai trò, dữ liệu và cleanup.
@@ -1341,3 +1343,33 @@ git diff --check
 ```
 
 **Phạm vi** · Không thay đổi v1, Docker Isolation, Newman, API hay quyền kết nối. Chưa xác minh tương thích với client HTTP của Newman. Quyền được kiểm tra trước từng lượt, không thể hoàn tác một request Backend đã nhận. Chưa chạy `npm test` hoặc Full Regression. Không cộng RF vào baseline 296 hay nghiệm thu TC-GR-11–26. Chờ xác nhận trước GĐ 10.7.4.6.
+
+## GĐ 10.7.4.6 · Hồi quy tích hợp Docker và kiểm thử lỗi
+
+Trên nền `32110c2`, đối chiếu các mục tiêu TC-GR-11–24 từ thiết kế với [ma trận kiểm tra](TARGET-CONTRACT.md#18-nghiệm-thu-gateway). Bổ sung 15 kiểm tra thực gồm HC-10–11, RQ-11–14 và RF-15–23. Kiểm tra hạn mức đăng ký, phát lại qua hai project, HTTP trước VERIFY, đổi quyền và revision giữa phiên, frame sai nhưng có HMAC đúng, dừng Gateway khi đang chờ. Không sửa kỳ vọng cũ.
+
+Typecheck, Build, Docker Build và `npm run test:all` đều đạt. Lượt này chạy thật 296 ca nền, RC 7, RL 6, HC 11, RQ 14, RF 23, tổng 357/357. Đạt 14/14 tiêu chí tích hợp, tương ứng mốc kế hoạch 310. Không cộng 14 vào 357. Đã kiểm chứng cô lập trước script, 5/5 assertion fixture và preflight tĩnh 49/49. Mốc 296 gồm 230 ca qua GĐ 9, 59 kiểm tra ngoại tuyến và 7 TC-CC. Docker Linux 29.1.3 có 12 container và 10 volume có sẵn trước và sau. Tài nguyên `vnpt-g` gồm container, volume và mạng đều bằng 0 ở hai lần kiểm kê. Không khởi động crAPI.
+
+## GĐ 10.7.5 · Gateway Acceptance
+
+Dùng TC-GR-01–10 và ma trận 11–24 đã chạy thành công ở G10.7.4.6. Kiểm tra riêng `npm run test:suite -- gateway-acceptance` đạt 2/2. TC-GR-25 giữ nguyên cấu trúc, bộ đếm, dấu vết nhưng đổi ID sau lượt đầu, Host trả null. TC-GR-26 dừng Gateway đang hoạt động trước khi cho phép lượt hai. Chỉ có một lần gọi Backend, không còn listener hoặc tài nguyên theo nhãn project. Kiểm tra cùng RF-01, 02, 05, 06, 09, 23 và RQ-09, 10 cho bằng chứng khi thành công, timeout, abort, mất biên nhận, sai phiên, đảo thứ tự và lỗi tiến trình.
+
+Đã khắc phục thiếu import kiểu `Change` khi tách fixture. Typecheck, Build, kiểm tra mạng và cleanup đạt. Docker giữ nguyên 12 container và 10 volume có sẵn, không còn tài nguyên `vnpt-g`. Đã đối chiếu 26/26 tiêu chí bằng kết quả thực của hai lượt. Không ghi nhận đã chạy lại `test:all` tại bước này. Chỉ xác nhận fixture, chưa xác minh Newman trên v2.
+
+## GĐ 10.8 · Target Connector trong phạm vi mock
+
+[Thiết kế trước khi tách thao tác gửi GET](TARGET-CONTRACT.md#19-target-connector-mock--thiết-kế-g108). [Connector](../src/isolation/target-connector.ts) chỉ nhận đúng lượt từ codec Gateway, kiểm tra danh tính socket và ngân sách. Hủy lượt nếu sai đối tượng DECISION, đã dùng, sai phiên hoặc đóng kênh. Chưa có kết nối IP từ Runner hoặc Gateway.
+
+Typecheck, Build đạt. Lần xuất image đầu báo thiếu parent snapshot. Chạy lại `npm run docker:build` thành công, không xóa cache hoặc tài nguyên. [TC-CT](../tests/e2e/test-target-connector.ts) đạt 4/4 về tiêu thụ một lần, sai giao thức, host, port, Policy, mất socket và thay bằng liên kết. `gateway-integration` đạt 61/61 trên image mới gồm RC 7, RL 6, HC 11, RQ 14, RF 23. Kiểm tra lại `gateway-acceptance` đạt 2/2. Không cộng lặp vào Full Regression. Kiểm tra cô lập mạng đạt. Container, volume và mạng `vnpt-g` sau kiểm thử đều bằng 0, giữ nguyên 12 container và 10 volume có sẵn.
+
+## GĐ 10.9 · Independent Receiver Evidence
+
+[Hợp đồng mục 20](TARGET-CONTRACT.md#20-independent-receiver-evidence) và [kiểm tra Receiver](../tests/e2e/test-receiver-evidence.ts). Host kiểm tra định dạng bộ đếm, giữ phần biên nhận đã quan sát trong cùng instance. Xóa cả hai bản ghi sau GET đã được chứng minh trả MISMATCH. Khởi động lại Backend mock trả UNAVAILABLE. Chưa áp dụng cho crAPI.
+
+Đạt Typecheck, Build, kiểm tra mạng và 3 bộ Docker liên quan. `receiver-evidence` 2/2, `gateway-acceptance` 2/2, `runtime-request` 14/14. Dùng image G10.8 vì bước này chỉ đổi Host, test và tài liệu. Không cộng lặp các lượt chạy. Kiểm kê sau cùng không còn container, volume hoặc network thử nghiệm, không còn tiến trình Node và Docker CLI. Vẫn có 12 container và 10 volume ban đầu. Không thay đổi tài nguyên cá nhân.
+
+### Phạm vi hồi quy và điểm dừng
+
+- G10.7.4.6 đã chạy `npm run test:all` khi đó với 357 ca thực. Sau đó bổ sung 2 TC-GR, 4 TC-CT và 2 TC-IE và chạy từng bộ liên quan. Không có kết quả `test:all` trên toàn bộ cây mã cuối cùng, không báo 365/365. Chưa chạy lại `npm test` riêng hoặc vòng nghiệm thu G10.11.
+- Kiểm tra metadata cục bộ cho thấy crAPI đang dừng. Chưa có quyền lab, nguồn cấp quyền thật, bằng chứng phía crAPI hoặc phê duyệt mạng mới. Không khởi động lab. Chờ người dùng xác nhận [hồ sơ và phương án](CRAPI-LAB-APPROVAL.md) trước khi tiếp tục.
+- Giới hạn còn lại gồm khả năng xác minh FIN và framing của Newman qua relay v2, độ mới và thu hồi của nguồn thật, tính liên tục của bằng chứng lab, ràng buộc TLS và kiểm soát egress. Không mở rộng Postman, không chuyển sang G11.

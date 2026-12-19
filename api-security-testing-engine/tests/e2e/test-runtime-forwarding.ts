@@ -1,69 +1,17 @@
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { pack, textFrame } from "../../src/isolation/control-channel.js";
-import { dockerProject, type DockerProject } from "../../src/isolation/docker-project.js";
+import { dockerProject } from "../../src/isolation/docker-project.js";
 import { withProject } from "../../src/isolation/execution.js";
 import { routeFingerprint } from "../../src/isolation/plan.js";
 import { createRuntimeCodecV2, type RuntimeResultV2 } from "../../src/isolation/runtime-contract.js";
-import { evidenceFile } from "../../src/isolation/runtime-evidence.js";
 import { canonicalJson } from "../../src/isolation/runtime-policy.js";
 import { openBackendEvidence } from "../../src/services/backend-evidence.js";
-import { createExecutionPlan } from "../../src/services/execution-plan.js";
-import { runControlledMockV2 } from "../../src/services/runtime-session.js";
-import type { ApprovedScope } from "../../src/types/target.types.js";
 import { withRuntimeGateway } from "../fixtures/docker-channel.js";
 import { checkCleanup } from "../fixtures/docker-state.js";
-import { integratedExample, postmanItem } from "../fixtures/integrated-input.js";
-import { bootstrap, checkOwner, scenario, windowUtc } from "../fixtures/runtime-gateway.js";
-
-type Change = "scope" | "grant" | "late" | "evidence" | "unavailable";
-async function execute(tools: DockerProject, paths: string[], change?: Change) {
-  const f = integratedExample();
-  const [first, ...rest] = [...new Set(paths)].map(path => ({ method: "GET" as const, path }));
-  const scope: ApprovedScope = { ...f.scope, ...windowUtc(), routes: [first, ...rest] };
-  f.replaceSnapshot({ targets: [f.target], scopes: [scope] });
-  f.input.collection.item = paths.map(path => postmanItem("{{url}}" + path));
-  const grant = { ...f.grant, validFrom: scope.validFrom, expiresAt: scope.expiresAt };
-  const limits = { ...f.policy.limits, maxRequests: paths.length,
-    requestTimeoutMs: first.path === "/api/slow" ? 1500 : 5000 };
-  const policy = { ...f.policy, scope, executionId: randomUUID(), limits };
-  let shift = 0;
-  const context = {
-    ...f.context, policy, readSubjectGrant: () => grant,
-    now: () => Date.now(), monotonic: () => performance.now() + shift,
-  };
-  const data = await createExecutionPlan(f.input, context);
-  assert(data.valid);
-  let reads = 0;
-  let grants = 0;
-  const result = await runControlledMockV2(tools, data.plan, {
-    ...context,
-    readSubjectGrant() {
-      grants++;
-      return change === "grant" && grants === 2 ? null : grant;
-    },
-    source: { async readCurrent(ref) {
-      reads++;
-      if (reads === 3 && change === "scope") {
-        f.replaceSnapshot({ targets: [f.target], scopes: [{
-          ...ref, status: "REVOKED", revokedAt: new Date().toISOString(),
-        }] });
-      }
-      if (reads === 2 && change === "late") shift = limits.requestTimeoutMs + 1;
-      if (reads === 2 && change === "unavailable") return { status: "UNAVAILABLE" as const };
-      if (reads === 3 && change === "evidence") {
-        // Chỉ làm sai bản chụp trong tmpfs riêng của Backend thử nghiệm.
-        await tools.compose("exec", "-T", "backend", "node", "-e",
-          'require("node:fs").writeFileSync(process.argv[1], "{}")', evidenceFile);
-        return { status: "UNAVAILABLE" as const };
-      }
-      return context.source.readCurrent(ref);
-    } },
-  });
-  assert.equal(await runControlledMockV2(tools, data.plan, context), null);
-  return { result, reads, grants };
-}
+import { execute, type Change } from "../fixtures/runtime-forwarding.js";
+import { bootstrap, checkOwner, scenario } from "../fixtures/runtime-gateway.js";
 
 function controlled(name: string, paths: string[], expected: RuntimeResultV2[] | null,
   received: number, reads: number, grants: number, change?: Change) {
@@ -100,7 +48,8 @@ controlled("RF-09 · bằng chứng bị hỏng sau lần chuyển đầu tiên"
 
 // Host tổng hợp chỉ dùng để gây lỗi trên kênh đã xác minh. Không đưa
 // hook thay frame hoặc quyền giả vào runControlledMockV2.
-function fault(name: string, mode: "duplicate" | "tag" | "concurrent" | "disconnect" | "deadline") {
+function fault(name: string, mode: "duplicate" | "tag" | "concurrent" | "disconnect" | "deadline"
+  | "nonce" | "seq" | "executionId" | "stop") {
   scenario(name, async tools => {
     const observe = await openBackendEvidence(tools);
     assert(observe);
@@ -109,7 +58,6 @@ function fault(name: string, mode: "duplicate" | "tag" | "concurrent" | "disconn
       const seed = randomBytes(32);
       const material = pack(seed);
       const host = createRuntimeCodecV2("HOST", peer.hello, init, seed);
-      seed.fill(0);
       assert(host);
       const call = () => tools.exec("runner", "runtime-client.js", JSON.stringify(registration.routes[0]), 6000)
         .catch(() => null);
@@ -129,6 +77,8 @@ function fault(name: string, mode: "duplicate" | "tag" | "concurrent" | "disconn
         assert(verify?.kind === "VERIFY");
         if (mode === "concurrent") {
           assert(await call() === null);
+        } else if (mode === "stop") {
+          await peer.stopPeer();
         } else if (mode === "disconnect") {
           peer.end();
         } else {
@@ -138,7 +88,20 @@ function fault(name: string, mode: "duplicate" | "tag" | "concurrent" | "disconn
             remainingRequestMs: mode === "deadline" ? 1 : 3000,
           });
           assert(frame);
-          const bytes = pack(frame);
+          let bytes = pack(frame);
+          if (mode === "nonce" || mode === "seq" || mode === "executionId") {
+            // HMAC đúng để kiểm chứng ràng buộc bên trong thông điệp.
+            const { message } = JSON.parse(frame);
+            message[mode] = mode === "seq" ? message.seq + 1 :
+              mode === "executionId" ? randomUUID() : randomBytes(32).toString("hex");
+            const key = createHmac("sha256", seed).update("vnpt/runtime/v2/CHANNEL\n")
+              .update(canonicalJson(init)).digest();
+            try {
+              const integrityTag = createHmac("sha256", key).update("vnpt/runtime/v2/HOST/DECISION\n")
+                .update(canonicalJson(message)).digest("hex");
+              bytes = pack(canonicalJson({ message, integrityTag }));
+            } finally { key.fill(0); }
+          }
           if (mode === "tag") {
             const pos = bytes.indexOf('"integrityTag":"') + '"integrityTag":"'.length;
             bytes[pos] = bytes[pos] === 48 ? 49 : 48;
@@ -147,11 +110,12 @@ function fault(name: string, mode: "duplicate" | "tag" | "concurrent" | "disconn
         }
         assert(await first === null);
       } finally {
+        seed.fill(0);
         material.fill(0);
         host.close();
       }
     });
-    assert(code === 42);
+    assert.equal(code, mode === "stop" ? 137 : 42);
     assert.equal(await observe([]), "NO_REQUESTS");
     await checkOwner(tools);
   });
@@ -162,3 +126,13 @@ fault("RF-11 · HMAC sai", "tag");
 fault("RF-12 · kết nối thứ hai khi chờ DECISION", "concurrent");
 fault("RF-13 · mất kênh sau VERIFY", "disconnect");
 fault("RF-14 · ngân sách quyết định không đủ", "deadline");
+
+controlled("RF-15 · đổi Target Revision sau GET đầu", pair, [ok, denied], 1, 3, 2, "targetRevision");
+controlled("RF-16 · đổi Scope Revision sau GET đầu", pair, [ok, denied], 1, 3, 2, "scopeRevision");
+controlled("RF-17 · sửa Scope giữ nguyên revision và hai route", pair, [ok, denied], 1, 3, 2, "content");
+controlled("RF-18 · Scope hết hạn khi đọc nguồn lần kế", pair, null, 1, 3, 2, "scopeExpiry");
+controlled("RF-19 · quyền chủ thể hết hạn giữa phiên", pair, [ok, denied], 1, 3, 3, "grantExpiry");
+fault("RF-20 · nonce sai dù HMAC đúng", "nonce");
+fault("RF-21 · thứ tự frame sai dù HMAC đúng", "seq");
+fault("RF-22 · executionId sai dù HMAC đúng", "executionId");
+fault("RF-23 · dừng Gateway sau VERIFY trước khi quyết định", "stop");

@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10.1–10.7.4.5 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Hợp đồng v2 được kiểm tra trong bộ nhớ. Docker mock hỗ trợ chuyển tiếp v2 có kiểm soát theo mục 17. Chưa tích hợp nguồn cấp quyền thật, Newman, API mới hoặc kết nối lab vào luồng này. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
+**GĐ 10 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Hợp đồng v2 được kiểm tra trong bộ nhớ. Docker mock hỗ trợ chuyển tiếp v2 có kiểm soát theo mục 17. Chưa tích hợp nguồn cấp quyền thật, Newman, API mới hoặc kết nối lab vào luồng này. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -875,4 +875,51 @@ sequenceDiagram
 
 Host chỉ trả mảng bất biến gồm `outcome` và `backendStatusCode` sau khi kiểm tra thông điệp cuối, mã HTTP tại client, EOF sạch, mã thoát và bằng chứng mục 16. Mỗi ALLOW phải có đúng một bản ghi theo thứ tự, kể cả khi upstream mất phản hồi. DENY ngay lượt đầu đòi hỏi NO_REQUESTS. Lỗi giao thức, thiếu bằng chứng, sai ID hoặc khác dấu vết đều trả `null`. Không xuất kết quả một phần khi mất bằng chứng. Không thay đổi Execution API, v1 hoặc luồng Newman hiện tại.
 
-Chạy `npm run docker:build` rồi `npm run test:suite -- runtime-forwarding` cho [RF-01–14](../tests/e2e/test-runtime-forwarding.ts). Bộ này tách khỏi nghiệm thu TC-GR-11–24.
+Chạy `npm run docker:build` rồi `npm run test:suite -- runtime-forwarding` cho [RF-01–23](../tests/e2e/test-runtime-forwarding.ts). Xem cách đối chiếu tại mục 18.
+
+## 18. Nghiệm thu Gateway
+
+Chạy `npm run docker:build` trước `npm run test:suite -- gateway-integration` hoặc `npm run test:all`. [Trình chạy](../tests/run.ts) dừng nếu một tiến trình lỗi, số ca khác kỳ vọng, thiếu mã, trùng mã hay bỏ qua kiểm thử. Chỉ đối chiếu các ID trong cùng lần chạy. Mỗi dòng dưới đây là một tiêu chí có thể dựa vào nhiều kiểm tra. Các kiểm tra RC dùng bộ nhớ, các kiểm tra Docker dùng project riêng. Các mốc 310 và 312 trong lộ trình đếm tiêu chí trên nền 296, không cộng lặp các bài hỗ trợ vào mốc này.
+
+| TC-GR | Mục tiêu | Bằng chứng bắt buộc |
+|---|---|---|
+| 11 | Request đúng, COMPLETE, phân biệt 403 và DENIED | RF-01, 03 |
+| 12 | Chưa sẵn sàng, đăng ký và kích hoạt | RL-01, HC-01, 04–06, 08, 10 |
+| 13 | Sai phiên hoặc phát lại từ project trước | RC-03, HC-07, 11 |
+| 14 | Method, origin, path, query, framing | RQ-01, 02, 06, 11–14 |
+| 15 | Vị trí, requestKey, đồng thời lúc đọc và chờ quyết định | RQ-04, 05, 07, RF-01, 12 |
+| 16 | Hạn mức số lượt, execution, request | RC-07, HC-03, 09, 10, RF-14 |
+| 17 | Thu hồi Scope hoặc Subject Grant | HC-02, RF-02, 03 |
+| 18 | Scope hoặc quyền chủ thể hết hạn giữa hai lượt | RF-18, 19 |
+| 19 | Đổi revision Target, Scope hoặc nội dung giữ nguyên revision | RF-15–17 |
+| 20 | Nguồn phê duyệt không sẵn sàng | RF-08 |
+| 21 | HMAC, thứ tự, nonce, executionId, replay và EOF | RC-04–06, RF-10, 11, 13, 20–22 |
+| 22 | Không theo redirect | RF-04 |
+| 23 | Thiếu FIN, upstream hỏng hoặc chậm, quyền trả muộn | RQ-08, RF-05–07 |
+| 24 | Dừng PID trước hoặc sau VERIFY, restart và tách v1 | RL-04–06, RF-23 |
+| 25 | Kế hoạch, quyết định, kết quả, client và biên nhận độc lập | RF-01–03, 09, RQ-09–10 và TC-GR-25 đổi ID |
+| 26 | Dọn tài nguyên sau thành công, timeout, abort, dừng tiến trình | RF-01, 02, 05, 06, 23, RL-04, 05 và TC-GR-26 dừng Gateway giữa phiên |
+
+Mỗi thay đổi bản duyệt hoặc thời hạn ở RF-15–19 xảy ra sau một GET thành công. Đối chiếu số lần đọc nguồn và danh sách dấu vết tại Backend để loại tình huống lỗi khởi tạo cũng bị hiểu là chặn thành công. RF-20–22 dùng HMAC hợp lệ nhưng sai trường bên trong. HC-11 dùng REGISTER thật đã được một tiến trình Docker nhận, sau đó gửi lại sang một phiên mới. Không in hoặc lưu frame ra tệp.
+
+`npm run test:suite -- gateway-acceptance` chỉ chạy hai ca bổ sung TC-GR-25–26 với kiểm tra mạng. `npm run test:all` đối chiếu toàn bộ các ID. Không dùng kết quả của fixture để kết luận client Newman đã tương thích.
+
+## 19. Target Connector mock · thiết kế G10.8
+
+Phạm vi đã cho phép là Mock Backend đang chạy trong cùng project Docker đã kiểm tra. Tách thao tác gửi GET hiện có thành Connector nội bộ trong tiến trình Gateway. Giữ nguyên ba container, hai volume, mạng `none`, user, capabilities và quyền mount. Chưa thêm nguồn tin cậy hoặc đường tới lab.
+
+- Host kiểm tra danh tính tiến trình, plan gốc, Target, Policy, Scope và Grant. Gateway chỉ dùng REGISTER và ACTIVATE đã xác thực. Runner chỉ có socket edge. Nó không chọn đích, không nhận khóa và không có quyền vào volume Backend hoặc Docker daemon.
+- Gắn lượt gửi với codec Gateway đang hoạt động, đúng tuyến đã phát VERIFY và đúng object DECISION đã xác thực. Chỉ cấp một lần trong chế độ CONTROLLED_MOCK. Chỉ gọi Connector sau khi tiêu thụ ALLOW. Lỗi, đóng codec hoặc bước tiếp theo làm mất hiệu lực lượt chưa dùng.
+- Đích vật lý cố định là socket Backend của project. Ghim danh tính tệp socket lúc mở phiên và kiểm tra lại trước từng lần gửi. Origin logic, giao thức, cổng, GET và path chỉ lấy từ tuyến đã đăng ký. Không có tham số proxy, địa chỉ tùy ý, DNS, redirect, retry hoặc Host Network. Mọi sai khác đều chặn. Timeout và tín hiệu hủy đi xuyên suốt tới HTTP.
+- Backend giữ bằng chứng ở tmpfs riêng. Host đối chiếu qua Docker sau phiên. Chỉ mock nhận header bằng chứng. Không tái dùng Connector hoặc bản duyệt mock cho lab, kể cả khi chuỗi origin trùng nhau.
+
+[Mã nguồn Connector](../src/isolation/target-connector.ts) được mở sau READY. Danh tính socket gồm device, inode và thời điểm thay đổi metadata. Chỉ [codec](../src/isolation/runtime-contract.ts) đang giữ lượt ALLOW hợp lệ mới cung cấp tuyến và bằng chứng qua `takeMockDispatch`. Đóng codec, dùng sai object, phát thông điệp kế hoặc lấy lượt lần đầu đều xóa lượt đang chờ. Đây là ràng buộc trong tiến trình Gateway tin cậy. Vẫn cần Docker Isolation, kiểm tra volume và đối chiếu độc lập sau phiên.
+
+## 20. Independent Receiver Evidence
+
+[Receiver](../src/isolation/runtime-evidence.ts) là tiến trình Mock Backend, ghi dấu vết trước khi trả HTTP. [Host](../src/services/backend-evidence.ts) xác nhận đúng project, service, container, thời điểm khởi động và instanceId. Mỗi lần mở cần hai bản ghi ban đầu rỗng. Mã trên từng lượt gắn với session, execution, plan, chỉ số và requestKey theo mục 16. Dấu vết route ở Backend tính từ method và path thực nhận. Quyết định của Gateway không thay thế biên nhận.
+
+- Dùng bốn trạng thái ở mục 16. Mọi lần đọc kiểm tra cấu trúc và đối chiếu thứ tự, số lượng, dấu vết và tính duy nhất. Một observer ghi nhớ các biên nhận từng thấy. Xóa hoặc sửa phần đã quan sát sẽ trả MISMATCH kể cả khi cả hai tệp hiện đều rỗng. Đổi instance hoặc mất nguồn trả UNAVAILABLE.
+- Phạm vi tin cậy gồm Docker daemon, image, Host và bộ ghi Backend. Cơ chế này không phát hiện mọi trường hợp giả mạo đồng thời cả hai tệp trước lần đọc đầu tiên. Không coi nó là biên nhận có chữ ký của lab ngoài Docker mock.
+- `npm run test:suite -- receiver-evidence` kiểm tra mất đồng thời hai bản ghi và restart Receiver. Kết hợp `runtime-request` kiểm tra đảo thứ tự, nhầm phiên, mất tệp, sai JSON, sai instance và lệch bộ đếm. `gateway-acceptance` kiểm tra sai ID trên luồng thực.
+- Chưa có bằng chứng crAPI. Không gửi header evidenceId tới lab. [Phiếu chuẩn bị crAPI](CRAPI-LAB-APPROVAL.md) nêu điều kiện đối chiếu tại nơi nhận và các quyết định cần được xác nhận trước G10.10.

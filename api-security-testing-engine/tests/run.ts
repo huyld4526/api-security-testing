@@ -38,20 +38,56 @@ const contractChecks = ["RC-01", "RC-02", "RC-03", "RC-04", "RC-05", "RC-06", "R
 const lifecycle = "runtime-lifecycle";
 const lifecycleChecks = ["RL-01", "RL-02", "RL-03", "RL-04", "RL-05", "RL-06"];
 const runtimeChannel = "runtime-channel";
-const hostChecks = ["HC-01", "HC-02", "HC-03", "HC-04", "HC-05", "HC-06", "HC-07", "HC-08", "HC-09"];
+const hostChecks = ["HC-01", "HC-02", "HC-03", "HC-04", "HC-05", "HC-06", "HC-07", "HC-08", "HC-09",
+  "HC-10", "HC-11"];
 const runtimeRequest = "runtime-request";
-const requestChecks = ["RQ-01", "RQ-02", "RQ-03", "RQ-04", "RQ-05", "RQ-06", "RQ-07", "RQ-08", "RQ-09", "RQ-10"];
+const requestChecks = ["RQ-01", "RQ-02", "RQ-03", "RQ-04", "RQ-05", "RQ-06", "RQ-07", "RQ-08", "RQ-09", "RQ-10",
+  "RQ-11", "RQ-12", "RQ-13", "RQ-14"];
 const runtimeForwarding = "runtime-forwarding";
 const forwardingChecks = [
   "RF-01", "RF-02", "RF-03", "RF-04", "RF-05", "RF-06", "RF-07",
   "RF-08", "RF-09", "RF-10", "RF-11", "RF-12", "RF-13", "RF-14",
+  "RF-15", "RF-16", "RF-17", "RF-18", "RF-19", "RF-20", "RF-21", "RF-22", "RF-23",
 ];
+const receiver = "receiver-evidence";
+const receiverCases = ["TC-IE-01", "TC-IE-02"];
+const connector = "target-connector";
+const connectorCases = ["TC-CT-01", "TC-CT-02", "TC-CT-03", "TC-CT-04"];
+const acceptance = "gateway-acceptance";
+const acceptanceCases = ["TC-GR-25", "TC-GR-26"];
 const channel = "docker-channel";
 const channelCases = ["TC-CC-01", "TC-CC-02", "TC-CC-03", "TC-CC-04",
   "TC-CC-05", "TC-CC-06", "TC-CC-07"];
 const e2eCases = new Map([...offlineCases, [channel, channelCases], [contract, contractChecks],
   [lifecycle, lifecycleChecks], [runtimeChannel, hostChecks], [runtimeRequest, requestChecks],
-  [runtimeForwarding, forwardingChecks]]);
+  [runtimeForwarding, forwardingChecks], [acceptance, acceptanceCases], [connector, connectorCases],
+  [receiver, receiverCases]]);
+// Một tiêu chí có thể cần nhiều kiểm tra. Chỉ dùng ID đã đạt trong lượt chạy
+// hiện tại. Không cộng mã nghiệm thu vào số test đã đếm.
+const integrationEvidence = {
+  "TC-GR-11": ["RF-01", "RF-03"],
+  "TC-GR-12": ["RL-01", "HC-01", "HC-04", "HC-05", "HC-06", "HC-08", "HC-10"],
+  "TC-GR-13": ["RC-03", "HC-07", "HC-11"],
+  "TC-GR-14": ["RQ-01", "RQ-02", "RQ-06", "RQ-11", "RQ-12", "RQ-13", "RQ-14"],
+  "TC-GR-15": ["RQ-04", "RQ-05", "RQ-07", "RF-01", "RF-12"],
+  "TC-GR-16": ["RC-07", "HC-03", "HC-09", "HC-10", "RF-14"],
+  "TC-GR-17": ["HC-02", "RF-02", "RF-03"],
+  "TC-GR-18": ["RF-18", "RF-19"],
+  "TC-GR-19": ["RF-15", "RF-16", "RF-17"],
+  "TC-GR-20": ["RF-08"],
+  "TC-GR-21": ["RC-04", "RC-05", "RC-06", "RF-10", "RF-11", "RF-13", "RF-20", "RF-21", "RF-22"],
+  "TC-GR-22": ["RF-04"],
+  "TC-GR-23": ["RQ-08", "RF-05", "RF-06", "RF-07"],
+  "TC-GR-24": ["RL-04", "RL-05", "RL-06", "RF-23"],
+};
+const verified = new Set<string>();
+function attest(criteria: Record<string, string[]>) {
+  for (const [id, required] of Object.entries(criteria)) {
+    check(required.length > 0 && required.every(test => verified.has(test)), "Thiếu bằng chứng " + id);
+    console.log("PASS " + id + " [" + required.join(", ") + "]");
+  }
+}
+
 const [mode, ...args] = process.argv.slice(2);
 const crapi = args.includes("--crapi");
 process.env.COMPOSE_DISABLE_ENV_FILE = "1";
@@ -96,7 +132,11 @@ function run(name: string, flags: string[] = []) {
   const expected = e2eCases.get(name);
   if (expected) {
     const ids = new Set([...output.matchAll(/^ok \d+ - ((?:TC-[A-Z]+|RC|RL|HC|RQ|RF)-\d+)\b/gm)].map(m => m[1]));
-    check(total === expected.length && expected.every(id => ids.has(id)), "Thiếu hoặc trùng ca " + name);
+    check(total === expected.length && ids.size === total && expected.every(id => ids.has(id)), "Thiếu hoặc trùng ca " + name);
+    for (const id of ids) {
+      check(!verified.has(id), "Lặp bằng chứng " + id);
+      verified.add(id);
+    }
   }
   console.log("PASS " + name + " " + passed + "/" + total);
   return passed;
@@ -105,11 +145,12 @@ function run(name: string, flags: string[] = []) {
 async function main() {
   const selection = args.filter(arg => arg !== "--crapi" && arg !== "--docker");
   const single = mode === "suite";
+  const integrationGate = single && selection.length === 1 && selection[0] === "gateway-integration";
   check(["unit", "integration", "local", "static", "suite", "network", "docker",
     "e2e", "regression", "all", "build"].includes(mode), "Nhóm kiểm thử không hợp lệ");
-  check(single ? selection.length === 1 && [...local, ...e2eCases.keys()].includes(selection[0]) : !selection.length,
+  check(single ? integrationGate || selection.length === 1 && [...local, ...e2eCases.keys()].includes(selection[0]) : !selection.length,
     "Chọn đúng một tên bộ được phép bằng npm run test:suite -- <tên>");
-  const selected = single ? selection : mode === "unit" ? unit : mode === "integration" ? integration
+  const selected = integrationGate ? [contract] : single ? selection : mode === "unit" ? unit : mode === "integration" ? integration
     : mode === "static" ? staticSuites : mode === "docker" ? dockerSuites
     : ["local", "regression", "all"].includes(mode) ? local : [];
   const e2e = mode === "all" || mode === "e2e";
@@ -123,8 +164,10 @@ async function main() {
   } else check(!crapi, "Tùy chọn --crapi chỉ dành cho kiểm tra tĩnh");
 
   const runChannel = mode === "all" || mode === "docker" || selected.includes(channel);
-  const runtimeSuites = [lifecycle, runtimeChannel, runtimeRequest, runtimeForwarding].filter(name =>
-    mode === "all" || mode === "docker" || selected.includes(name));
+  const gatewaySuites = [lifecycle, runtimeChannel, runtimeRequest, runtimeForwarding];
+  const runtimeSuites = integrationGate ? gatewaySuites :
+    [...gatewaySuites, acceptance, connector, receiver].filter(name =>
+      mode === "all" || mode === "docker" || selected.includes(name));
   const network = full || e2e || useDocker || mode === "network" || runChannel || runtimeSuites.length > 0;
   if (network || mode === "build") {
     await dockerProject("mock").verifyLocal().catch(() => {
@@ -161,11 +204,24 @@ async function main() {
     check(count === (mode === "all" ? 296 : 273), "Thiếu baseline GĐ 10.7.3");
     run(contract);
   }
-  // RL, HC, RQ và RF là kiểm tra riêng, không cộng vào baseline 296 hoặc TC-GR.
+  // Giữ tổng baseline riêng để không tính lại ca hỗ trợ TC-GR.
+  let supporting = 0;
   for (const name of runtimeSuites) {
     const checks = run(name);
     if (single) count += checks;
+    else supporting += checks;
   }
+  if (integrationGate || mode === "all") {
+    attest(integrationEvidence);
+    console.log("PASS TC-GR-11–24 14/14");
+    if (mode === "all") {
+      const gateway = [...offlineCases.get("gateway-runtime")!, ...Object.keys(integrationEvidence), ...acceptanceCases];
+      check(new Set(gateway).size === 26 && gateway.every(id =>
+        Object.hasOwn(integrationEvidence, id) || verified.has(id)), "Thiếu nghiệm thu Gateway");
+      console.log("PASS TC-GR-01–26 26/26 (296 baseline + 16 criteria = 312/312)");
+    }
+  }
+  if (supporting) console.log("PASS runtime Docker checks " + supporting + "/" + supporting);
   if (count) console.log("PASS total " + count + "/" + count);
 }
 

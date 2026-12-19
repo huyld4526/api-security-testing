@@ -135,7 +135,8 @@ function connect(action) {
 })();
 `;
 
-function exercise(name: string, mode: "valid" | "order" | "body" | "busy" | "slow", expected: string) {
+function exercise(name: string, mode: "valid" | "order" | "body" | "busy" | "slow", expected: string,
+  mutate?: (raw: string) => string) {
   scenario(name, async (tools, id) => {
     const observe = await openBackendEvidence(tools);
     assert(observe);
@@ -154,12 +155,22 @@ function exercise(name: string, mode: "valid" | "order" | "body" | "busy" | "slo
         assert(register);
         await peer.send(pack(register));
         assert(host.decode(textFrame(await peer.read()))?.kind === "REGISTERED");
-        const activate = host.encode({ kind: "ACTIVATE", remainingExecutionMs: 12_000 });
+        const activate = host.encode({
+          kind: "ACTIVATE", remainingExecutionMs: 12_000, ...(mutate ? { mode: "CONTROLLED_MOCK" } : {}),
+        });
         assert(activate);
         await peer.send(pack(activate));
         assert(host.decode(textFrame(await peer.read()))?.kind === "READY");
 
         const raw = request(registration.routes[mode === "order" ? 1 : 0].requestKey);
+        if (mutate) {
+          const altered = mutate(raw);
+          assert(altered !== raw);
+          await probe(runnerId, runner, { path: edgeSocket, mode, raw: altered });
+          // Không được phát VERIFY kể cả khi client không nhận byte HTTP nào.
+          await assert.rejects(peer.read(), /CONTROL_(EOF|CLOSED)/);
+          return;
+        }
         const status = () => tools.docker("exec", id, "cat", "/tmp/runtime-check");
         await probe(runnerId, runner, { path: edgeSocket, mode, raw: mode === "body" ? raw + "x" : raw });
         assert(await status() === expected);
@@ -187,6 +198,12 @@ exercise("RQ-05 · đúng path, requestKey của vị trí tiếp theo", "order"
 exercise("RQ-06 · có byte thừa sau header", "body", "REJECTED");
 exercise("RQ-07 · giữ chỗ trước khi đọc, từ chối hai kết nối đồng thời", "busy", "CONCURRENT");
 exercise("RQ-08 · hết thời gian khi chưa gửi đủ header", "slow", "TIMEOUT");
+exercise("RQ-11 · từ chối method khác trước VERIFY", "valid", "REJECTED", raw => raw.replace("GET ", "POST "));
+exercise("RQ-12 · từ chối origin khác trước VERIFY", "valid", "REJECTED",
+  raw => raw.replace(authority, "127.0.0.1:30081"));
+exercise("RQ-13 · từ chối path chưa duyệt trước VERIFY", "valid", "REJECTED",
+  raw => raw.replace("/api ", "/api/other "));
+exercise("RQ-14 · từ chối query trước VERIFY", "valid", "REJECTED", raw => raw.replace("/api ", "/api?x=1 "));
 
 // Đối chứng dương chỉ bên trong container Backend riêng. Không có
 // tiến trình Runtime, đường từ Runner hoặc thay đổi kết nối Docker.

@@ -1,4 +1,9 @@
 import assert from "node:assert/strict";
+import { test } from "node:test";
+import { dockerProject } from "../../src/isolation/docker-project.js";
+import { withProject } from "../../src/isolation/execution.js";
+import { openBackendEvidence } from "../../src/services/backend-evidence.js";
+import { checkCleanup } from "../fixtures/docker-state.js";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { pack, textFrame } from "../../src/isolation/control-channel.js";
 import { createRuntimeCodecV2 } from "../../src/isolation/runtime-contract.js";
@@ -96,10 +101,10 @@ scenario("HC-05 · từ chối seed không đủ 32 byte", async tools => {
   assert.equal(code, 42);
 });
 
-function fault(name: string, mode: "tag" | "binding" | "replay" | "timeout") {
+function fault(name: string, mode: "tag" | "binding" | "replay" | "timeout" | "limit") {
   scenario(name, async (tools, id) => {
     const code = await withRuntimeGateway(tools, async peer => {
-      const { init, registration } = bootstrap(peer);
+      const { init, registration } = bootstrap(peer, mode === "limit");
       const seed = randomBytes(32);
       const material = pack(seed);
       const host = createRuntimeCodecV2("HOST", peer.hello, init, seed);
@@ -109,13 +114,14 @@ function fault(name: string, mode: "tag" | "binding" | "replay" | "timeout") {
         await peer.send(material);
         const register = host.encode(registration);
         assert(register);
-        if (mode === "tag" || mode === "binding") {
+        if (mode === "tag" || mode === "binding" || mode === "limit") {
           const frame = JSON.parse(register);
           if (mode === "tag") {
             frame.integrityTag = randomBytes(32).toString("hex");
           } else {
-            // Ký đúng bằng khóa kênh hiện tại nhưng cố tình dùng sessionId khác.
-            frame.message.sessionId = randomUUID();
+            // Ký bằng đúng khóa để kiểm tra sessionId hoặc hạn mức sau xác thực.
+            if (mode === "binding") frame.message.sessionId = randomUUID();
+            else frame.message.limits.maxRequests = 1;
             const key = channelKey();
             try {
               frame.integrityTag = createHmac("sha256", key).update("vnpt/runtime/v2/HOST/REGISTER\n")
@@ -159,3 +165,49 @@ fault("HC-06 · HMAC sai, không có REGISTERED", "tag");
 fault("HC-07 · HMAC đúng nhưng sai sessionId", "binding");
 fault("HC-08 · sau READY vẫn chặn HTTP, kiểm tra bí mật và từ chối phát lại ACTIVATE", "replay");
 fault("HC-09 · hết hạn phiên sau READY dù còn thời gian bootstrap", "timeout");
+fault("HC-10 · REGISTER có hai tuyến vượt hạn mức một lượt", "limit");
+
+test("HC-11 · phát lại REGISTER đã được chấp nhận sang một project mới", async () => {
+  let previous: Buffer | undefined;
+  try {
+    for (const replay of [false, true]) {
+      await checkCleanup(async () => {
+        const tools = dockerProject("runtime-mock");
+        await withProject(tools, async () => {
+          const observe = await openBackendEvidence(tools);
+          assert(observe);
+          const code = await withRuntimeGateway(tools, async peer => {
+            const { init, registration } = bootstrap(peer);
+            const seed = randomBytes(32);
+            const material = pack(seed);
+            const host = createRuntimeCodecV2("HOST", peer.hello, init, seed);
+            seed.fill(0);
+            try {
+              assert(host);
+              await peer.send(pack(canonicalJson(init)));
+              await peer.send(material);
+              if (replay) {
+                assert(previous);
+                await peer.send(previous);
+                await rejects(peer);
+              } else {
+                const frame = host.encode(registration);
+                assert(frame);
+                previous = pack(frame);
+                await peer.send(previous);
+                assert(host.decode(textFrame(await peer.read()))?.kind === "REGISTERED");
+                peer.end();
+              }
+            } finally {
+              material.fill(0);
+              host?.close();
+            }
+          });
+          assert.equal(code, 42);
+          assert.equal(await observe([]), "NO_REQUESTS");
+          await checkOwner(tools);
+        });
+      });
+    }
+  } finally { previous?.fill(0); }
+});

@@ -24,7 +24,9 @@ async function snapshot(tools: DockerProject, id: string) {
   const data = backendSnapshot.parse(JSON.parse(raw));
   if (JSON.stringify(data) !== raw) throw new Error("BACKEND_DATA");
   const counts = await tools.docker("exec", id, "cat", "/tmp/counts.json");
-  return { data, counts: JSON.parse(counts) as unknown };
+  const fingerprints: unknown = JSON.parse(counts);
+  if (JSON.stringify(fingerprints) !== counts) throw new Error("BACKEND_COUNTS");
+  return { data, counts: fingerprints };
 }
 
 // Cố định danh tính và kiểm tra bản ghi rỗng trước khi mở Runtime.
@@ -37,17 +39,25 @@ export async function openBackendEvidence(tools: DockerProject) {
     const { instanceId, entries, overflow } = initial.data;
     if (overflow || entries.length || !isDeepStrictEqual(initial.counts, [])) return null;
 
+    // Một observer chỉ thuộc một lần khởi động. Sau khi đã thấy biên nhận,
+    // cả dấu vết lẫn ID ở các vị trí cũ phải còn nguyên trong lần đọc sau.
+    let seen: readonly BackendRecord[] = [];
     return async (expected: readonly BackendRecord[]): Promise<Observation> => {
       try {
         const { data, counts } = await snapshot(tools, before.id);
         if (data.instanceId !== instanceId || !isDeepStrictEqual(before, await identity(tools))) {
           return "UNAVAILABLE";
         }
-        if (data.overflow || data.entries.some(entry => !entry)) return "MISMATCH";
-        if (!isDeepStrictEqual(counts, data.entries.map(entry => entry?.fingerprint))) return "UNAVAILABLE";
-        if (new Set(data.entries.map(entry => entry?.evidenceId)).size !== data.entries.length ||
-            !isDeepStrictEqual(data.entries, expected)) return "MISMATCH";
-        return data.entries.length ? "MATCH" : "NO_REQUESTS";
+        const entries = data.entries;
+        if (data.overflow || !entries.every(entry => entry !== null)) return "MISMATCH";
+        if (!isDeepStrictEqual(counts, entries.map(entry => entry.fingerprint))) return "UNAVAILABLE";
+        if (new Set(entries.map(entry => entry.evidenceId)).size !== entries.length ||
+            entries.length < seen.length || !isDeepStrictEqual(entries.slice(0, seen.length), seen)) {
+          return "MISMATCH";
+        }
+        seen = entries;
+        if (!isDeepStrictEqual(entries, expected)) return "MISMATCH";
+        return entries.length ? "MATCH" : "NO_REQUESTS";
       } catch {
         return "UNAVAILABLE";
       }
