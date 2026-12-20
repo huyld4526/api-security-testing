@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Hợp đồng v2 được kiểm tra trong bộ nhớ. Docker mock hỗ trợ chuyển tiếp v2 có kiểm soát theo mục 17. Chưa tích hợp nguồn cấp quyền thật, Newman, API mới hoặc kết nối lab vào luồng này. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
+**GĐ 10 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Hợp đồng v2 được kiểm tra trong bộ nhớ. Docker mock hỗ trợ chuyển tiếp v2 có kiểm soát theo mục 17. Adapter Newman trên mock được giới hạn theo mục 21. Chưa tích hợp nguồn cấp quyền thật, API mới hoặc kết nối lab vào luồng này. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -922,4 +922,17 @@ Phạm vi đã cho phép là Mock Backend đang chạy trong cùng project Docke
 - Dùng bốn trạng thái ở mục 16. Mọi lần đọc kiểm tra cấu trúc và đối chiếu thứ tự, số lượng, dấu vết và tính duy nhất. Một observer ghi nhớ các biên nhận từng thấy. Xóa hoặc sửa phần đã quan sát sẽ trả MISMATCH kể cả khi cả hai tệp hiện đều rỗng. Đổi instance hoặc mất nguồn trả UNAVAILABLE.
 - Phạm vi tin cậy gồm Docker daemon, image, Host và bộ ghi Backend. Cơ chế này không phát hiện mọi trường hợp giả mạo đồng thời cả hai tệp trước lần đọc đầu tiên. Không coi nó là biên nhận có chữ ký của lab ngoài Docker mock.
 - `npm run test:suite -- receiver-evidence` kiểm tra mất đồng thời hai bản ghi và restart Receiver. Kết hợp `runtime-request` kiểm tra đảo thứ tự, nhầm phiên, mất tệp, sai JSON, sai instance và lệch bộ đếm. `gateway-acceptance` kiểm tra sai ID trên luồng thực.
-- Chưa có bằng chứng crAPI. Không gửi header evidenceId tới lab. [Phiếu chuẩn bị crAPI](CRAPI-LAB-APPROVAL.md) nêu điều kiện đối chiếu tại nơi nhận và các quyết định cần được xác nhận trước G10.10.
+- Chưa có bằng chứng crAPI. Không gửi header evidenceId tới lab. [Phiếu chuẩn bị crAPI](CRAPI-LAB-APPROVAL.md) nêu điều kiện đối chiếu tại nơi nhận và các quyết định cần được xác nhận trước khi kết nối lab.
+
+## 21. Adapter Newman v2 trên Docker mock
+
+`runNewmanMockV2(tools, plan, context)` là điểm vào nội bộ riêng trong [Host](../src/services/runtime-session.ts). Cùng điều kiện `isRouteOnlyPlan`, sổ ID, xác minh Docker, bắt tay, REGISTER, kiểm tra quyền từng lượt, ký DECISION, đối chiếu REQUEST_RESULT và kiểm tra kết thúc như mục 17. Không đưa client này vào `runNewman()` hay Execution API.
+
+`Plan gốc → Host → worker Newman trong Runner → adapter loopback → socket Gateway → VERIFY và DECISION với Host → Connector mock → Backend`
+
+- Host chỉ gửi một route đã đăng ký và ngân sách còn lại qua stdin. Bắt đầu hạn request trước khi mở worker, không đặt lại tại VERIFY. Chờ cả kết quả SDK của lượt này trước lượt kế. Mỗi worker chạy Newman độc lập, không chia sẻ cookie, biến hoặc trạng thái script.
+- [Worker](../src/isolation/newman-v2.ts) kiểm tra schema chặt và cô lập rồi tạo một GET với một assertion cố định yêu cầu HTTP 200. Không đọc Collection hoặc script bên ngoài. Plan đã khai báo header hoặc body bị loại, kể cả khi giá trị trùng với mặc định SDK. Query kể cả dấu hỏi rỗng bị loại trước khi lập plan.
+- [Adapter](../src/isolation/newman-v2-adapter.ts) chỉ nhận kết nối loopback của agent một lần. Agent gửi FIN sau `finish` và giữ chiều đọc. Trước khi mở socket Gateway, kiểm tra byte tới EOF, giới hạn kích thước, GET và path nguyên bản, Host cổng động, mã request, `Connection: close` và đúng năm header tự sinh của image hiện tại. Từ chối header khác, sai giá trị, trùng, body, framing và byte thừa. Thay đổi hành vi SDK cần kiểm chứng lại.
+- Chỉ đổi Host sang authority mock và dựng đúng ba header của mục 16. Gửi FIN, đọc tới EOF, chỉ chuyển lại phản hồi Mock rỗng đúng định dạng và có giới hạn. Không tự cấp quyền hoặc tự sinh HTTP status. Không thử lại.
+- Host nhận `index`, `statusCode`, `assertion` (PASSED hoặc FAILED) đã đối chiếu với kết quả SDK. So khớp với vị trí, mã HTTP ở cạnh Runner và hành vi assertion cố định. Ghép với `outcome` và `backendStatusCode` từ kênh đã xác thực. HTTP 403 kèm RESPONSE có biên nhận. DENIED trả 403 với `backendStatusCode` bằng null và không có biên nhận cho lượt đó. Redirect bị chặn trả 502 ở Runner. Mọi lỗi đối chiếu, quá hạn Host hoặc thiếu bằng chứng bắt buộc trả `null` cho cả lô.
+- [TC-NV-01–10](../tests/e2e/test-newman-v2.ts) chỉ áp dụng cho mock. Cần phê duyệt và chứng minh độc lập theo [hồ sơ lab](CRAPI-LAB-APPROVAL.md) trước khi kết nối crAPI.

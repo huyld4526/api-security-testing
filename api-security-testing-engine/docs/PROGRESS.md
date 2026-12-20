@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10 trên nền `32110c2`. Full Regression G10.7.4.6 đạt **357/357** kiểm tra. Đã kiểm tra đến G10.9 trong phạm vi mock. **G10 chưa hoàn thành**, chờ duyệt lab. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 20/12/2026 · Nhánh feature/newman-engine · GĐ 10 trên nền `a9f4dda`. Mốc lịch sử Full Regression G10.7.4.6 đạt **357/357** kiểm tra. Đã kiểm chứng adapter Newman v2 trên mock tại G10.10. **G10 chưa hoàn thành**, chờ duyệt lab. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
 **Mốc lịch sử** · GĐ 9 đạt 230/230 và GĐ 10.2 đạt 236/236 trên mock. GĐ 10.5 đạt 250/250 cục bộ, dự kiến 266 ca đầy đủ. GĐ 10.6 đã chạy lại đủ 266 ca này cùng 13 ca mới. Các lượt chạy riêng không cộng lặp vào tổng.
 
@@ -26,7 +26,7 @@ Ngày 19/12/2026 · Nhánh feature/newman-engine · GĐ 10 trên nền `32110c2`
 - [x] 10.7.5 · TC-GR-01–26 đạt trên mock theo hai lượt. Đã kiểm tra biên nhận sai ID và dừng Gateway giữa hai request.
 - [x] 10.8 · Target Connector trong Gateway mock, 4/4 TC-CT.
 - [x] 10.9 · Bằng chứng độc lập tại Receiver mock. TC-IE-01–02 đạt 2/2.
-- [ ] 10.10 · Chờ [hồ sơ lab](CRAPI-LAB-APPROVAL.md) và duyệt phương án kết nối. Chưa thử Newman v2 hoặc gửi request tới crAPI.
+- [ ] 10.10 · Adapter Newman v2 trên Docker mock đạt 10/10. Chờ phê duyệt [hồ sơ lab, nguồn quyền và phương án kết nối](CRAPI-LAB-APPROVAL.md). Chưa có bằng chứng crAPI.
 - [ ] 10.11 · Chưa thực hiện nghiệm thu cuối cùng, chưa chạy Full Regression ở mốc này.
 - [ ] 11.1–11.8 · Ma trận Postman, biến theo phiên, header, body, xác thực và dữ liệu giữa các bước.
 - [ ] 11.9–11.14 · Kịch bản có kiểm soát, assertion, bằng chứng runtime, chuẩn hóa, lọc và hồi quy.
@@ -1373,3 +1373,48 @@ Typecheck, Build đạt. Lần xuất image đầu báo thiếu parent snapshot.
 - G10.7.4.6 đã chạy `npm run test:all` khi đó với 357 ca thực. Sau đó bổ sung 2 TC-GR, 4 TC-CT và 2 TC-IE và chạy từng bộ liên quan. Không có kết quả `test:all` trên toàn bộ cây mã cuối cùng, không báo 365/365. Chưa chạy lại `npm test` riêng hoặc vòng nghiệm thu G10.11.
 - Kiểm tra metadata cục bộ cho thấy crAPI đang dừng. Chưa có quyền lab, nguồn cấp quyền thật, bằng chứng phía crAPI hoặc phê duyệt mạng mới. Không khởi động lab. Chờ người dùng xác nhận [hồ sơ và phương án](CRAPI-LAB-APPROVAL.md) trước khi tiếp tục.
 - Giới hạn còn lại gồm khả năng xác minh FIN và framing của Newman qua relay v2, độ mới và thu hồi của nguồn thật, tính liên tục của bằng chứng lab, ràng buộc TLS và kiểm soát egress. Không mở rộng Postman, không chuyển sang G11.
+
+## GĐ 10.10 · Authorized Lab Connectivity
+
+Lượt chẩn đoán trên nền `a9f4dda`. Typecheck, Build, Docker Build và kiểm tra mạng trước suite đạt. `npm run test:suite -- newman-v2` đạt 2/2 kiểm tra chẩn đoán trên Docker Linux. [TC-NV-01](../tests/e2e/test-newman-v2.ts) đo Newman thật dùng Host động, hơn ba header, chưa phát FIN trong 300 ms trước phản hồi 200 từ bên đo. TC-NV-02 dùng worker và relay v1 với Gateway v2, dừng trước VERIFY, mã thoát Gateway 42, không HTTP status, xác minh NO_REQUESTS. Lượt này chỉ kiểm tra hành vi relay cũ. Không ghi request, khóa hoặc header thô.
+
+Trước và sau thử nghiệm có 12 container, 10 volume có sẵn, không còn container, volume hay mạng `vnpt-g`. Không khởi động lab, không mở đường mạng mới. Chờ xác nhận theo [mục 6 của hồ sơ](CRAPI-LAB-APPROVAL.md#6-điều-kiện-trước-g1010). Chưa có kết quả lab hoặc bằng chứng phía crAPI. G10.11 và Full Regression nghiệm thu cuối chưa chạy.
+
+**Adapter Newman v2 trên mock, 20/12/2026.** [Host](../src/services/runtime-session.ts) dùng chung plan, quyền hiện hành, hạn phiên, kênh xác thực và bằng chứng độc lập. Một [worker](../src/isolation/newman-v2.ts) cho mỗi lượt. [Adapter](../src/isolation/newman-v2-adapter.ts) nhận đủ byte đến khi đóng chiều ghi rồi mới đổi định dạng GET. Không sửa Gateway, Connector, Docker, API hay đường thực thi v1. [Hợp đồng mục 21](TARGET-CONTRACT.md#21-adapter-newman-v2-trên-docker-mock).
+
+Lượt đầu TC-NV-03 trượt. Đo riêng hai tiến trình Docker Exec thành công mất 4.410 và 4.326 ms, gần hạn 5.000 ms của fixture tổng hợp. Không đủ thông tin để kết luận nguyên nhân duy nhất của lần trượt. Dùng ngân sách fixture Newman riêng 10.000 ms mỗi lượt và 25.000 ms mỗi phiên, nằm trong Grant giả lập, chốt trước khi lập plan. Không tăng giới hạn Engine, không thay đổi fixture cũ. TC-NV-06 chủ động đẩy đồng hồ qua deadline để kiểm tra từ chối.
+
+Typecheck, Build, Docker Build đạt. Đã chạy riêng `execution-plan` 13/13, `gateway-runtime` 10/10 và `runtime-contract` 7/7. Không chạy Full Regression trong lượt triển khai adapter.
+
+[TC-NV-01–10](../tests/e2e/test-newman-v2.ts) đạt **10/10** trong một lượt `npm run test:suite -- newman-v2` sau khi kiểm tra Docker Network Isolation. Hai ca chẩn đoán cũ tính đúng một lần.
+
+| Ca | Kết quả đối chiếu thực tế |
+|---|---|
+| 01–02 | Phát hiện khác biệt header và FIN của v1. Relay thô bị từ chối trước VERIFY, Backend không nhận lượt nào. |
+| 03 | Hai GET theo thứ tự. Hai biên nhận, RESPONSE 200 và 403. Newman có một assertion đạt và một assertion trượt đúng kỳ vọng. |
+| 04–05 | Mất Grant trước lượt đầu trả DENIED 403, Backend không nhận request. Thu hồi Scope sau lượt đầu chỉ có một biên nhận. |
+| 06 | Quyền đến muộn, không có lượt chuyển tiếp. Host trả `null`. |
+| 07–08 | Chặn query, header nghiệp vụ, body, byte sau header và header trùng. Bác cả plan mang payload có giá trị trùng header mặc định SDK. Backend chứng minh NO_REQUESTS. |
+| 09 | Backend trả 302, Gateway chặn redirect. Newman nhận 502 và assertion trượt. Chỉ có biên nhận đầu tiên. |
+| 10 | Dữ liệu bằng chứng hỏng sau lượt đầu. Host trả `null`, không xuất kết quả một phần. |
+
+Các lượt kiểm tra liên quan đạt `runtime-enforcement --docker` 20/20, `gateway-acceptance` 2/2, `receiver-evidence` 2/2 và hai ca chọn lọc RF-01, RF-02 của client tổng hợp 2/2. Tổng cộng **66/66 ca chọn lọc** tính cả 30 ca ngoại tuyến và 10 TC-NV. Không cộng lại lượt chẩn đoán, assertion hoặc kiểm tra mạng. Docker Linux 29.1.3 trước và sau đều có 12 container, 10 volume và 4 mạng. Không còn container, volume hay mạng thử nghiệm `vnpt-g`.
+
+Kiểm tra lại bằng Git Bash từ thư mục Engine với Docker Linux cục bộ.
+
+```bash
+(
+  set -e
+  npm run typecheck
+  npm run build
+  npm run docker:build
+  for suite in execution-plan gateway-runtime runtime-contract newman-v2 gateway-acceptance receiver-evidence; do
+    npm run test:suite -- "$suite"
+  done
+  npm run test:suite -- runtime-enforcement --docker
+  node --import tsx --test-reporter=tap --test-name-pattern='^RF-0[12] ' tests/e2e/test-runtime-forwarding.ts
+  git diff --check
+)
+```
+
+**Điểm dừng.** Chỉ kiểm chứng fixture một GET tĩnh mỗi worker với một assertion cố định. Chưa có phê duyệt lab, nguồn quyền thật, kết nối hoặc biên nhận crAPI. Chờ xác nhận [phiếu lab](CRAPI-LAB-APPROVAL.md#phần-cần-xác-nhận-để-tiếp-tục). G10.10 vẫn mở, chưa nghiệm thu G10.11.

@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
 import {
   canonicalJson, decodeRuntimeDecision, decodeRuntimeFrame, encodeRuntimeFrame, planDigest, registrationFields,
   type ExpectedMessage, type GatewayPlanRegistration,
@@ -229,31 +230,50 @@ export async function checkRuntimeChannelV2(
   }
 }
 
-interface ControlledRun {
+const newmanObservation = z.strictObject({
+  index: z.int().nonnegative(),
+  statusCode: z.int().min(200).max(599),
+  assertion: z.enum(["PASSED", "FAILED"]),
+});
+type NewmanMockResult = RuntimeResultV2 & z.infer<typeof newmanObservation>;
+
+type ControlledRun = {
   tools: DockerProject;
   expected: BackendRecord[];
-  results: RuntimeResultV2[];
-}
+} & ({ client: "fixture"; results: RuntimeResultV2[] } | { client: "newman"; results: NewmanMockResult[] });
 
 // Chỉ dành cho project runtime-mock mới. Không trả frame, ID, URL, lỗi
 // gốc hoặc kết quả một phần khi kênh hay bằng chứng không đáng tin cậy.
 export async function runControlledMockV2(
   tools: DockerProject, plan: unknown, context: RuntimeContext,
 ): Promise<readonly RuntimeResultV2[] | null> {
+  const results: RuntimeResultV2[] = [];
+  return await runMockV2({ tools, expected: [], client: "fixture", results }, plan, context)
+    ? Object.freeze(results) : null;
+}
+
+// Chỉ dùng nội bộ trên Docker mock. Không cho API hoặc Collection chọn client.
+export async function runNewmanMockV2(
+  tools: DockerProject, plan: unknown, context: RuntimeContext,
+): Promise<readonly NewmanMockResult[] | null> {
+  const results: NewmanMockResult[] = [];
+  return await runMockV2({ tools, expected: [], client: "newman", results }, plan, context)
+    ? Object.freeze(results) : null;
+}
+
+async function runMockV2(run: ControlledRun, plan: unknown, context: RuntimeContext) {
   try {
-    if (!eligible(plan, context.policy)) return null;
+    if (!eligible(plan, context.policy)) return false;
     const prepare = reserveV2(plan);
-    const observe = await openBackendEvidence(tools);
-    if (!observe) return null;
-    const run: ControlledRun = { tools, expected: [], results: [] };
-    const code = await withVerifiedProcess(tools, "runtime-mock", peer =>
+    const observe = await openBackendEvidence(run.tools);
+    if (!observe) return false;
+    const code = await withVerifiedProcess(run.tools, "runtime-mock", peer =>
       handshake(peer, prepare, plan, context, run));
     const proof = await observe(run.expected);
-    if (code !== 0 || !run.results.length ||
-        proof !== (run.expected.length ? "MATCH" : "NO_REQUESTS")) return null;
-    return Object.freeze(run.results);
+    return code === 0 && run.results.length > 0 &&
+      proof === (run.expected.length ? "MATCH" : "NO_REQUESTS");
   } catch {
-    return null;
+    return false;
   }
 }
 
@@ -277,11 +297,19 @@ async function controlRequests(
     const record = host.evidence(index);
     if (!record) throw new Error("NO_EVIDENCE");
     // Runner chỉ nhận một tuyến qua stdin. Khóa và kênh điều khiển ở ngoài Runner.
-    const client = run.tools.exec("runner", "runtime-client.js", JSON.stringify(route), budget())
-      .catch(() => null);
+    // Tính cả thời gian khởi động Newman và assertion vào cùng hạn của request.
+    const newman = run.client === "newman";
+    if (newman && !checks.begin()) throw new Error("RUNTIME_STOPPED");
+    const timeoutMs = budget(newman);
+    const client = run.tools.exec("runner", newman ? "newman-v2.js" : "runtime-client.js",
+      JSON.stringify(newman ? { route, timeoutMs } : route), timeoutMs)
+      .catch(() => {
+        if (newman) peer.end();
+        return null;
+      });
     try {
-      const verify = await read();
-      if (verify?.kind !== "VERIFY" || !isDeepStrictEqual(verify.route, route) || !checks.begin()) {
+      const verify = await read(newman);
+      if (verify?.kind !== "VERIFY" || !isDeepStrictEqual(verify.route, route) || (!newman && !checks.begin())) {
         throw new Error("INVALID_VERIFY");
       }
       const allow = await bounded(budget(true), checks.review(index));
@@ -300,14 +328,25 @@ async function controlRequests(
       const { outcome, backendStatusCode } = result;
       if (allow) run.expected.push(record);
       const final = outcome !== "RESPONSE" || index + 1 === routes.length;
-      if (final && (await read())?.kind !== (outcome === "RESPONSE" ? "COMPLETE" : "ABORT")) {
+      if (final && (await read(newman))?.kind !== (outcome === "RESPONSE" ? "COMPLETE" : "ABORT")) {
         throw new Error("INVALID_END");
       }
       const status = outcome === "RESPONSE" ? backendStatusCode : outcome === "DENIED" ? 403 :
         outcome === "TIMEOUT" ? 504 : 502;
-      if (await client !== String(status)) throw new Error("CLIENT_MISMATCH");
-      budget();
-      run.results.push(Object.freeze({ outcome, backendStatusCode }));
+      const output = await client;
+      budget(newman);
+      if (run.client === "newman") {
+        if (!output || output.length > 128) throw new Error("CLIENT_MISMATCH");
+        const observation = newmanObservation.parse(JSON.parse(output));
+        if (output !== JSON.stringify(observation) || observation.index !== index ||
+            observation.statusCode !== status || observation.assertion !== (status === 200 ? "PASSED" : "FAILED")) {
+          throw new Error("CLIENT_MISMATCH");
+        }
+        run.results.push(Object.freeze({ outcome, backendStatusCode, ...observation }));
+      } else {
+        if (output !== String(status)) throw new Error("CLIENT_MISMATCH");
+        run.results.push(Object.freeze({ outcome, backendStatusCode }));
+      }
       if (final) return;
     } catch (error) {
       peer.end();

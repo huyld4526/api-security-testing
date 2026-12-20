@@ -4,7 +4,7 @@ import type { DockerProject } from "../../src/isolation/docker-project.js";
 import { backendSocket } from "../../src/isolation/contract.js";
 import { evidenceFile } from "../../src/isolation/runtime-evidence.js";
 import { createExecutionPlan } from "../../src/services/execution-plan.js";
-import { runControlledMockV2 } from "../../src/services/runtime-session.js";
+import { runControlledMockV2, runNewmanMockV2 } from "../../src/services/runtime-session.js";
 import type { ApprovedScope } from "../../src/types/target.types.js";
 import { integratedExample, postmanItem } from "./integrated-input.js";
 import { windowUtc } from "./runtime-gateway.js";
@@ -12,15 +12,18 @@ import { windowUtc } from "./runtime-gateway.js";
 export type Change = "scope" | "grant" | "late" | "evidence" | "unavailable"
   | "targetRevision" | "scopeRevision" | "content" | "scopeExpiry" | "grantExpiry"
   | "substituteId" | "stopGateway" | "missingSocket" | "linkedSocket";
-export async function execute(tools: DockerProject, paths: string[], change?: Change) {
+export async function execute(tools: DockerProject, paths: string[], change?: Change, client: "fixture" | "newman" = "fixture") {
   const f = integratedExample();
   const [first, ...rest] = [...new Set(paths)].map(path => ({ method: "GET" as const, path }));
   const scope: ApprovedScope = { ...f.scope, ...windowUtc(), routes: [first, ...rest] };
   f.replaceSnapshot({ targets: [f.target], scopes: [scope] });
   f.input.collection.item = paths.map(path => postmanItem("{{url}}" + path));
   const grant = { ...f.grant, validFrom: scope.validFrom, expiresAt: scope.expiresAt };
-  const limits = { ...f.policy.limits, maxRequests: paths.length,
-    requestTimeoutMs: first.path === "/api/slow" ? 1500 : 5000 };
+  // Ngân sách riêng của fixture Newman bao gồm cả Docker Exec, SDK và assertion.
+  // Chốt trước khi lập plan. Không đổi hạn của client tổng hợp hay gia hạn khi chạy.
+  const limits = client === "newman"
+    ? { maxRequests: paths.length, requestTimeoutMs: 10_000, executionTimeoutMs: 25_000 }
+    : { ...f.policy.limits, maxRequests: paths.length, requestTimeoutMs: first.path === "/api/slow" ? 1500 : 5000 };
   const policy = { ...f.policy, scope, executionId: randomUUID(), limits };
   let shift = 0;
   const context = {
@@ -35,7 +38,8 @@ export async function execute(tools: DockerProject, paths: string[], change?: Ch
   const expires = Date.parse(scope.expiresAt);
   let utc = expires - 4000;
   let injected = false;
-  const result = await runControlledMockV2(tools, data.plan, {
+  const run = client === "newman" ? runNewmanMockV2 : runControlledMockV2;
+  const result = await run(tools, data.plan, {
     ...context,
     now: change === "scopeExpiry" ? () => utc : context.now,
     readSubjectGrant() {

@@ -180,12 +180,13 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 |`npm run test:suite -- gateway-acceptance`|TC-GR-25–26 với biên nhận bị đổi và sự cố tiến trình|
 |`npm run test:suite -- target-connector`|TC-CT-01–04, Connector chỉ trong Gateway mock, cần Docker|
 |`npm run test:suite -- receiver-evidence`|TC-IE-01–02, kiểm tra mất bản ghi và Receiver restart trên Docker|
+|`npm run test:suite -- newman-v2`|Docker mock, TC-NV-01–10 kiểm tra relay v1, [adapter Newman v2](docs/TARGET-CONTRACT.md#21-adapter-newman-v2-trên-docker-mock), assertion cố định, thu hồi quyền, deadline, redirect và bằng chứng phía nhận|
 |`npm run test:unit`|5 bộ unit|
 |`npm run test:integration`|7 bộ tích hợp ở chế độ cục bộ, gồm preflight|
 |`npm run test:suite -- input`|Một bộ theo tên, thay input bằng tên ở bảng dưới|
 |`npm run test:suite -- execution-api --docker`|Kiểm tra mạng rồi chạy bộ chỉ định với Docker|
 |`npm run test:network`|Chỉ kiểm chứng mạng, Gateway dừng và bộ đếm mock|
-|`npm run test:docker`|Kiểm tra mạng, fixture cố định, 4 bộ hỗn hợp có Docker, docker-channel, runtime-lifecycle, runtime-channel, runtime-request, runtime-forwarding, gateway-acceptance, target-connector và receiver-evidence|
+|`npm run test:docker`|Kiểm tra mạng, fixture cố định, 4 bộ hỗn hợp có Docker, docker-channel, runtime-lifecycle, runtime-channel, runtime-request, runtime-forwarding, gateway-acceptance, target-connector, receiver-evidence và newman-v2|
 |`npm run test:regression`|Hồi quy GĐ 0–8, gồm Docker, không đếm trùng phần cục bộ|
 |`npm run test:e2e`|Build, kiểm chứng mạng rồi chạy riêng luồng Portal mock|
 |`npm run test:all`|Build, hồi quy, E2E Portal trên mock, sáu bộ ngoại tuyến GĐ 10.2–10.7.2 và PoC Docker Control Channel. Kiểm tra riêng hợp đồng, vòng đời, kênh Host, kiểm tra request và chuyển tiếp v2 sau mốc 296|
@@ -196,7 +197,7 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 |---|---|
 |scope, collection-cases, input, variable-resolver, postman-validation|Unit|
 |approval-source, target-validator, scope-policy-validator, input-integration, execution-plan, gateway-runtime|Ngoại tuyến, chỉ dùng dữ liệu tổng hợp|
-|docker-channel, runtime-lifecycle, runtime-channel, runtime-request, runtime-forwarding, gateway-integration, gateway-acceptance, target-connector, receiver-evidence|Chỉ Docker, không thêm `--docker`. Cần `npm run docker:build` trước khi chạy|
+|docker-channel, runtime-lifecycle, runtime-channel, runtime-request, runtime-forwarding, gateway-integration, gateway-acceptance, target-connector, receiver-evidence, newman-v2|Chỉ Docker, không thêm `--docker`. Cần `npm run docker:build` trước khi chạy|
 |runtime-contract|Ngoại tuyến, fixture tổng hợp trong bộ nhớ, không tạo tiến trình Docker|
 |collection, scope-gateway, newman-gateway|Tích hợp cục bộ|
 |runtime-enforcement, newman-normalizer, result-sanitizer, execution-api|Cục bộ hoặc thêm `--docker`|
@@ -229,6 +230,8 @@ Mặc định ba bài tĩnh dùng fixture tổng hợp mô phỏng số lượng
 npm run typecheck && npm run build && npm run docker:build &&
 npm run test:suite -- runtime-forwarding
 ```
+
+[Newman v2 trên Docker mock](tests/e2e/test-newman-v2.ts) dùng một GET tĩnh mỗi lượt, không nhận Collection hoặc script của người dùng. Host chạy tuần tự, kiểm tra quyền hiện hành và đối chiếu kết quả SDK với Gateway và biên nhận Backend. Assertion cố định đòi HTTP 200. Backend trả 403 và Gateway từ chối đều làm assertion trượt, phân biệt bằng `outcome` và `backendStatusCode`. API hiện tại vẫn dùng v1.
 
 [Connector mock](docs/TARGET-CONTRACT.md#19-target-connector-mock--thiết-kế-g108) chỉ dùng socket Backend cố định. [Hồ sơ đề nghị cấp quyền crAPI](docs/CRAPI-LAB-APPROVAL.md) là mẫu để nhóm lab xác nhận. Các lệnh kiểm thử bên trên không khởi động hoặc gọi crAPI.
 

@@ -49,6 +49,11 @@ const forwardingChecks = [
   "RF-08", "RF-09", "RF-10", "RF-11", "RF-12", "RF-13", "RF-14",
   "RF-15", "RF-16", "RF-17", "RF-18", "RF-19", "RF-20", "RF-21", "RF-22", "RF-23",
 ];
+const newmanV2 = "newman-v2";
+const newmanV2Cases = [
+  "TC-NV-01", "TC-NV-02", "TC-NV-03", "TC-NV-04", "TC-NV-05",
+  "TC-NV-06", "TC-NV-07", "TC-NV-08", "TC-NV-09", "TC-NV-10",
+];
 const receiver = "receiver-evidence";
 const receiverCases = ["TC-IE-01", "TC-IE-02"];
 const connector = "target-connector";
@@ -61,7 +66,7 @@ const channelCases = ["TC-CC-01", "TC-CC-02", "TC-CC-03", "TC-CC-04",
 const e2eCases = new Map([...offlineCases, [channel, channelCases], [contract, contractChecks],
   [lifecycle, lifecycleChecks], [runtimeChannel, hostChecks], [runtimeRequest, requestChecks],
   [runtimeForwarding, forwardingChecks], [acceptance, acceptanceCases], [connector, connectorCases],
-  [receiver, receiverCases]]);
+  [receiver, receiverCases], [newmanV2, newmanV2Cases]]);
 // Một tiêu chí có thể cần nhiều kiểm tra. Chỉ dùng ID đã đạt trong lượt chạy
 // hiện tại. Không cộng mã nghiệm thu vào số test đã đếm.
 const integrationEvidence = {
@@ -166,7 +171,7 @@ async function main() {
   const runChannel = mode === "all" || mode === "docker" || selected.includes(channel);
   const gatewaySuites = [lifecycle, runtimeChannel, runtimeRequest, runtimeForwarding];
   const runtimeSuites = integrationGate ? gatewaySuites :
-    [...gatewaySuites, acceptance, connector, receiver].filter(name =>
+    [...gatewaySuites, acceptance, connector, receiver, newmanV2].filter(name =>
       mode === "all" || mode === "docker" || selected.includes(name));
   const network = full || e2e || useDocker || mode === "network" || runChannel || runtimeSuites.length > 0;
   if (network || mode === "build") {

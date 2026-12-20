@@ -102,4 +102,21 @@ Chủ sở hữu công bố bản duyệt hiện hành qua nguồn có kiểm so
 
 [Newman v1](../src/runners/newman-runtime.ts) dùng URL loopback cổng động của [relay](../src/isolation/relay.ts), gắn mã request, dùng `keepAlive: false` và không theo redirect. Relay nối hai luồng byte, không tự tạo FIN ở cuối header. Trong khi đó v2 đòi đúng Host cố định, ba header và EOF trước VERIFY. Vì thế không được đổi socket của Newman v1 sang v2 rồi mặc định tương thích. Tắt keep-alive không chứng minh được client đã gửi FIN trước khi chờ phản hồi.
 
-Cần xác nhận riêng hồ sơ, nguồn cấp quyền, bằng chứng, phương án mạng và quyền vận hành lab. Luồng v2 đã kiểm tra dùng fixture đóng chiều ghi. Phải kiểm tra Newman thật trên mock trước. Nếu client không phát FIN, phải duyệt phương án relay có giới hạn và kiểm tra framing đầy đủ trước khi thay đổi. Không nới header, body, EOF hoặc quyền script. Chưa gửi bất kỳ request lab nào.
+Cần xác nhận riêng hồ sơ, nguồn cấp quyền, bằng chứng, phương án mạng và quyền vận hành lab. Không nới header, body, EOF hoặc quyền script. Chưa gửi request tới crAPI.
+
+### Kết quả kiểm chứng Newman trên mock
+
+[TC-NV-01 và TC-NV-02](../tests/e2e/test-newman-v2.ts) dùng Newman thật trong image Docker cục bộ. TC-NV-01 đo trên loopback riêng của Runner với một GET tổng hợp. Host là cổng động, có hơn ba header và chưa có FIN trong cửa sổ 300 ms trước khi bên đo trả HTTP 200. Khoảng thời gian này chỉ phục vụ đo, không phải một quy tắc kết thúc request. TC-NV-02 dùng `worker.js` và relay v1 nguyên bản với Gateway v2 sau READY. Gateway đóng phiên trước VERIFY, Newman không nhận HTTP status và Backend xác nhận NO_REQUESTS. Không suy ra lỗi chỉ do FIN vì header cũng đã sai hợp đồng.
+
+Người dùng đã duyệt [adapter Newman v2](TARGET-CONTRACT.md#21-adapter-newman-v2-trên-docker-mock) riêng trên Docker Mock Backend. Bộ TC-NV-01–10 đạt 10/10 trên mock. Adapter chỉ đổi định dạng sau khi nhận đủ request và FIN. Host tính thời gian mở worker, chạy Newman và kiểm tra assertion trong cùng hạn request. Giới hạn mock này cần được chủ sở hữu đối chiếu với thời gian thực tế của lab. Không tự động tăng ngân sách hoặc dùng Origin mock làm địa chỉ lab.
+
+### Phần cần xác nhận để tiếp tục
+
+Điền phiếu ở mục 2 ngoài Git, đối chiếu mẫu ở mục 3 và cung cấp đường dẫn hồ sơ đã lược bỏ mọi bí mật. Có thể dùng danh sách sau khi bàn giao.
+
+- [ ] Chủ sở hữu xác nhận mã phiếu, người được chạy, người có quyền dừng, thời điểm bật và tắt lab, số lượt tối đa và hai cửa sổ UTC.
+- [ ] Có nguồn độc lập cho Target, Approved Scope, Subject Grant và trạng thái thu hồi. Cung cấp cách Engine kiểm tra độ mới và revision, không gửi khóa truy cập.
+- [ ] Xác nhận đúng stack hiện có, image và instance đích, một origin và một GET chỉ đọc không payload, không query, không đăng nhập. Xác nhận mã HTTP mong đợi và việc chỉ quan sát trạng thái. Không dùng fixture assertion 200 của mock làm tiêu chí mặc định của lab.
+- [ ] Chủ sở hữu và người dùng duyệt riêng sơ đồ `Runner → Gateway → socket Unix riêng → Connector lab → crapi-web` theo mục 4, gồm mạng internal chuyên dụng, egress giới hạn, cách kiểm tra đích và kế hoạch hoàn nguyên. Không dùng chung mạng mặc định.
+- [ ] Bên vận hành xác nhận điểm thu theo mục 5, trường liên kết duy nhất, kênh đọc độc lập, dấu mốc đầu và cuối, cách phát hiện mất bản ghi và quy tắc lưu trữ. Xác nhận rõ bằng chứng chỉ tới web hay cả service phía sau.
+- [ ] Người dùng xác nhận kết nối thực tế trong phạm vi hồ sơ đã kiểm chứng. Nếu thiếu bất kỳ điều kiện nào, dừng ở mock. Không khởi động stack hoặc gửi request để tự tìm route.
