@@ -33,6 +33,8 @@ const offlineCases = new Map([
 ]);
 const offline = [...offlineCases.keys()];
 // Kiểm tra hợp đồng trong bộ nhớ. Không tính trước các TC-GR tích hợp.
+const lab = "local-lab";
+const labCases = ["TC-LL-01", "TC-LL-02", "TC-LL-03", "TC-LL-04", "TC-LL-05", "TC-LL-06", "TC-LL-07"];
 const contract = "runtime-contract";
 const contractChecks = ["RC-01", "RC-02", "RC-03", "RC-04", "RC-05", "RC-06", "RC-07"];
 const lifecycle = "runtime-lifecycle";
@@ -54,6 +56,7 @@ const newmanV2Cases = [
   "TC-NV-01", "TC-NV-02", "TC-NV-03", "TC-NV-04", "TC-NV-05",
   "TC-NV-06", "TC-NV-07", "TC-NV-08", "TC-NV-09", "TC-NV-10",
 ];
+const transport = "lab-transport";
 const receiver = "receiver-evidence";
 const receiverCases = ["TC-IE-01", "TC-IE-02"];
 const connector = "target-connector";
@@ -63,7 +66,10 @@ const acceptanceCases = ["TC-GR-25", "TC-GR-26"];
 const channel = "docker-channel";
 const channelCases = ["TC-CC-01", "TC-CC-02", "TC-CC-03", "TC-CC-04",
   "TC-CC-05", "TC-CC-06", "TC-CC-07"];
-const e2eCases = new Map([...offlineCases, [channel, channelCases], [contract, contractChecks],
+// Bộ kiểm tra công cụ chủ lab chỉ chạy tường minh trên Windows bằng token thường.
+const e2eCases = new Map([...offlineCases, ["lab-owner", ["TC-LO-01", "TC-LO-02", "TC-LO-03",
+  "TC-LO-04", "TC-LO-05", "TC-LO-06", "TC-LO-07", "TC-LO-08", "TC-LO-09", "TC-LO-10", "TC-LO-11"]],
+  [lab, labCases], [transport, ["TC-LT-01"]], [channel, channelCases], [contract, contractChecks],
   [lifecycle, lifecycleChecks], [runtimeChannel, hostChecks], [runtimeRequest, requestChecks],
   [runtimeForwarding, forwardingChecks], [acceptance, acceptanceCases], [connector, connectorCases],
   [receiver, receiverCases], [newmanV2, newmanV2Cases]]);
@@ -171,7 +177,7 @@ async function main() {
   const runChannel = mode === "all" || mode === "docker" || selected.includes(channel);
   const gatewaySuites = [lifecycle, runtimeChannel, runtimeRequest, runtimeForwarding];
   const runtimeSuites = integrationGate ? gatewaySuites :
-    [...gatewaySuites, acceptance, connector, receiver, newmanV2].filter(name =>
+    [...gatewaySuites, acceptance, connector, receiver, newmanV2, transport].filter(name =>
       mode === "all" || mode === "docker" || selected.includes(name));
   const network = full || e2e || useDocker || mode === "network" || runChannel || runtimeSuites.length > 0;
   if (network || mode === "build") {
@@ -208,6 +214,7 @@ async function main() {
   if (mode === "local" || mode === "all") {
     check(count === (mode === "all" ? 296 : 273), "Thiếu baseline GĐ 10.7.3");
     run(contract);
+    run(lab);
   }
   // Giữ tổng baseline riêng để không tính lại ca hỗ trợ TC-GR.
   let supporting = 0;

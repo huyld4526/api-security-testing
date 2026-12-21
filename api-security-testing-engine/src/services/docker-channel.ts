@@ -7,9 +7,9 @@ import { edgeSocket } from "../isolation/contract.js";
 import { runtimeHelloV2 } from "../isolation/runtime-contract.js";
 
 const image = "vnpt-engine-stage5:local";
-type Mode = "mock" | "runtime-mock";
+type Mode = "mock" | "runtime-mock" | "runtime-lab";
 
-// Chỉ chạy với project mock do withProject vừa tạo và kiểm tra.
+// Chỉ chạy với project Docker riêng đã kiểm tra.
 // So sánh ID image cục bộ, không chỉ tên tag do container khai báo.
 export async function identifyGateway(tools: DockerProject, mode: Mode = "mock") {
   const id = await tools.compose("ps", "-q", "gateway");
@@ -110,7 +110,7 @@ export async function withVerifiedProcess(
     const hello = mode === "mock" ? metadata(helloSchema, frame) : metadata(runtimeHelloV2, frame);
     await bounded(deadline - performance.now(), (async () => {
       await tools.docker("exec", gateway.id, "node", "-e", inspectProcess,
-        String(hello.pid), hello.started, peerFile, mode === "runtime-mock" ? edgeSocket : "");
+        String(hello.pid), hello.started, peerFile, mode !== "mock" ? edgeSocket : "");
       assert.deepEqual(await identifyGateway(tools, mode), gateway);
     })());
     assert(active && !failed && !diagnostics && performance.now() < deadline);
@@ -123,7 +123,7 @@ export async function withVerifiedProcess(
     end();
     assert((await bounded(exchangeMs, reader.next())).done, "CONTROL_TRAILING");
     const code = await bounded(exchangeMs, closed);
-    if (code === 0 || (mode === "runtime-mock" && (code === 41 || code === 42))) {
+    if (code === 0 || (mode !== "mock" && (code === 41 || code === 42))) {
       assert(!failed && diagnostics === 0);
       assert.deepEqual(await identifyGateway(tools, mode), gateway);
     }

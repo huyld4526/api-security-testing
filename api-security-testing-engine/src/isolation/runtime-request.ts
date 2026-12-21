@@ -2,9 +2,9 @@ import type { Socket } from "node:net";
 import { SESSION_HEADER } from "../gateways/scope.gateway.js";
 import { MAX_RESOLVED_BYTES } from "../utils/variable-resolver.js";
 import { origin } from "./contract.js";
+import { localLab } from "./lab-profile.js";
 import type { RuntimeRegistrationV2 } from "./runtime-contract.js";
 
-const authority = new URL(origin).host;
 const maxBytes = MAX_RESOLVED_BYTES + 512;
 const terminator = "\r\n\r\n";
 
@@ -13,14 +13,15 @@ const terminator = "\r\n\r\n";
 export function matchesRuntimeRequest(plan: RuntimeRegistrationV2, index: number, bytes: Buffer) {
   const route = plan.routes[index];
   if (!route || route.index !== index || index >= plan.limits.maxRequests ||
-      plan.origin !== origin || route.origin !== origin || route.method !== "GET" ||
+      (plan.origin !== origin && (plan.origin !== localLab.origin || route.path !== localLab.path)) ||
+      route.origin !== plan.origin || route.method !== "GET" ||
       route.query !== "" || bytes.length > maxBytes) return false;
   const raw = bytes.toString("latin1");
   if (!raw.endsWith(terminator)) return false;
   const [line, ...headers] = raw.slice(0, -terminator.length).split("\r\n");
   if (line !== route.method + " " + route.path + " HTTP/1.1" || headers.length !== 3) return false;
   const required = new Map([
-    ["host", authority], [SESSION_HEADER, route.requestKey], ["connection", "close"],
+    ["host", new URL(plan.origin).host], [SESSION_HEADER, route.requestKey], ["connection", "close"],
   ]);
   for (const header of headers) {
     const sep = header.indexOf(": ");
@@ -112,7 +113,8 @@ export function createRuntimeIngress(
           pending = undefined;
           if (advance) index++;
           else closed = true;
-          socket.end("HTTP/1.1 " + status + " Mock\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+          const label = plan.origin === localLab.origin ? "Lab" : "Mock";
+          socket.end("HTTP/1.1 " + status + " " + label + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         },
       });
     });

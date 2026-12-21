@@ -2,7 +2,7 @@
 
 Đây là kế hoạch. Kết quả thực tế và phạm vi đã duyệt nằm trong [PROGRESS.md](PROGRESS.md).
 
-**Mốc `a9f4dda`** · Đã nghiệm thu đến G10.9 trên mock. Chờ duyệt [hồ sơ crAPI](CRAPI-LAB-APPROVAL.md) và phương án kết nối trước khi kết nối lab. Giữ [API đồng bộ hiện có](API-CONTRACT.md), toàn bộ ca cũ và mô hình Docker hiện tại.
+**Mốc `09b1213`** · Đã nghiệm thu Newman v2 Adapter trên mock. Chủ lab đã duyệt phạm vi và phương án kết nối có điều kiện. Chờ [xác minh điều kiện vận hành](CRAPI-LAB-APPROVAL.md#phần-cần-xác-nhận-để-tiếp-tục). Giữ [API đồng bộ hiện có](API-CONTRACT.md), toàn bộ ca cũ và mô hình Docker mock.
 
 ## 0. Tài liệu và mốc kiểm thử ban đầu
 Tạo AGENTS.md, ROADMAP.md và PROGRESS.md. Kiểm tra Git, typecheck và chạy các test validator, preflight ngoại tuyến. Đối chiếu kết quả lịch sử. Xác minh cảnh báo dependency riêng khi được phép truy cập registry.
@@ -120,8 +120,8 @@ Chỉ phân tích tĩnh bản normalized trên máy. Hai bản JSON cục bộ t
 | 10.7.5 · Nghiệm thu | TC-GR-01–26 đạt theo hai lượt kiểm tra mock, gồm 14 tiêu chí đối chiếu và hai ca mới về biên nhận và cleanup. Không suy ra tương thích Newman hoặc quyền lab |
 | 10.8 · Target Connector | [Connector trong Gateway](TARGET-CONTRACT.md#19-target-connector-mock--thiết-kế-g108) chỉ dùng socket mock đã được duyệt. CT 4/4, tích hợp Gateway 61/61, nghiệm thu bổ sung 2/2. Chưa mở đường tới lab |
 | 10.9 · Independent Receiver Evidence | [Đối chiếu phía nhận](TARGET-CONTRACT.md#20-independent-receiver-evidence) trên mock, phát hiện mất dữ liệu đã quan sát và đổi instance. IE 2/2, RQ 14/14, TC-GR-25–26 đạt 2/2. Chỉ dùng client tổng hợp ở bước này |
-| 10.10 · Kết nối lab | [Adapter Newman v2](TARGET-CONTRACT.md#21-adapter-newman-v2-trên-docker-mock) đạt 10/10 trên Docker mock, giữ nguyên Gateway, v1 và cô lập mạng. Chờ chủ sở hữu và người dùng xác nhận [hồ sơ lab, nguồn cấp quyền, đường kết nối và nơi thu bằng chứng](CRAPI-LAB-APPROVAL.md) trước khi kết nối crAPI. Chưa nghiệm thu G10.10 |
-| 10.11 · Nghiệm thu | Chưa triển khai. Cần đạt 230 ca gốc và các ca mới, xác minh giới hạn mạng, số request thực nhận, xử lý mất quyền và tài nguyên. Ghi riêng mọi bước chưa kiểm chứng |
+| 10.10 · Kết nối lab | Đạt 21/12/2026. [Phiên R3 duy nhất](CRAPI-LAB-APPROVAL.md#kết-quả-phiên-r3) qua Newman, Gateway v2 và socket Unix đến instance crapi-web cô lập. GET /health trả 200, assertion PASSED, biên nhận độc lập MATCH. Cleanup sạch. Không chạy lại |
+| 10.11 · Nghiệm thu | Đạt 21/12/2026. Dùng lại MATCH của G10.10, Typecheck, Build và Docker Build đạt. [Hồi quy](PROGRESS.md) 383/383 trên mock và 11/11 Windows, tổng 394/394. TC-GR 26/26, cô lập mạng và cleanup đạt. Kết thúc GĐ 10 trong phạm vi Local Lab |
 
 GĐ 10.6 đã chạy đủ **279/279** trên mock và trong bộ nhớ. Mốc GĐ 0–9 đạt 230/230, năm bộ ngoại tuyến đạt 49/49. Giữ được toàn bộ 266 ca trước và thêm 13 TC-EP. Đã kiểm chứng cô lập mạng và dọn tài nguyên mock. Các bộ RC, RL, HC, RQ và RF được kiểm tra riêng, không cộng vào mốc 296 của GĐ 10.7.3. Xem [hợp đồng và mã lỗi](TARGET-CONTRACT.md) cùng [nhật ký](PROGRESS.md).
 

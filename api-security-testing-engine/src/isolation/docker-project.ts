@@ -3,7 +3,9 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child
 import { randomUUID } from "node:crypto";
 import { RunnerError } from "../types/newman.types.js";
 
-type ChannelMode = "mock" | "runtime-mock";
+type ChannelMode = "mock" | "runtime-mock" | "runtime-lab";
+const labs = new WeakSet<object>();
+export function isLabProject(tools: DockerProject) { return labs.has(tools); }
 const channels = new WeakMap<object, (id: string, mode: ChannelMode) => ChildProcessWithoutNullStreams>();
 
 export function spawnGatewayPeer(tools: DockerProject, id: string, mode: ChannelMode) {
@@ -12,7 +14,7 @@ export function spawnGatewayPeer(tools: DockerProject, id: string, mode: Channel
   return open(id, mode);
 }
 
-export function dockerProject(mode: "fixture" | "engine" | "mock" | "runtime-mock") {
+export function dockerProject(mode: "fixture" | "engine" | "mock" | "runtime-mock" | "runtime-lab") {
   const project = (mode === "fixture" ? "vnpt-g4-" : "vnpt-g5-") + randomUUID();
   const env = {
     ...process.env,
@@ -36,6 +38,7 @@ export function dockerProject(mode: "fixture" | "engine" | "mock" | "runtime-moc
   }
 
   const base = ["compose", "-p", project, "-f", "compose.yaml"];
+  if (mode === "runtime-lab") base.push("-f", "compose.lab.yaml");
   const compose = (...args: string[]) => docker([...base, ...args]);
   const exec = (service: string, file: string, input: string, timeout?: number) =>
     docker([...base, "exec", "-T", service, "node", "dist/isolation/" + file], input, timeout);
@@ -53,7 +56,7 @@ export function dockerProject(mode: "fixture" | "engine" | "mock" | "runtime-moc
   }
 
   const tools = { project, compose, exec, verifyLocal, docker: (...args: string[]) => docker(args) };
-  if (mode === "mock" || mode === "runtime-mock") {
+  if (mode === "mock" || mode === "runtime-mock" || mode === "runtime-lab") {
     // Dùng cùng môi trường Docker đã kiểm tra, không nhận lệnh từ bên gọi.
     channels.set(tools, (id, expected) => {
       assert(mode === expected);
@@ -62,7 +65,8 @@ export function dockerProject(mode: "fixture" | "engine" | "mock" | "runtime-moc
         env, shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
       });
     });
-    if (mode === "runtime-mock") Object.freeze(tools);
+    if (mode !== "mock") Object.freeze(tools);
+    if (mode === "runtime-lab") labs.add(tools);
   }
   return tools;
 }

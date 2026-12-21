@@ -4,9 +4,10 @@ import { createConnection, createServer, type Socket } from "node:net";
 import { SESSION_HEADER } from "../gateways/scope.gateway.js";
 import { MAX_RESOLVED_BYTES } from "../utils/variable-resolver.js";
 import { edgeSocket } from "./contract.js";
-import { type GatewayPlanRegistration, registrationFields } from "./runtime-policy.js";
+import { localLab } from "./lab-profile.js";
+import { type RuntimeRegistrationV2, runtimeRouteV2 } from "./runtime-contract.js";
 
-type Route = GatewayPlanRegistration["routes"][number];
+type Route = RuntimeRegistrationV2["routes"][number];
 const loopback = "127.0.0.1";
 const maxBytes = MAX_RESOLVED_BYTES + 1024;
 
@@ -42,7 +43,7 @@ function translate(route: Route, port: number, raw: string) {
 export async function withNewmanAdapter<T>(
   input: Route, timeoutMs: number, invoke: (url: string, agent: Agent) => Promise<T>,
 ) {
-  const route = registrationFields.shape.routes.element.parse(input);
+  const route = runtimeRouteV2.parse(input);
   const end = performance.now() + timeoutMs;
   let client: Socket | undefined;
   let incoming: Socket | undefined;
@@ -118,8 +119,9 @@ export async function withNewmanAdapter<T>(
         reply += chunk.toString("latin1");
       });
       gateway.once("close", () => {
-        const match = /^HTTP\/1\.1 ([2-5][0-9]{2}) Mock\r\nContent-Length: 0\r\nConnection: close\r\n\r\n$/.exec(reply);
-        if (!active() || !gateway.readableEnded || !match || !socket.writable) return fail();
+        const match = /^HTTP\/1\.1 ([2-5][0-9]{2}) (Mock|Lab)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n$/.exec(reply);
+        if (!active() || !gateway.readableEnded || !match || !socket.writable ||
+            match[2] !== (route.origin === localLab.origin ? "Lab" : "Mock")) return fail();
         socket.end(reply);
         acceptResponse(Number(match[1]));
       });

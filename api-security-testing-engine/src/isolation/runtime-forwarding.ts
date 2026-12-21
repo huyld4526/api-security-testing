@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
-import { openMockTargetConnector } from "./target-connector.js";
+import { localLab } from "./lab-profile.js";
+import { openLabTargetConnector, openMockTargetConnector } from "./target-connector.js";
 import { bounded, textFrame, type FrameReader } from "./control-channel.js";
 import type {
   RuntimeCodecV2, RuntimeDecisionV2, RuntimeRegistrationV2, RuntimeResultV2,
@@ -13,7 +14,8 @@ export function createControlledIngress(
 ) {
   const controller = new AbortController();
   const { signal } = controller;
-  const dispatch = openMockTargetConnector(codec, signal);
+  const dispatch = plan.origin === localLab.origin
+    ? openLabTargetConnector(codec, signal) : openMockTargetConnector(codec, signal);
   let pending: { request: MatchedRequest; nonce: string; started: number } | undefined;
   let terminal: Promise<void> | undefined;
   let executionEnd = Infinity;

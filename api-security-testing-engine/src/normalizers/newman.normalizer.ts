@@ -222,6 +222,38 @@ function normalizeReport(result: NewmanResult, executionId: string): NormalizedN
   };
 }
 
+// V2 chỉ cho phép một probe GET đã có bằng chứng độc lập và một assertion cố định.
+// Không ép thành NewmanResult của v1 vì v1 chỉ có NO_TESTS hoặc FAILED.
+export function normalizeVerifiedProbe(
+  executionId: string, durationMs: number, observation: unknown,
+): NormalizedNewmanResult | null {
+  const checked = boundedJson.pipe(z.strictObject({
+    index: z.literal(0), outcome: z.literal("RESPONSE"),
+    statusCode: z.literal(200), backendStatusCode: z.literal(200),
+    assertion: z.literal("PASSED"), responseTime: time,
+  })).safeParse(observation);
+  if (!checked.success || !z.uuidv4().safeParse(executionId).success ||
+      !time.safeParse(durationMs).success || durationMs < checked.data.responseTime) return null;
+  const { index, statusCode, backendStatusCode, assertion, responseTime } = checked.data;
+  const assertions = normalizeNewmanAssertions(
+    { total: 1, passed: 1, failed: 0, skipped: 0 }, [assertion],
+  );
+  if (!assertions) return null;
+  return {
+    executionId, engine: "NEWMAN", status: "COMPLETED", errors: [],
+    timing: { durationMs, averageResponseTimeMs: responseTime },
+    summary: {
+      requests: { total: 1, completed: 1, failed: 0, incomplete: 0, transportFailed: 0 },
+      assertions: assertions.summary,
+      scope: { allowed: 1, blocked: 0, redirectBlocked: 0, unknown: 0 },
+    },
+    requests: [{
+      index, method: "GET", status: "COMPLETED", response: { statusCode, timeMs: responseTime },
+      scope: { decision: "ALLOWED", backendStatusCode }, assertions: assertions.items,
+    }],
+  };
+}
+
 // Chỉ nhận kết quả từ Runner hoặc exception khi gọi Runner.
 // Không gọi Newman, Docker hoặc mạng trong bước chuẩn hóa.
 export function normalizeNewmanResult(

@@ -2,6 +2,8 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { MAX_INPUT_BYTES, strictBoundedJson } from "../validators/input-limits.js";
+import { localLab } from "./lab-profile.js";
+import { origin } from "./contract.js";
 import { helloSchema } from "./control-channel.js";
 import { limits, maxRequests, routeFingerprint } from "./plan.js";
 import type { BackendRecord } from "./runtime-evidence.js";
@@ -23,6 +25,12 @@ export function planDigestV2(policyBinding: string, routes: unknown): string {
 }
 
 const route = registrationFields.shape.routes.element;
+const labRoute = route.extend({
+  origin: z.literal(localLab.origin), path: z.literal(localLab.path),
+  index: route.shape.index.refine(i => i === 0),
+});
+export const runtimeRouteV2 = z.discriminatedUnion("origin", [route, labRoute]);
+export const labRoutes = z.array(labRoute).length(1);
 const hash = binding.shape.challenge;
 const common = { ...binding.shape, seq: z.int().positive() };
 const host = { ...common, from: z.literal("HOST") };
@@ -31,7 +39,15 @@ const pending = { nonce: hash, index: route.shape.index, requestKey: route.shape
 const executionMs = z.int().min(0).max(limits.execution).refine(n => !Object.is(n, -0));
 const requestMs = z.int().min(0).max(limits.request).refine(n => !Object.is(n, -0));
 
-const registration = z.strictObject({ ...host, ...registrationFields.shape })
+const registration = z.strictObject({
+  ...host, ...registrationFields.shape,
+  origin: z.enum([origin, localLab.origin]),
+  routes: z.array(runtimeRouteV2).min(1).max(maxRequests),
+})
+  .refine(data => data.routes.every(item => item.origin === data.origin) &&
+    (data.origin !== localLab.origin || (data.routes.length === 1 &&
+      isDeepStrictEqual(data.limits, localLab.limits) &&
+      Date.parse(data.expiresAt) - Date.parse(data.validFrom) === localLab.scopeMs)))
   .refine(validRegistration)
   .refine(data => planDigestV2(data.policyBinding, data.routes) === data.planDigest);
 export type RuntimeRegistrationV2 = z.infer<typeof registration>;
@@ -60,10 +76,10 @@ const message = z.discriminatedUnion("kind", [
   z.strictObject({ ...gateway, kind: z.literal("REGISTERED") }),
   z.strictObject({
     ...host, kind: z.literal("ACTIVATE"), remainingExecutionMs: executionMs.positive(),
-    mode: z.literal("CONTROLLED_MOCK").optional(),
+    mode: z.enum(["CONTROLLED_MOCK", "CONTROLLED_LAB"]).optional(),
   }),
   z.strictObject({ ...gateway, kind: z.literal("READY") }),
-  z.strictObject({ ...gateway, kind: z.literal("VERIFY"), nonce: hash, route }),
+  z.strictObject({ ...gateway, kind: z.literal("VERIFY"), nonce: hash, route: runtimeRouteV2 }),
   decision, result,
   z.strictObject({ ...gateway, kind: z.literal("COMPLETE"), requestCount: z.int().min(1).max(maxRequests) }),
   z.strictObject({ ...common, from: z.enum(["HOST", "GATEWAY"]), kind: z.literal("ABORT") }),
@@ -90,15 +106,19 @@ const dispatches = new WeakMap<RuntimeCodecV2, {
 }>();
 
 export function takeMockDispatch(codec: RuntimeCodecV2, decision: RuntimeDecisionV2) {
+  return takeDispatch(codec, decision, origin);
+}
+
+export function takeDispatch(codec: RuntimeCodecV2, decision: RuntimeDecisionV2, expected: RegisteredRoute["origin"]) {
   const pending = dispatches.get(codec);
   dispatches.delete(codec);
-  if (!pending || pending.decision !== decision) return null;
+  if (!pending || pending.route.origin !== expected || pending.decision !== decision) return null;
   return pending;
 }
 
 // Chỉ kiểm tra thứ tự và tính nhất quán của thông điệp. Không đọc quyền,
 // không chạy timer, không tiêu thụ ALLOW và không thực hiện HTTP.
-function transcript() {
+function transcript(lab: boolean) {
   let next: Message["kind"] = "REGISTER";
   let plan: z.infer<typeof registration> | undefined;
   let execution = 0;
@@ -111,6 +131,7 @@ function transcript() {
     if (data.kind === "ABORT") return true;
     if (data.kind !== next) return false;
     if (data.kind === "REGISTER") {
+      if (data.origin !== (lab ? localLab.origin : origin)) return false;
       plan = structuredClone(data);
       execution = data.limits.executionTimeoutMs;
       next = "REGISTERED";
@@ -122,7 +143,7 @@ function transcript() {
         next = "ACTIVATE";
         break;
       case "ACTIVATE":
-        if (data.remainingExecutionMs > execution) return false;
+        if (data.remainingExecutionMs > execution || lab !== (data.mode === "CONTROLLED_LAB")) return false;
         execution = data.remainingExecutionMs;
         next = "READY";
         break;
@@ -162,7 +183,7 @@ function transcript() {
 // Seed chỉ là đối số nội bộ, không nằm trong metadata. Bên cấp seed
 // xóa buffer sau khi hai đầu đã dẫn xuất khóa riêng trong bộ nhớ.
 export function createRuntimeCodecV2(
-  role: Role, localHello: unknown, metadata: unknown, seed: Buffer,
+  role: Role, localHello: unknown, metadata: unknown, seed: Buffer, profile: "mock" | "lab" = "mock",
 ): RuntimeCodecV2 | null {
   let channelKey: Buffer | undefined;
   try {
@@ -176,7 +197,7 @@ export function createRuntimeCodecV2(
     let sent = 0;
     let received = 0;
     let records: BackendRecord[] = [];
-    const accept = transcript();
+    const accept = transcript(profile === "lab");
     const codec = Object.freeze({ encode, decode, evidence, close });
     let controlled = false;
     let verifying: RegisteredRoute | undefined;
@@ -201,7 +222,7 @@ export function createRuntimeCodecV2(
       dispatches.delete(codec);
       if (!accept(data)) return false;
       if (role === "GATEWAY") {
-        if (data.kind === "ACTIVATE") controlled = data.mode === "CONTROLLED_MOCK";
+        if (data.kind === "ACTIVATE") controlled = data.mode !== undefined;
         if (controlled && data.kind === "VERIFY") {
           verifiedAt = performance.now();
           verifying = Object.freeze(data.route);

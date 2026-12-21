@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { reportSchema, RunnerError } from "../types/newman.types.js";
-import { dockerProject, verifyProject, type DockerProject } from "./docker-project.js";
+import { dockerProject, isLabProject, verifyProject, type DockerProject } from "./docker-project.js";
 import { limits, registration, routeFingerprint, type Batch, type Profile } from "./plan.js";
 
 const workerResult = z.union([
@@ -24,12 +24,22 @@ export async function withProject<T>(
   try {
     await tools.verifyLocal();
     try {
+      if (isLabProject(tools)) {
+        // Khởi tạo volume theo chủ sở hữu UID 1000 trong image Engine trước khi gắn vào web.
+        await tools.compose("up", "--no-start", "--no-deps", "--no-build", "--pull", "never", "gateway");
+      }
       await tools.compose("up", "-d", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "45");
       await verifyProject(tools);
       return await execute();
     } finally {
       try {
         await tools.compose("down", "--volumes", "--timeout", "3");
+        if (isLabProject(tools)) {
+          const label = "label=com.docker.compose.project=" + tools.project;
+          if (await tools.docker("ps", "-aq", "--filter", label) ||
+              await tools.docker("volume", "ls", "-q", "--filter", label) ||
+              await tools.docker("network", "ls", "-q", "--filter", label)) throw new Error();
+        }
       } catch {
         throw new RunnerError("CLEANUP_FAILED");
       }

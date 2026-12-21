@@ -3,14 +3,15 @@ import { z } from "zod";
 import { SESSION_HEADER } from "../gateways/scope.gateway.js";
 import { withNewmanAdapter } from "./newman-v2-adapter.js";
 import { limits, readMessage } from "./plan.js";
-import { registrationFields } from "./runtime-policy.js";
+import { runtimeRouteV2 } from "./runtime-contract.js";
+import { localLab } from "./lab-profile.js";
 import { verifyIsolation } from "./verify-runner.js";
 
 const job = z.strictObject({
-  route: registrationFields.shape.routes.element,
+  route: runtimeRouteV2,
   timeoutMs: z.int().positive().max(limits.request),
 });
-const assertionName = "Mock status 200";
+const assertionName = "Expected status 200";
 
 // Mỗi worker chỉ chạy một item. Không nhận Collection, script, auth,
 // biến, header hoặc body từ stdin. Host giữ thứ tự và deadline của cả lô.
@@ -28,17 +29,17 @@ async function main() {
     const { status, result } = await withNewmanAdapter(route, remaining(), (url, agent) =>
       new Promise<NewmanRunSummary>((resolve, reject) => {
         const item = {
-          id: route.requestKey, name: "Mock GET",
+          id: route.requestKey, name: "Controlled GET",
           request: { method: route.method, url, header: [
             { key: "Connection", value: "close" }, { key: SESSION_HEADER, value: route.requestKey },
           ] },
           event: [{ listen: "test", script: { type: "text/javascript", exec: [
-            'pm.test("Mock status 200", function () { pm.response.to.have.status(200); });',
+            'pm.test("Expected status 200", function () { pm.response.to.have.status(200); });',
           ] } }],
         };
         const ms = remaining();
         newman.run({
-          collection: { info: { name: "Controlled mock v2" }, item: [item] },
+          collection: { info: { name: "Controlled v2" }, item: [item] },
           reporters: [], timeout: ms, timeoutRequest: ms, timeoutScript: Math.min(ms, limits.script),
           ignoreRedirects: true, insecureFileRead: false, requestAgents: { http: agent },
         }, (err, summary) => {
@@ -63,6 +64,9 @@ async function main() {
     remaining();
     process.stdout.write(JSON.stringify({
       index: route.index, statusCode: response.code, assertion: assertions[0].error ? "FAILED" : "PASSED",
+      ...(route.origin === localLab.origin ? {
+        responseTime: z.number().finite().nonnegative().max(timeoutMs).parse(response.responseTime),
+      } : {}),
     }));
   } finally {
     clearTimeout(watchdog);

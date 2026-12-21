@@ -1,6 +1,6 @@
 # Target, Approved Scope và Execution Policy
 
-**GĐ 10 · Hợp đồng dữ liệu nội bộ, bản đề xuất cho Cặp 1 và Cặp 2.** Đã có các kiểu dữ liệu, nguồn giả trong bộ kiểm thử, Target Validator, Scope Policy Validator, Input Integration, Execution Plan, đăng ký và kiểm tra quyền theo phiên ngoại tuyến. PoC Docker dùng dữ liệu tổng hợp riêng. Hợp đồng v2 được kiểm tra trong bộ nhớ. Docker mock hỗ trợ chuyển tiếp v2 có kiểm soát theo mục 17. Adapter Newman trên mock được giới hạn theo mục 21. Chưa tích hợp nguồn cấp quyền thật, API mới hoặc kết nối lab vào luồng này. Các ví dụ dùng dữ liệu giả. Không gửi chúng tới Execution API.
+**GĐ 10 · Hợp đồng nội bộ của Engine.** Các mục 1–21 ghi nhận mô hình Target, nguồn quyền, validator, plan và từng giới hạn của các bước đã nghiệm thu. Mục 22 tách Local Lab khỏi mock và REST. Chưa nghiệm thu trên web thật. Không gửi hồ sơ, plan hay ví dụ nội bộ tới Execution API.
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
@@ -922,7 +922,7 @@ Phạm vi đã cho phép là Mock Backend đang chạy trong cùng project Docke
 - Dùng bốn trạng thái ở mục 16. Mọi lần đọc kiểm tra cấu trúc và đối chiếu thứ tự, số lượng, dấu vết và tính duy nhất. Một observer ghi nhớ các biên nhận từng thấy. Xóa hoặc sửa phần đã quan sát sẽ trả MISMATCH kể cả khi cả hai tệp hiện đều rỗng. Đổi instance hoặc mất nguồn trả UNAVAILABLE.
 - Phạm vi tin cậy gồm Docker daemon, image, Host và bộ ghi Backend. Cơ chế này không phát hiện mọi trường hợp giả mạo đồng thời cả hai tệp trước lần đọc đầu tiên. Không coi nó là biên nhận có chữ ký của lab ngoài Docker mock.
 - `npm run test:suite -- receiver-evidence` kiểm tra mất đồng thời hai bản ghi và restart Receiver. Kết hợp `runtime-request` kiểm tra đảo thứ tự, nhầm phiên, mất tệp, sai JSON, sai instance và lệch bộ đếm. `gateway-acceptance` kiểm tra sai ID trên luồng thực.
-- Chưa có bằng chứng crAPI. Không gửi header evidenceId tới lab. [Phiếu chuẩn bị crAPI](CRAPI-LAB-APPROVAL.md) nêu điều kiện đối chiếu tại nơi nhận và các quyết định cần được xác nhận trước khi kết nối lab.
+- G10.9 chỉ xác minh Receiver mock. Bằng chứng crAPI đến từ [phiên R3](CRAPI-LAB-APPROVAL.md#kết-quả-phiên-r3) theo mục 22. Không gửi header `evidenceId` tới lab.
 
 ## 21. Adapter Newman v2 trên Docker mock
 
@@ -936,3 +936,19 @@ Phạm vi đã cho phép là Mock Backend đang chạy trong cùng project Docke
 - Chỉ đổi Host sang authority mock và dựng đúng ba header của mục 16. Gửi FIN, đọc tới EOF, chỉ chuyển lại phản hồi Mock rỗng đúng định dạng và có giới hạn. Không tự cấp quyền hoặc tự sinh HTTP status. Không thử lại.
 - Host nhận `index`, `statusCode`, `assertion` (PASSED hoặc FAILED) đã đối chiếu với kết quả SDK. So khớp với vị trí, mã HTTP ở cạnh Runner và hành vi assertion cố định. Ghép với `outcome` và `backendStatusCode` từ kênh đã xác thực. HTTP 403 kèm RESPONSE có biên nhận. DENIED trả 403 với `backendStatusCode` bằng null và không có biên nhận cho lượt đó. Redirect bị chặn trả 502 ở Runner. Mọi lỗi đối chiếu, quá hạn Host hoặc thiếu bằng chứng bắt buộc trả `null` cho cả lô.
 - [TC-NV-01–10](../tests/e2e/test-newman-v2.ts) chỉ áp dụng cho mock. Cần phê duyệt và chứng minh độc lập theo [hồ sơ lab](CRAPI-LAB-APPROVAL.md) trước khi kết nối crAPI.
+
+## 22. Local Lab và điều kiện nghiệm thu
+
+[Profile cục bộ](../src/isolation/lab-profile.ts) chỉ có một `GET /health` đến origin logic `http://crapi-web`, không query, không payload. Chỉ chấp nhận index 0, tối đa một request, 10.000 ms cho request, 25.000 ms cho execution. Giữ đầy đủ giới hạn EOF, các header kỹ thuật, HMAC, deadline và kiểm tra quyền của mục 17. Không gửi `requestKey`, `evidenceId`, token hoặc thông tin định danh phiên đến web.
+
+| Bước | Điều kiện |
+|---|---|
+| Nguồn quyền | [Local Approval](../src/services/local-approval.ts) chỉ đọc `scope-N` với N từ 3 đến 9999, chỉ mục khớp revision và SHA-256 bản duyệt, lịch sử liên tục. Ghim Target Revision 1, chủ thể Windows, quyền, image, tuyến và dấu nội dung từ lập plan đến VERIFY. Scope 30 phút. Grant từ T+2 tới trước T+27 phút. |
+| Chuyển bản duyệt | Chỉ [chủ lab](CRAPI-LAB-APPROVAL.md#cấp-vé-bằng-c-khi-windows-giữ-restricted) xác nhận N+1. Chấp nhận R2 cũ chỉ để chuyển đổi. Cả hai thời hạn phải kết thúc, vé còn nguyên, chưa thu hồi. Khóa độc quyền, niêm phong kho cho Administrators và SYSTEM, công bố thư mục mới với chỉ mục và UUID mới bằng đổi tên. Dừng nếu chuyển dở. |
+| Kế hoạch | `createExecutionPlan` chỉ nhận GET cố định. Xác minh plan, cấu hình, hồ sơ, danh tính, mã vé và Grant còn ít nhất 120 giây trước khi lấy vé. Khóa độc quyền hồ sơ xuyên suốt kiểm tra và mở vé với `DeleteOnClose`. Không khôi phục sau lỗi. |
+| Phiên | Host và tiến trình Gateway cùng chọn profile riêng. `REGISTER` ràng buộc origin, thứ tự, ID, giới hạn và planDigest. Chỉ chấp nhận `CONTROLLED_LAB` trong `runtime-lab`. Mọi đường cũ mặc định mock. Đọc lại nguồn tại REGISTERED và VERIFY. Chỉ sau ALLOW đúng phiên mới lấy được một lượt dispatch đúng origin. |
+| Transport | [Target Connector](../src/isolation/target-connector.ts) dùng socket Unix cố định. Không phân giải DNS. Runner và Gateway không có đường ra IP. Transport TCP/HTTPS sau này cần duyệt riêng endpoint, egress, DNS/IP, TLS và bằng chứng. Không tự chọn transport theo URL. |
+| Receiver | [Bộ đối chiếu cục bộ](../src/services/lab-receiver.ts) đọc log riêng bên nhận qua Docker theo đúng ID. Đóng Gateway trước mốc cuối. Yêu cầu đúng một biên nhận 200, không thay instance, socket, inode log hoặc thành viên volume. Xem [cách kiểm tra và hoàn nguyên](CRAPI-LAB-APPROVAL.md). Cơ chế Nginx chỉ dành cho receiver này. |
+| Đầu ra | So khớp DECISION, REQUEST_RESULT, COMPLETE, EOF và kết quả SDK. `normalizeVerifiedProbe` giữ thời gian response do Newman đo và thời gian kênh do Host đo. `sanitizeResult` trả null thì dừng. CLI chỉ in bốn giá trị đã giới hạn sau kiểm tra cleanup. Không phát hành kết quả từng phần. |
+
+TC-LL dùng đầu vào tổng hợp và TC-LT chỉ dùng Docker không mạng. Không lấy hai bộ này thay biên nhận thật. G10.11 cần chính kết quả của phiên duy nhất cùng hồi quy trên mock. Portal chỉ dùng [REST hiện hành](API-CONTRACT.md), không có endpoint lab.

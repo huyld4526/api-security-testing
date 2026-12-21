@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 20/12/2026 · Nhánh feature/newman-engine · GĐ 10 trên nền `a9f4dda`. Mốc lịch sử Full Regression G10.7.4.6 đạt **357/357** kiểm tra. Đã kiểm chứng adapter Newman v2 trên mock tại G10.10. **G10 chưa hoàn thành**, chờ duyệt lab. [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Ngày 21/12/2026 · Nhánh feature/newman-engine · GĐ 10 trên nền `09b1213`. [G10.10 đạt với phiên R3](CRAPI-LAB-APPROVAL.md#kết-quả-phiên-r3). **G10.11 đạt 394/394. GĐ 10 hoàn thành trong phạm vi Local Lab đã duyệt.** [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
 **Mốc lịch sử** · GĐ 9 đạt 230/230 và GĐ 10.2 đạt 236/236 trên mock. GĐ 10.5 đạt 250/250 cục bộ, dự kiến 266 ca đầy đủ. GĐ 10.6 đã chạy lại đủ 266 ca này cùng 13 ca mới. Các lượt chạy riêng không cộng lặp vào tổng.
 
@@ -26,12 +26,64 @@ Ngày 20/12/2026 · Nhánh feature/newman-engine · GĐ 10 trên nền `a9f4dda`
 - [x] 10.7.5 · TC-GR-01–26 đạt trên mock theo hai lượt. Đã kiểm tra biên nhận sai ID và dừng Gateway giữa hai request.
 - [x] 10.8 · Target Connector trong Gateway mock, 4/4 TC-CT.
 - [x] 10.9 · Bằng chứng độc lập tại Receiver mock. TC-IE-01–02 đạt 2/2.
-- [ ] 10.10 · Adapter Newman v2 trên Docker mock đạt 10/10. Chờ phê duyệt [hồ sơ lab, nguồn quyền và phương án kết nối](CRAPI-LAB-APPROVAL.md). Chưa có bằng chứng crAPI.
-- [ ] 10.11 · Chưa thực hiện nghiệm thu cuối cùng, chưa chạy Full Regression ở mốc này.
+- [x] 10.10 · Một GET /health qua Newman v2, Gateway và Connector Unix đến crapi-web cô lập. HTTP 200, assertion PASSED, bằng chứng độc lập MATCH và cleanup đạt.
+- [x] 10.11 · Dùng lại MATCH của R3. Typecheck, Build, Docker Build và 394/394 ca đạt, cleanup sạch.
 - [ ] 11.1–11.8 · Ma trận Postman, biến theo phiên, header, body, xác thực và dữ liệu giữa các bước.
 - [ ] 11.9–11.14 · Kịch bản có kiểm soát, assertion, bằng chứng runtime, chuẩn hóa, lọc và hồi quy.
 - [ ] 12.1–12.9 · Duyệt lab, đối chiếu Collection và Postman, quyền theo vai trò, dữ liệu và cleanup.
 - [ ] 12.10–12.12 · Thống nhất hợp đồng với Cặp 1, nghiệm thu tích hợp và bàn giao.
+
+### Nghiệm thu G10.10 và G10.11 ngày 21/12/2026
+
+- [Biên nhận R3](CRAPI-LAB-APPROVAL.md#kết-quả-phiên-r3). Đã xác minh hồ sơ và plan bằng tài khoản thường. Một phiên, một GET /health, không retry. Newman nhận 200 và assertion đạt. Access log riêng của crapi-web khớp một lượt. Kết quả chỉ xác minh handler sức khỏe trong instance tạm đã ghim. Chưa kiểm thử API nghiệp vụ hoặc Collection cá nhân.
+- Hồi quy sau phiên thật, từ 06:19:20 đến 06:45:29 UTC. Typecheck, Docker Build và Build trong `npm run test:all` đạt. Chỉ dùng fixture tổng hợp. Không mở lại lab.
+- `npm run test:all` đạt **383/383** ca riêng biệt. Bộ đếm chính 296 gồm 230 ca gốc, 59 ca qua G10.7.2 và 7 ca Docker Channel. Cộng 7 Runtime Contract, 7 Local Lab và 73 ca Docker runtime (6 RL, 11 HC, 14 RQ, 23 RF, 2 Gateway Acceptance, 4 Connector, 2 Receiver, 10 Newman v2, 1 Lab Transport).
+- `npm run test:suite -- lab-owner` đạt **11/11** trên Windows. Tổng **394/394**. Ma trận TC-GR 26/26, Preflight 49/49, cô lập mạng và assertion fixture 5/5 đạt. Không cộng lại các tiêu chí hoặc phiên thật.
+- Trước và sau lab, sau hồi quy đều còn 0 container, 0 volume và 0 network thử nghiệm `vnpt-g`. Vé R3 đã tiêu thụ. Dừng ở G10, giữ nguyên API mock.
+
+### Cập nhật Local Lab trước R3 ngày 21/12/2026
+
+- Chủ lab duyệt [revision động](CRAPI-LAB-APPROVAL.md#hợp-đồng-cấp-quyền-từ-r3). Công cụ C# chỉ chuyển từ R2 cũ hoặc N hiện hành sang N+1 sau xác nhận. Yêu cầu hết cả hai hạn, chưa tiêu thụ, chưa thu hồi và lịch sử hợp lệ. Công bố hồ sơ cùng chỉ mục, giữ Target 1, một phiên, một GET /health. Cả Host và Gateway ghim Scope 30 phút, Grant phía Host từ T+2 đến trước T+27.
+- Đã khắc phục mất vé khi mã không khớp. Khóa độc quyền hồ sơ, kiểm tra lại mã vé, dấu nội dung và ngân sách trước khi mở vé bằng `DeleteOnClose`. Fixture chặn 119.999 ms, cho phép đúng 120.000 ms, chỉ một tiến trình lấy được vé. Mã lỗi CLI theo bước, không xuất hồ sơ.
+- Typecheck, Build, Docker Build, `LAB_CONFIG_VALID` và Docker Network Isolation đạt. Sandbox không đọc được danh tính cho tsx, nên đã chạy bộ chọn lọc với token Windows thường. `lab-owner` **11/11**, `local-lab` **7/7**, `runtime-contract` **7/7**, `lab-transport` **1/1**, `newman-v2` **10/10**. Không cộng lượt kiểm tra lặp. Sau thử nghiệm còn 0 thư mục fixture Windows, 0 container, volume và network `vnpt-g`.
+- Không chạy lại Full Regression. Không đọc, sửa hay cấp hồ sơ thật, chưa chạy GET hoặc xác nhận MATCH. Chuyển R2 thật bằng token quản trị là thao tác riêng của chủ lab. Không nghiệm thu G10.10–10.11 từ kết quả mock.
+
+### Rà soát trước khi xin quyền mới ngày 21/12/2026
+
+- Chủ lab đã cấp R2. Lần `check` trước đó dừng vì Windows PowerShell 5.1 không chọn được overload FileStream. Đã đổi sang enum .NET tường minh trước đợt rà soát. Grant hết hạn lúc 23:57:52.068 UTC ngày 20/12. Chủ lab xác nhận vé chưa tiêu thụ. Lượt rà soát này không đọc hồ sơ thật, cấp quyền hoặc kết nối crAPI.
+- [Rà soát từ nguồn quyền tới cleanup](CRAPI-LAB-APPROVAL.md#rà-soát-đường-thực-thi-hiện-tại). TC-LO-08 chứng minh khi mã vé tổng hợp sai, `check` giữ tệp còn `claim` từ chối nhưng xóa tệp do `DeleteOnClose`. Đây là rủi ro mất lượt. Không thấy cấp quyền ngoài phạm vi trong ca này.
+- `npm run test:suite -- lab-owner` đạt **11/11** trên Windows PowerShell 5.1, token thường, Execution Policy `Restricted`. Bốn ca mới dùng tệp tạm và bản ghi C# tổng hợp, bao phủ sai ACL, giữ vé, tranh vé, chống dùng lại, lập plan, kích hoạt, thu hồi và thời hạn. Chủ sở hữu tệp trong nhánh kiểm thử dương là tài khoản thường. Không suy ra quyền quản trị thực. Đã sửa và kiểm tra lại cleanup khi thư mục lưu trữ giả mất quyền kế thừa, không còn thư mục tạm của hai nhóm test.
+- Typecheck, Build, Docker Build và `npm run test:all` đạt. Đợt chạy gồm cả kiểm tra và build kéo dài khoảng 31 phút 30 giây. Chạy trước khi cấp vé. Không dùng Collection cá nhân. Đối chiếu số ca không lặp theo bảng dưới đây.
+
+| Bộ | Kết quả |
+|---|---:|
+| Bộ đếm chính gồm 230 ca GĐ 0–9, 59 ca qua G10.7.2 và 7 ca Docker Channel | 296/296 |
+| Runtime Contract và Local Lab ngoại tuyến, mỗi bộ 7 ca | 14/14 |
+| Docker runtime gồm RL 6, HC 11, RQ 14, RF 23, Gateway Acceptance 2, CT 4, IE 2, NV 10, LT 1 | 73/73 |
+| **Tổng ca riêng biệt của Full Regression trên mock** | **383/383** |
+| Windows lab-owner chạy riêng | 11/11 |
+| **Tổng hai lệnh** | **394/394** |
+
+- TC-GR 26/26 là ma trận đối chiếu. Không cộng lại mốc 312, baseline 230, Preflight 49/49 hoặc assertion fixture 5/5. Docker Network Isolation đạt. Trước và sau có 0 container, 0 volume, 0 network `vnpt-g`. Kiểm tra cấu hình sau hồi quy trả `LAB_CONFIG_VALID`. Mốc giờ daemon nằm trong khoảng đo của Host với dung sai 2 giây. Các kiểm tra này không chứng minh log của web thật.
+- Chỉ bổ sung kiểm thử và tài liệu trong lượt này. Chưa thay đổi cơ chế cấp quyền, thời hạn, code sản phẩm, API, Docker hoặc Scope. Chưa chạy GET thật, chưa có MATCH. Không tự chuyển sang G11.
+
+### Kiểm tra Local Lab độc lập trên nền 09b1213
+
+Chủ lab đã chốt phương án Unix socket thay bridge. Chỉ profile `runtime-lab` dùng một instance tạm từ image crapi-web đã ghim. Không thay project Docker của chủ lab, REST, quyền script hoặc `defaultScope`. Tải hồ sơ và xác minh khi lập plan, lúc kích hoạt và trước ALLOW. Cấp quyền và thu hồi do quản trị viên thực hiện độc lập. Tóm tắt CLI chỉ trả sau đối chiếu log, chuẩn hóa, lọc và cleanup.
+
+- Kiểm tra cấu hình `node dist/local-lab.js config` đạt. Đã đối chiếu digest, template thực trong image, lệnh khởi động và healthcheck ở trạng thái `created`. `nginx -t` thiếu thư mục socket trong lần thử đầu. Sau khi cung cấp mount tạm đã đạt. Bản thử volume theo Compose nhận đúng UID/GID 1000. Không chạy web thật.
+- PowerShell báo `Restricted`. Đã kiểm tra cú pháp, đối chiếu ba mẫu DACL trong bộ nhớ và xác nhận lệnh `check` trả `LAB_INCOMPLETE` khi thiếu hồ sơ. Đây chưa phải kiểm tra quyền ghi trên tệp do chủ lab cấp. Không tạo quyền mẫu trên máy. Không thay chính sách PowerShell.
+- Xác nhận ngoại tuyến bằng bản build với dữ liệu tổng hợp rằng plan cho đúng GET được xét lại và bị từ chối khi nguồn không khả dụng. Sandbox Windows gây lỗi `uv_os_get_passwd` lúc nạp tsx. Chạy lại bằng token thường trên host.
+- Typecheck, TypeScript Build, Docker Build và `git diff --check` đạt. `npm test` đạt 273/273 theo bộ đếm cũ, RC 7/7 và TC-LL 7/7 ghi riêng. Preflight 49/49 ALLOWED trên dữ liệu tổng hợp. TC-LL kiểm tra hồ sơ và hạn, tách profile, byte HTTP, DECISION một lần, log cùng instance, log lỗi và chuẩn hóa/lọc với thời gian SDK.
+- Docker mock đạt TC-NV 10/10, TC-CT 4/4, TC-IE 2/2, TC-LT 1/1. TC-LT dùng HTTP trên socket Unix tạm với receiver tổng hợp, kiểm tra DENY, một ALLOW, chống dùng lại và không chuyển ID. RF-02, 03, 04, 08, 13, 18, 23 đạt 7/7. Kiểm tra mạng đạt. Không cộng lặp các lần chạy, tổng số kiểm tra chọn lọc và cục bộ là **311/311**. Chưa chạy Full Regression.
+- Sau kiểm tra có 0 container, 0 volume, 0 network `vnpt-g`. Toàn máy giữ nguyên 12 container, 10 volume và 4 network. Cả 10 container project crAPI cũ vẫn dừng. Không gửi GET thật.
+- Đã kiểm tra lại bằng token thường sau khi chủ lab đồng bộ giờ. W32Time đang chạy, chính sách vẫn là `Restricted`, chưa có thư mục cấp quyền. Typecheck, Build, cấu hình lab, TC-LL 7/7 và `git diff --check` đạt. Lệnh `check` từ chối khi thiếu hồ sơ. Không cộng lặp TC-LL vào kết quả trên.
+- Đã bổ sung [công cụ .NET dành cho chủ lab](../tools/approve-local-lab.cs) và [quy trình vận hành](CRAPI-LAB-APPROVAL.md#cấp-vé-bằng-c-khi-windows-giữ-restricted). Dùng .NET Framework có sẵn, không gọi PowerShell, không thay chính sách Windows. Cấp mới bằng công bố đồng thời hai tệp, từ chối ghi đè. Chỉ chủ lab được xác nhận cấp hoặc thu hồi. Không chạy công cụ với quyền quản trị từ Engine hay từ bộ test.
+- Bộ Windows riêng `npm run test:suite -- lab-owner` đạt **3/3** sau khi thêm tham chiếu System.dll và đặt `/out` trước các tên tệp nguồn của csc. TC-LO-01 kiểm tra ACL trong bộ nhớ, cửa sổ UTC qua năm mới và JSON tổng hợp với parser TypeScript. TC-LO-02 xác nhận token thường không cấp hay thu hồi được. TC-LO-03 từ chối thiếu lệnh, ghi đè và tham số tùy ý. TC-LL 7/7, Typecheck, Build, `LAB_CONFIG_VALID` và `git diff --check` đạt trong lượt này. Các kiểm tra trên không tạo tệp cấp quyền, không dùng làm bằng chứng lab thật và không thay đổi tổng hồi quy đa nền tảng.
+- Kiểm tra ngày 21/12/2026 theo giờ Việt Nam bằng token thường. Owner và DACL của thư mục, hồ sơ và vé khớp cấu hình. Vé khớp hồ sơ và danh tính, không thấy bản thu hồi. Grant hết hạn lúc 09:07:55.941 UTC, Scope lúc 09:10:55.941 UTC ngày 20/12/2026. `node dist/local-lab.js check` trả `LAB_INCOMPLETE` (exit 1). Hai tệp vẫn còn, kích thước và thời gian sửa không đổi. Typecheck, Build và TC-LL **7/7** đạt, chạy lại TC-LL bằng token thường do lỗi sandbox khi nạp tsx. Không cộng lặp.
+- Ngày 21/12/2026, chủ lab duyệt [quy trình renew](CRAPI-LAB-APPROVAL.md#cấp-vé-bằng-c-khi-windows-giữ-restricted) một lần từ Scope 1 sang 2. Công cụ kiểm tra R1 đã hết hạn, chưa sử dụng và không bị thu hồi, khóa hai tệp, lưu bản cũ với ACL riêng rồi công bố R2. Giữ Target 1 và toàn bộ giới hạn. Chỉ chủ lab có quyền thực hiện thao tác thật.
+- Typecheck và Build đạt. TC-LO-01–07 **7/7**, TC-LL-01–07 **7/7** bằng token thường ngoài sandbox do lỗi nạp tsx. Bốn ca TC-LO mới kiểm tra ranh giới UTC, hồ sơ sai, trạng thái thiếu hoặc tranh chấp và lưu trữ. TC-LO-07 ban đầu phát hiện Windows thêm cờ DACL `AutoInherited` sau khi gỡ quyền. Chỉ chuẩn hóa cờ này trên tệp đã niêm phong, vẫn buộc ACL được bảo vệ, đúng owner và từng ACE. Kiểm tra DACL quản trị trong bộ nhớ và thao tác khóa, gỡ quyền, di chuyển trên tệp tạm của tài khoản thường. Chưa thử chuyển hồ sơ thật bằng Administrator.
+- Kiểm tra lại R1 còn hai tệp khớp, chưa thấy thu hồi. Engine chỉ nhận R2 nên `check` trả `LAB_INCOMPLETE` với R1. PowerShell vẫn `Restricted`. Cấu hình Compose tĩnh hợp lệ. Docker Desktop đang tắt, kiểm tra `config` trả `LAB_INCOMPLETE`. Hệ thống duyệt tự động từ chối khởi động Docker vì có thể tự bật các container khác. Cần `LAB_CONFIG_VALID` trước khi chủ lab cấp R2. Chưa có bằng chứng MATCH hoặc NO_REQUESTS tại crapi-web. Chỉ sau MATCH thật mới nghiệm thu G10.11 bằng `npm run test:all` trên mock, không dùng thêm lượt lab.
 
 ## Checklist 19 chức năng
 
@@ -1417,4 +1469,17 @@ Kiểm tra lại bằng Git Bash từ thư mục Engine với Docker Linux cục
 )
 ```
 
-**Điểm dừng.** Chỉ kiểm chứng fixture một GET tĩnh mỗi worker với một assertion cố định. Chưa có phê duyệt lab, nguồn quyền thật, kết nối hoặc biên nhận crAPI. Chờ xác nhận [phiếu lab](CRAPI-LAB-APPROVAL.md#phần-cần-xác-nhận-để-tiếp-tục). G10.10 vẫn mở, chưa nghiệm thu G10.11.
+**Mốc trước khi duyệt lab.** Chỉ kiểm chứng fixture một GET tĩnh mỗi worker với một assertion cố định. Chưa có kết nối hoặc biên nhận crAPI.
+
+**Chuẩn bị hồ sơ crAPI tại `09b1213`.** Người dùng xác nhận 34/34 ca khi nghiệm thu adapter. Đây là kết quả đã báo, không cộng vào các lượt cũ hoặc kiểm tra dưới đây.
+
+- Đọc metadata Docker và mẫu cấu hình web cục bộ. Cả 10 container thuộc project `docker` đều dừng trước và sau kiểm kê. Không khởi động dịch vụ, không đọc log thô, không mở mạng, không gửi request. Hai mẫu Nginx có `/health` trả 200 tại web. Healthcheck nền cũng gọi path này. Chưa kiểm chứng cấu hình trên instance chạy thật.
+- Đã đề xuất một lượt duy nhất, thời hạn, nguồn quyền và cách đối chiếu riêng của Connector trong [hồ sơ](CRAPI-LAB-APPROVAL.md). Dải đề nghị không trùng hai subnet bridge Docker được đối chiếu. Chưa xác minh mạng Host/VPN, quyền vận hành, hiệu lực egress, cách thu biên nhận hoặc nguồn duyệt thật.
+- Kiểm tra ngoại tuyến lần này đạt `npm run typecheck`, `npm run build`, `approval-source` 6/6, `target-validator` 7/7 và `scope-policy-validator` 11/11. Tổng 24/24 ca chọn lọc. Đối chiếu thêm ba khối JSON bằng validator đã build. Target, năm khóa và hạn mức nhất quán, bản nháp không cấp quyền, origin và path lab vẫn bị profile mock từ chối. Chưa chạy Full Regression và chưa triển khai Connector lab.
+
+**Đối chiếu sau khi chủ lab chấp thuận phạm vi, 20/12/2026.** Một phiên và tối đa một `GET /health` tới web, TCP 80 trên mạng riêng, thời hạn theo [hồ sơ](CRAPI-LAB-APPROVAL.md). Chỉ được khởi động khi các điều kiện bảo mật được kiểm chứng.
+
+- Không thấy xung đột trong 14 tiền tố route Windows đang hoạt động ngoài default, 7 tiền tố giao diện và 2 subnet Docker. Chưa đọc được HNS. Chưa xác minh chính sách chặn lưu lượng ngoài đích ngay trên bridge hoặc nguồn biên nhận có thể tách healthcheck nền.
+- Token Windows của tiến trình kiểm kê khớp tài khoản desktop cùng phiên. Chưa xác minh liên kết với `subjectId`, nguồn quyền độc lập hoặc thời điểm cấp quyền thật. Không lưu SID. Đã bổ sung [cách đối chiếu mốc UTC](CRAPI-LAB-APPROVAL.md#danh-tính-và-thời-điểm-cấp-quyền). Kiểm tra tính ngày chuyển tháng và sáu đầu vào không hợp lệ chỉ phục vụ kiểm tra tài liệu.
+- Typecheck và Build đạt. Kiểm thử ngoại tuyến `approval-source` 6/6, `target-validator` 7/7, `scope-policy-validator` 11/11 và `gateway-runtime` 10/10. Tổng **34/34 ca ngoại tuyến** trong lượt này, tách khỏi kết quả nghiệm thu adapter do người dùng báo. Không cộng lại 24 ca đã chạy trước.
+- Không khởi động stack, mở mạng hay gửi GET. Chưa đủ điều kiện thực thi G10.10 và nghiệm thu G10.11. Chưa chạy Full Regression cuối.

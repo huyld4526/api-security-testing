@@ -6,14 +6,20 @@ import {
   type ExpectedMessage, type GatewayPlanRegistration,
 } from "../isolation/runtime-policy.js";
 import {
-  createRuntimeCodecV2, planDigestV2, runtimeHelloV2, type RuntimeBootstrapV2, type RuntimeCodecV2,
+  createRuntimeCodecV2, labRoutes, planDigestV2, runtimeHelloV2, type RuntimeBootstrapV2, type RuntimeCodecV2,
   type RuntimeRegistrationV2, type RuntimeResultV2,
 } from "../isolation/runtime-contract.js";
 import type { BackendRecord } from "../isolation/runtime-evidence.js";
 import { bootstrapMs, bounded, pack, textFrame } from "../isolation/control-channel.js";
 import { withVerifiedProcess, type VerifiedPeer } from "./docker-channel.js";
 import { openBackendEvidence } from "./backend-evidence.js";
-import type { DockerProject } from "../isolation/docker-project.js";
+import { dockerProject, type DockerProject } from "../isolation/docker-project.js";
+import { withProject } from "../isolation/execution.js";
+import { LabError, openLocalApproval, type LabCode } from "./local-approval.js";
+import { RunnerError } from "../types/newman.types.js";
+import { normalizeVerifiedProbe } from "../normalizers/newman.normalizer.js";
+import { sanitizeResult } from "../sanitizers/result.sanitizer.js";
+import { openLabReceiver, verifyLabConfig } from "./lab-receiver.js";
 import type { ExecutionPlan, ExecutionPolicy } from "../types/execution-policy.types.js";
 import { strictBoundedJson } from "../validators/input-limits.js";
 import { policySchema } from "../validators/scope-policy.validator.js";
@@ -115,10 +121,10 @@ export interface RuntimeBindingV2 {
 
 // Chung sổ ID và đúng một lần bind cho cả mô phỏng và Docker. Chỉ Host
 // giữ policyKey. Seed độc lập do bên gọi nội bộ tạo và xóa sau khi dùng.
-function reserveV2(plan: ExecutionPlan) {
+function reserveV2(plan: ExecutionPlan, profile: "mock" | "lab" = "mock") {
   const { policy } = plan;
   const { executionId, scope, limits } = policy;
-  const routes = registrationFields.shape.routes.parse(keyedRoutes(plan));
+  const routes = (profile === "lab" ? labRoutes : registrationFields.shape.routes).parse(keyedRoutes(plan));
   const sessionId = randomUUID();
   spent.add(executionId);
   let bound = false;
@@ -138,7 +144,7 @@ function reserveV2(plan: ExecutionPlan) {
         version: 2, kind: "BOOTSTRAP", sessionId, executionId, challenge,
         planDigest: planDigestV2(policyBinding, routes),
       });
-      host = createRuntimeCodecV2("HOST", hello, bootstrap, seed);
+      host = createRuntimeCodecV2("HOST", hello, bootstrap, seed, profile);
       const registration = host?.encode({
         kind: "REGISTER", policyBinding, origin: scope.baseUrl,
         validFrom: scope.validFrom, expiresAt: scope.expiresAt, limits, routes,
@@ -235,12 +241,14 @@ const newmanObservation = z.strictObject({
   statusCode: z.int().min(200).max(599),
   assertion: z.enum(["PASSED", "FAILED"]),
 });
-type NewmanMockResult = RuntimeResultV2 & z.infer<typeof newmanObservation>;
+type NewmanObservationResult = RuntimeResultV2 & z.infer<typeof newmanObservation>;
+const probeObservation = newmanObservation.extend({ responseTime: z.number().finite().nonnegative() });
 
 type ControlledRun = {
+  lab?: true;
   tools: DockerProject;
   expected: BackendRecord[];
-} & ({ client: "fixture"; results: RuntimeResultV2[] } | { client: "newman"; results: NewmanMockResult[] });
+} & ({ client: "fixture"; results: RuntimeResultV2[] } | { client: "newman"; results: NewmanObservationResult[] });
 
 // Chỉ dành cho project runtime-mock mới. Không trả frame, ID, URL, lỗi
 // gốc hoặc kết quả một phần khi kênh hay bằng chứng không đáng tin cậy.
@@ -255,10 +263,53 @@ export async function runControlledMockV2(
 // Chỉ dùng nội bộ trên Docker mock. Không cho API hoặc Collection chọn client.
 export async function runNewmanMockV2(
   tools: DockerProject, plan: unknown, context: RuntimeContext,
-): Promise<readonly NewmanMockResult[] | null> {
-  const results: NewmanMockResult[] = [];
+): Promise<readonly NewmanObservationResult[] | null> {
+  const results: NewmanObservationResult[] = [];
   return await runMockV2({ tools, expected: [], client: "newman", results }, plan, context)
     ? Object.freeze(results) : null;
+}
+
+// Không cho truyền tools, quyền, plan hay URL từ bên ngoài vào luồng lab.
+export async function runLocalLabV2() {
+  const { plan, context, claim } = await openLocalApproval();
+  if (!eligible(plan, context.policy)) throw new LabError("LAB_PLAN");
+  const tools = dockerProject("runtime-lab");
+  await verifyLabConfig(tools).catch(() => { throw new LabError("LAB_CONFIG"); });
+  await claim();
+  let stage: LabCode = "LAB_START";
+  return withProject(tools, async () => {
+    stage = "LAB_RECEIVER";
+    const finish = await openLabReceiver(tools);
+    stage = "LAB_RUNTIME";
+    const results: NewmanObservationResult[] = [];
+    const run: ControlledRun = { tools, lab: true, expected: [], client: "newman", results };
+    const prepare = reserveV2(plan, "lab");
+    let code: number | null = null;
+    const started = performance.now();
+    let durationMs: number;
+    try {
+      code = await withVerifiedProcess(tools, "runtime-lab", peer =>
+        handshake(peer, prepare, plan, context, run));
+      durationMs = performance.now() - started;
+    } finally {
+      stage = "LAB_EVIDENCE";
+      if (!await finish()) throw new LabError(stage);
+      stage = "LAB_RUNTIME";
+    }
+    if (code !== 0 || run.expected.length !== 1 || results.length !== 1) throw new Error("LAB_INCOMPLETE");
+    stage = "LAB_RESULT";
+    const report = sanitizeResult(normalizeVerifiedProbe(plan.policy.executionId, durationMs, results[0]));
+    if (!report || !report.summary.requests || !report.summary.assertions || !report.requests[0]?.response) {
+      throw new Error("LAB_INCOMPLETE");
+    }
+    return Object.freeze({
+      requests: report.summary.requests.total, httpStatus: report.requests[0].response.statusCode,
+      assertion: report.summary.assertions.status, evidence: "MATCH",
+    });
+  }).catch(e => {
+    if (e instanceof RunnerError && e.code === "CLEANUP_FAILED") throw e;
+    throw new LabError(stage);
+  });
 }
 
 async function runMockV2(run: ControlledRun, plan: unknown, context: RuntimeContext) {
@@ -337,7 +388,7 @@ async function controlRequests(
       budget(newman);
       if (run.client === "newman") {
         if (!output || output.length > 128) throw new Error("CLIENT_MISMATCH");
-        const observation = newmanObservation.parse(JSON.parse(output));
+        const observation = (run.lab ? probeObservation : newmanObservation).parse(JSON.parse(output));
         if (output !== JSON.stringify(observation) || observation.index !== index ||
             observation.statusCode !== status || observation.assertion !== (status === 200 ? "PASSED" : "FAILED")) {
           throw new Error("CLIENT_MISMATCH");
@@ -409,7 +460,7 @@ async function handshake(
     budget();
     const remainingExecutionMs = Math.floor(checks.remainingExecution());
     await send(host.encode({
-      kind: "ACTIVATE", remainingExecutionMs, ...(controlled ? { mode: "CONTROLLED_MOCK" } : {}),
+      kind: "ACTIVATE", remainingExecutionMs, ...(controlled ? { mode: controlled.lab ? "CONTROLLED_LAB" : "CONTROLLED_MOCK" } : {}),
     }));
     await expect("READY");
     if (controlled) await controlRequests(peer, host, routes, checks, controlled);

@@ -19,16 +19,19 @@ function claimRuntime() {
   const claimed = runtimeTicket + ".claimed";
   renameSync(runtimeTicket, claimed);
   const pid = readFileSync(claimed, "utf8");
-  if (!/^[1-9][0-9]*$/.test(pid) ||
-      readFileSync("/proc/" + pid + "/cmdline", "utf8") !== "node\0dist/isolation/gateway.js\0runtime-mock\0" ||
+  if (!/^[1-9][0-9]*$/.test(pid)) throw new Error("RUNTIME_OWNER");
+  const cmd = readFileSync("/proc/" + pid + "/cmdline", "utf8");
+  const lab = cmd === "node\0dist/isolation/gateway.js\0runtime-lab\0";
+  if ((!lab && cmd !== "node\0dist/isolation/gateway.js\0runtime-mock\0") ||
       readFileSync(manifest, "utf8") !== "[]" ||
       lstatSync(edgeSocket, { throwIfNoEntry: false })) {
     throw new Error("RUNTIME_OWNER");
   }
+  return lab ? "lab" : "mock";
 }
 
 async function run() {
-  claimRuntime();
+  const profile = claimRuntime();
   process.umask(0o077);
   const stat = readFileSync("/proc/self/stat", "utf8");
   const hello = runtimeHelloV2.parse({
@@ -86,7 +89,7 @@ async function run() {
     if (bootstrap.challenge !== hello.challenge) throw new Error("CONTROL_CHALLENGE");
     const seed = await read();
     try {
-      codec = createRuntimeCodecV2("GATEWAY", hello, bootstrap, seed);
+      codec = createRuntimeCodecV2("GATEWAY", hello, bootstrap, seed, profile);
     } finally {
       seed.fill(0);
     }
@@ -103,7 +106,7 @@ async function run() {
     if (activation?.kind !== "ACTIVATE") throw new Error("CONTROL_ACTIVATE");
     deadline = Math.min(deadline, registeredAt + activation.remainingExecutionMs);
     await send(codec.encode({ kind: "READY" }));
-    if (activation.mode === "CONTROLLED_MOCK") {
+    if (activation.mode !== undefined) {
       // Hết giai đoạn bootstrap. Không đặt lại mốc REGISTER hoặc hạn Scope.
       deadline = registeredAt + activation.remainingExecutionMs;
       const controlled = createControlledIngress(plan, codec, budget, send, stop);

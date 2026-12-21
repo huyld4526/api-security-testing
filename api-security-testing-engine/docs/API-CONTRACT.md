@@ -4,6 +4,8 @@ Giai đoạn 9 kiểm thử hợp đồng GĐ 8 với hai tiến trình tin cậ
 
 ## Điểm vào
 
+**Ranh giới tích hợp** · Backend Portal chỉ dùng REST, theo input, output và mã lỗi dưới đây. Lệnh vận hành Local Lab, tệp duyệt Windows, socket, Docker và log phía nhận đều thuộc nội bộ Engine hoặc chủ lab. Cặp 1 không gọi CLI và không truyền quyền qua request. `POST /api/executions` vẫn chỉ hỗ trợ mock. Hồ sơ Local Lab không mở thêm target, route, trường dữ liệu hay chế độ chạy qua API.
+
 | Thành phần | Giá trị |
 |---|---|
 |Thực thi| `POST /api/executions` trên `127.0.0.1`, cổng mặc định 3001, không query |

@@ -40,7 +40,9 @@ export const registrationFields = z.strictObject({
   routes: z.array(route).min(1).max(maxRequests),
 });
 
-export function validRegistration({ validFrom, expiresAt, limits, routes }: z.infer<typeof registrationFields>) {
+export function validRegistration({ validFrom, expiresAt, limits, routes }:
+  Pick<z.infer<typeof registrationFields>, "validFrom" | "expiresAt" | "limits"> &
+  { routes: readonly { index: number; requestKey: string }[] }) {
   const start = parsePolicyUtc(validFrom);
   const end = parsePolicyUtc(expiresAt);
   return start !== null && end !== null && start < end &&

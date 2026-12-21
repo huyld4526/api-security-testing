@@ -233,7 +233,25 @@ npm run test:suite -- runtime-forwarding
 
 [Newman v2 trên Docker mock](tests/e2e/test-newman-v2.ts) dùng một GET tĩnh mỗi lượt, không nhận Collection hoặc script của người dùng. Host chạy tuần tự, kiểm tra quyền hiện hành và đối chiếu kết quả SDK với Gateway và biên nhận Backend. Assertion cố định đòi HTTP 200. Backend trả 403 và Gateway từ chối đều làm assertion trượt, phân biệt bằng `outcome` và `backendStatusCode`. API hiện tại vẫn dùng v1.
 
-[Connector mock](docs/TARGET-CONTRACT.md#19-target-connector-mock--thiết-kế-g108) chỉ dùng socket Backend cố định. [Hồ sơ đề nghị cấp quyền crAPI](docs/CRAPI-LAB-APPROVAL.md) là mẫu để nhóm lab xác nhận. Các lệnh kiểm thử bên trên không khởi động hoặc gọi crAPI.
+[Connector mock](docs/TARGET-CONTRACT.md#19-target-connector-mock--thiết-kế-g108) chỉ dùng socket Backend cố định. Các lệnh kiểm thử bên trên không khởi động hoặc gọi crAPI.
+
+### Local Lab do chủ lab vận hành
+
+[Quy trình và giới hạn](docs/CRAPI-LAB-APPROVAL.md) áp dụng riêng cho một GET sức khỏe của instance web tạm bằng image crAPI có trên máy. G10.10 đã xác minh HTTP 200, assertion `PASSED` và biên nhận `MATCH` cho đúng một `GET /health` qua socket Unix. Kết quả chỉ áp dụng cho handler sức khỏe của instance này. Sau khi build TypeScript và Docker có thể chạy các lệnh độc lập sau mà không cần vé.
+
+```bash
+node dist/local-lab.js config
+npm run test:suite -- local-lab
+npm run test:suite -- lab-transport
+```
+
+Trên Windows, chạy riêng `npm run test:suite -- lab-owner` bằng token thường. TC-LO-01–07 kiểm tra trình biên dịch .NET Framework, hợp đồng JSON, ACL, khóa tệp và lưu trữ. TC-LO-08–11 kiểm tra Windows PowerShell với tệp tạm, hai tiến trình tranh cùng một vé, lập kế hoạch, quyền hiện hành và thu hồi. Xem [giới hạn của fixture](docs/CRAPI-LAB-APPROVAL.md#kiểm-tra-windows-trước-khi-cấp-quyền). Bộ này nằm ngoài `test:all`, không cấp vé thật và không gọi crAPI.
+
+Vé R3 đã tiêu thụ. Không chạy lại lệnh lab, cấp thêm vé hoặc dùng tài khoản quản trị chạy Engine. G10.11 dùng lại [bằng chứng R3](docs/CRAPI-LAB-APPROVAL.md#kết-quả-phiên-r3) cùng hồi quy trên mock.
+
+Bộ TC-LL kiểm tra ngoại tuyến. TC-LT chỉ dùng đầu nhận tổng hợp trong Docker không mạng. Không cộng lặp các ca này với các tiêu chí TC-GR. Chủ lab cấp vé tách biệt, Engine không chạy ở quyền quản trị. Không thử lại sau lỗi.
+
+Định hướng Portal là khởi động Backend, tạo Project và nhập Base URL, upload Collection và Environment, duyệt Scope, Run Test rồi xem kết quả. Backend Portal chỉ dùng [hợp đồng REST](docs/API-CONTRACT.md). Quản lý nguồn quyền, lập plan, thực thi, chuẩn hóa, lọc và cleanup thuộc Engine. Hiện API vẫn chỉ chạy mock.
 
 ### Nghiệm thu từ bản clone có đủ file GĐ 10
 
