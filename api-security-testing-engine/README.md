@@ -6,6 +6,7 @@ Engine nhận Postman Collection và Environment từ backend tin cậy trên c�
 
 - [Hợp đồng HTTP, mẫu JSON, mã lỗi và hướng dẫn cho Cặp 1](docs/API-CONTRACT.md)
 - [Hợp đồng Target và nguồn phê duyệt giả lập ngoại tuyến](docs/TARGET-CONTRACT.md)
+- [Kịch bản Postman nhiều bước trên Docker mock G11](docs/POSTMAN-FEATURE-MATRIX.md)
 - [Bằng chứng nghiệm thu và checklist 19 chức năng](docs/PROGRESS.md)
 - [Lộ trình và đánh giá khoảng cách với crAPI](docs/ROADMAP.md)
 
@@ -163,7 +164,7 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 
 | Lệnh | Phạm vi |
 |---|---|
-|`npm test`|273 ca cục bộ và 7 kiểm tra hợp đồng v2 tính riêng. Baseline gồm 214 ca GĐ 0–9 và 59 ca ngoại tuyến GĐ 10.2–10.7.2. Các bộ cũ dùng mock loopback, không cần Docker|
+|`npm test`|302 ca cục bộ gồm mốc 273, 7 Runtime Contract, 7 Local Lab và 15 ca Postman G11. Các bộ cũ dùng mock loopback, không cần Docker|
 |`npm run test:suite -- approval-source`|Chỉ chạy TC-TS-01–06 trong bộ nhớ, không cần HTTP, Docker hoặc khóa|
 |`npm run test:suite -- target-validator`|Chỉ chạy TC-TV-01–07 ngoại tuyến với Target giả, không phân giải DNS hoặc kết nối Target|
 |`npm run test:suite -- scope-policy-validator`|Chỉ chạy TC-SP-01–11 với nguồn, quyền chủ thể và đồng hồ giả trong bộ nhớ|
@@ -181,15 +182,17 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 |`npm run test:suite -- target-connector`|TC-CT-01–04, Connector chỉ trong Gateway mock, cần Docker|
 |`npm run test:suite -- receiver-evidence`|TC-IE-01–02, kiểm tra mất bản ghi và Receiver restart trên Docker|
 |`npm run test:suite -- newman-v2`|Docker mock, TC-NV-01–10 kiểm tra relay v1, [adapter Newman v2](docs/TARGET-CONTRACT.md#21-adapter-newman-v2-trên-docker-mock), assertion cố định, thu hồi quyền, deadline, redirect và bằng chứng phía nhận|
+|`npm run test:suite -- postman-scenario`|TC-NS-01–15 ngoại tuyến gồm biến, quyền, query, payload, quy tắc, bằng chứng và đầu ra|
+|`npm run test:suite -- newman-scenario`|TC-ND-01–09 trên Docker mock sau kiểm tra mạng. Cần build image trước|
 |`npm run test:unit`|5 bộ unit|
 |`npm run test:integration`|7 bộ tích hợp ở chế độ cục bộ, gồm preflight|
 |`npm run test:suite -- input`|Một bộ theo tên, thay input bằng tên ở bảng dưới|
 |`npm run test:suite -- execution-api --docker`|Kiểm tra mạng rồi chạy bộ chỉ định với Docker|
 |`npm run test:network`|Chỉ kiểm chứng mạng, Gateway dừng và bộ đếm mock|
-|`npm run test:docker`|Kiểm tra mạng, fixture cố định, 4 bộ hỗn hợp có Docker, docker-channel, runtime-lifecycle, runtime-channel, runtime-request, runtime-forwarding, gateway-acceptance, target-connector, receiver-evidence và newman-v2|
+|`npm run test:docker`|Kiểm tra mạng, fixture cố định, 4 bộ hỗn hợp có Docker, docker-channel, runtime-lifecycle, runtime-channel, runtime-request, runtime-forwarding, gateway-acceptance, target-connector, receiver-evidence, newman-v2, lab-transport và newman-scenario|
 |`npm run test:regression`|Hồi quy GĐ 0–8, gồm Docker, không đếm trùng phần cục bộ|
 |`npm run test:e2e`|Build, kiểm chứng mạng rồi chạy riêng luồng Portal mock|
-|`npm run test:all`|Build, hồi quy, E2E Portal trên mock, sáu bộ ngoại tuyến GĐ 10.2–10.7.2 và PoC Docker Control Channel. Kiểm tra riêng hợp đồng, vòng đời, kênh Host, kiểm tra request và chuyển tiếp v2 sau mốc 296|
+|`npm run test:all`|Build, hồi quy, E2E Portal, các bộ G10 và cả hai bộ G11. Dùng fixture tổng hợp. Chạy `lab-owner` riêng bằng tài khoản Windows thường|
 |`npm run test:crapi`|Chỉ kiểm tra tĩnh input, bảo toàn JSON và preflight của crAPI cục bộ|
 |`npm run test:all -- --crapi`|Toàn bộ quy trình, chỉ đổi fixture ở ba bài tĩnh kể trên|
 
@@ -197,8 +200,8 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 |---|---|
 |scope, collection-cases, input, variable-resolver, postman-validation|Unit|
 |approval-source, target-validator, scope-policy-validator, input-integration, execution-plan, gateway-runtime|Ngoại tuyến, chỉ dùng dữ liệu tổng hợp|
-|docker-channel, runtime-lifecycle, runtime-channel, runtime-request, runtime-forwarding, gateway-integration, gateway-acceptance, target-connector, receiver-evidence, newman-v2|Chỉ Docker, không thêm `--docker`. Cần `npm run docker:build` trước khi chạy|
-|runtime-contract|Ngoại tuyến, fixture tổng hợp trong bộ nhớ, không tạo tiến trình Docker|
+|docker-channel, runtime-lifecycle, runtime-channel, runtime-request, runtime-forwarding, gateway-integration, gateway-acceptance, target-connector, receiver-evidence, newman-v2, lab-transport, newman-scenario|Chỉ Docker, không thêm `--docker`. Cần `npm run docker:build` trước khi chạy|
+|runtime-contract, local-lab, postman-scenario|Ngoại tuyến, fixture tổng hợp trong bộ nhớ, không tạo tiến trình Docker|
 |collection, scope-gateway, newman-gateway|Tích hợp cục bộ|
 |runtime-enforcement, newman-normalizer, result-sanitizer, execution-api|Cục bộ hoặc thêm `--docker`|
 
@@ -235,6 +238,21 @@ npm run test:suite -- runtime-forwarding
 
 [Connector mock](docs/TARGET-CONTRACT.md#19-target-connector-mock--thiết-kế-g108) chỉ dùng socket Backend cố định. Các lệnh kiểm thử bên trên không khởi động hoặc gọi crAPI.
 
+### Newman nhiều bước trên Docker mock
+
+[Kịch bản mẫu](tests/fixtures/postman-scenario.ts) chạy qua `runNewmanScenarioMockV2` trong project `runtime-mock`. Đây là điểm vào nội bộ. REST hiện hành vẫn dùng lô tĩnh v1. Chạy kịch bản bằng tài khoản thường, từ thư mục dự án với Docker Linux cục bộ.
+
+```bash
+export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
+npm run test:suite -- postman-scenario &&
+npm run docker:build &&
+npm run test:suite -- newman-scenario
+```
+
+Host giữ biến theo phiên và chuyển từng lượt đã phân giải cho Newman. Lượt GET đầu lấy `id`. Lượt POST phải khớp chính xác `/api/items/42?page=1`, header, Bearer giả và JSON UTF-8. Tiếp theo là PUT, PATCH và DELETE. Một assertion PATCH cố ý trượt. DELETE nhận 403 từ Backend và đạt assertion mong đợi. Ca TC-ND-01 chỉ đạt khi báo cáo ghi đúng 5 request, 4 assertion đạt và 1 trượt, cùng bằng chứng độc lập.
+
+Xem [tập cú pháp được hỗ trợ](docs/POSTMAN-FEATURE-MATRIX.md) và [hợp đồng nội bộ](docs/TARGET-CONTRACT.md#g11--kịch-bản-postman-trên-docker-mock). Không truyền Collection cá nhân, khóa thật hoặc quyền từ client. G11 không mở kết nối tới Backend thực.
+
 ### Local Lab do chủ lab vận hành
 
 [Quy trình và giới hạn](docs/CRAPI-LAB-APPROVAL.md) áp dụng riêng cho một GET sức khỏe của instance web tạm bằng image crAPI có trên máy. G10.10 đã xác minh HTTP 200, assertion `PASSED` và biên nhận `MATCH` cho đúng một `GET /health` qua socket Unix. Kết quả chỉ áp dụng cho handler sức khỏe của instance này. Sau khi build TypeScript và Docker có thể chạy các lệnh độc lập sau mà không cần vé.
@@ -253,26 +271,28 @@ Bộ TC-LL kiểm tra ngoại tuyến. TC-LT chỉ dùng đầu nhận tổng h�
 
 Định hướng Portal là khởi động Backend, tạo Project và nhập Base URL, upload Collection và Environment, duyệt Scope, Run Test rồi xem kết quả. Backend Portal chỉ dùng [hợp đồng REST](docs/API-CONTRACT.md). Quản lý nguồn quyền, lập plan, thực thi, chuẩn hóa, lọc và cleanup thuộc Engine. Hiện API vẫn chỉ chạy mock.
 
-### Nghiệm thu từ bản clone có đủ file GĐ 10
+### Nghiệm thu từ bản clone có đủ file G11
 
 ```bash
 export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
 npm run typecheck &&
 npm run docker:build &&
-npm run test:all
+npm run test:all &&
+npm run test:suite -- lab-owner
 ```
 
-Kỳ vọng `npm test` đạt 273 ca (214 + 6 + 7 + 11 + 12 + 13 + 10). `npm run test:regression` có 227 ca GĐ 0–8, gồm các ca Docker. `npm run test:all` kiểm tra mốc 230 ca (227 + 3 E2E Portal) rồi thêm 59 ca ngoại tuyến. Sau khi đối chiếu 289 ca cũ, cộng riêng 7 ca TC-CC để đạt 296 ca. Xem [các lượt đã chạy](docs/PROGRESS.md). Không cộng lại lượt cục bộ. Preflight 49/49, kiểm tra mạng và 5 assertion cố định được ghi riêng. Thiếu Docker hoặc image khi chọn bộ Docker phải dừng kiểm thử.
+`test:all` tự chạy Build. Lệnh cuối chỉ dành cho Windows, chạy trên fixture tạm và không cấp vé. Dùng [tiến độ](docs/PROGRESS.md) để đối chiếu kết quả thực tế với các mốc sau.
 
-`npm test` và `npm run test:all` còn yêu cầu dòng `PASS runtime-contract 7/7`. `npm run test:all` và `npm run test:docker` còn kiểm tra `PASS runtime-lifecycle 6/6`, `PASS runtime-channel 11/11`, `PASS runtime-request 14/14` và `PASS runtime-forwarding 23/23`. `PASS total` của `npm test` và `npm run test:all` vẫn đếm 273 và 296 ca đã nghiệm thu. Các bộ bổ sung còn kiểm tra TC-GR-25–26, TC-CT-01–04 và TC-IE-01–02. Các tiêu chí TC-GR-11–24 tổng hợp bằng chứng từ các bộ trên. Không cộng thêm số tiêu chí vào số kiểm thử thực chạy.
+- Mốc 296 gồm 227 ca hồi quy GĐ 0–8, 3 Portal E2E, 59 ca ngoại tuyến và 7 Docker Channel.
+- `test:all` dự kiến 407 ca riêng biệt gồm 296 + 7 Runtime Contract + 7 Local Lab + 73 Docker runtime G10 + 15 TC-NS + 9 TC-ND. Cộng 11 TC-LO riêng trên Windows được 418 ca, gồm 394 ca cũ và 24 ca mới.
+- Không cộng lặp `npm test`, ma trận TC-GR, Preflight 49/49, kiểm tra mạng, assertion của fixture hay các lượt chạy chọn lọc.
 
-Kiểm tra chỉ đọc trước và sau khi chạy. Khi không có phiên khác, cả bốn danh sách phải trống.
+Kiểm tra chỉ đọc trước và sau khi chạy. Khi không có phiên khác, cả ba danh sách phải trống.
 
 ```bash
-for prefix in vnpt-g4- vnpt-g5-; do
-  docker ps -a --filter "name=$prefix" --format '{{.Names}} {{.Status}}'
-  docker volume ls --filter "name=$prefix" --format '{{.Name}}'
-done
+docker ps -a --filter name=vnpt-g --format '{{.Names}} {{.Status}}'
+docker volume ls --filter name=vnpt-g --format '{{.Name}}'
+docker network ls --filter name=vnpt-g --format '{{.Name}}'
 ```
 
 Nếu có tài nguyên còn lại, xác định nhãn project, workspace, trạng thái container và chủ phiên trước khi xử lý. Không xóa hàng loạt volume hoặc project khác. Xem [mã lỗi và cách xử lý](docs/API-CONTRACT.md#error-schema) khi gặp 401, 403, 429, 503, 504.
@@ -281,5 +301,5 @@ Nếu có tài nguyên còn lại, xác định nhãn project, workspace, trạn
 
 - Chưa tích hợp Web Portal thật hoặc phân quyền theo dự án. Khóa mock chỉ dành cho một máy tin cậy.
 - Tối đa 2 MiB mỗi HTTP body, 256 request trong kế hoạch, một phiên mỗi instance và chờ HTTP 150 giây. Mất kết nối hoặc 504 không hủy Docker. Chưa có hàng đợi, API tra cứu hay lưu báo cáo.
-- Chỉ cho phép dữ liệu tĩnh. Không cấp quyền thực thi script tùy ý. NO_TESTS biểu thị không có assertion. Kết quả không tự kết luận lỗ hổng bảo mật.
+- API v1 chỉ cho phép dữ liệu tĩnh. G11 dùng các quy tắc có giới hạn trên mock. Không cấp quyền thực thi script tùy ý. NO_TESTS biểu thị không có assertion. Kết quả không tự kết luận lỗ hổng bảo mật.
 - Chưa chứng minh khả năng dọn tài nguyên khi host hoặc daemon bị tắt đột ngột. Docker, source và image thuộc miền tin cậy.

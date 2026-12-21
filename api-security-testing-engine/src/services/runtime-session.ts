@@ -16,9 +16,11 @@ import { openBackendEvidence } from "./backend-evidence.js";
 import { dockerProject, type DockerProject } from "../isolation/docker-project.js";
 import { withProject } from "../isolation/execution.js";
 import { LabError, openLocalApproval, type LabCode } from "./local-approval.js";
-import { RunnerError } from "../types/newman.types.js";
-import { normalizeVerifiedProbe } from "../normalizers/newman.normalizer.js";
-import { sanitizeResult } from "../sanitizers/result.sanitizer.js";
+import { RunnerError, type ScenarioExecution } from "../types/newman.types.js";
+import { contentProof, scenarioObservation, scenarioRoute } from "../isolation/scenario-wire.js";
+import { isScenarioProjection, prepareScenario, type PreparedScenario, type ScenarioContext } from "./postman-scenario.js";
+import { normalizeNewmanResult, normalizeNewmanScenario, normalizeVerifiedProbe, unsupportedNewmanScenario } from "../normalizers/newman.normalizer.js";
+import { sanitizeResult, sanitizeScenarioResult } from "../sanitizers/result.sanitizer.js";
 import { openLabReceiver, verifyLabConfig } from "./lab-receiver.js";
 import type { ExecutionPlan, ExecutionPolicy } from "../types/execution-policy.types.js";
 import { strictBoundedJson } from "../validators/input-limits.js";
@@ -62,8 +64,8 @@ export interface RuntimeSession {
 }
 
 // Hai phiên bản dùng cùng một sổ ID và cùng điều kiện về nguồn gốc plan.
-function eligible(plan: unknown, expected: ExecutionPolicy): plan is ExecutionPlan {
-  if (!isRouteOnlyPlan(plan) || expected === plan.policy) return false;
+function eligible(plan: unknown, expected: ExecutionPolicy, scenario = false): plan is ExecutionPlan {
+  if (!isRouteOnlyPlan(plan) || isScenarioProjection(plan) !== scenario || expected === plan.policy) return false;
   const checked = expectedPolicy.safeParse(expected);
   return checked.success && isDeepStrictEqual(checked.data, plan.policy) &&
     spent.size < maxExecutions && !spent.has(plan.policy.executionId);
@@ -121,10 +123,12 @@ export interface RuntimeBindingV2 {
 
 // Chung sổ ID và đúng một lần bind cho cả mô phỏng và Docker. Chỉ Host
 // giữ policyKey. Seed độc lập do bên gọi nội bộ tạo và xóa sau khi dùng.
-function reserveV2(plan: ExecutionPlan, profile: "mock" | "lab" = "mock") {
+function reserveV2(plan: ExecutionPlan, profile: "mock" | "lab" = "mock", scenario?: PreparedScenario) {
   const { policy } = plan;
   const { executionId, scope, limits } = policy;
-  const routes = (profile === "lab" ? labRoutes : registrationFields.shape.routes).parse(keyedRoutes(plan));
+  const routes = scenario ? keyedRoutes(plan).map((r, index) => scenarioRoute.parse({
+    ...r, scenario: true, query: scenario.queries[index],
+  })) : (profile === "lab" ? labRoutes : registrationFields.shape.routes).parse(keyedRoutes(plan));
   const sessionId = randomUUID();
   spent.add(executionId);
   let bound = false;
@@ -139,7 +143,8 @@ function reserveV2(plan: ExecutionPlan, profile: "mock" | "lab" = "mock") {
     let host: RuntimeCodecV2 | null = null;
     try {
       const policyBinding = createHmac("sha256", policyKey).update("vnpt/runtime/v2/POLICY\n")
-        .update(canonicalJson({ sessionId, challenge, policy })).digest("hex");
+        .update(canonicalJson({ sessionId, challenge, policy,
+          ...(scenario ? { inputDigest: scenario.inputDigest } : {}) })).digest("hex");
       const bootstrap: RuntimeBootstrapV2 = Object.freeze({
         version: 2, kind: "BOOTSTRAP", sessionId, executionId, challenge,
         planDigest: planDigestV2(policyBinding, routes),
@@ -248,7 +253,8 @@ type ControlledRun = {
   lab?: true;
   tools: DockerProject;
   expected: BackendRecord[];
-} & ({ client: "fixture"; results: RuntimeResultV2[] } | { client: "newman"; results: NewmanObservationResult[] });
+} & ({ client: "fixture"; results: RuntimeResultV2[] } | { client: "newman"; results: NewmanObservationResult[] }
+  | { client: "scenario"; scenario: PreparedScenario; results: ScenarioExecution[] });
 
 // Chỉ dành cho project runtime-mock mới. Không trả frame, ID, URL, lỗi
 // gốc hoặc kết quả một phần khi kênh hay bằng chứng không đáng tin cậy.
@@ -312,10 +318,35 @@ export async function runLocalLabV2() {
   });
 }
 
+// Internal mock entry point. The project must be owned by withProject and
+// the trusted context never comes from Postman or the REST request.
+export async function runNewmanScenarioMockV2(tools: DockerProject, input: unknown, context: ScenarioContext) {
+  const id = context.policy.executionId;
+  if (!z.uuidv4().safeParse(id).success) return null;
+  let scenario: PreparedScenario;
+  try { scenario = await prepareScenario(input, context); }
+  catch (e) {
+    const unsupported = e instanceof Error && ["UNSUPPORTED_SCRIPT", "UNSUPPORTED_AUTH",
+      "UNSUPPORTED_HEADER", "UNSUPPORTED_BODY", "UNSUPPORTED_FEATURE"].includes(e.message);
+    return sanitizeResult(unsupported ? unsupportedNewmanScenario(id) :
+      normalizeNewmanResult(new Error("INVALID_LOCAL_INPUT"), id));
+  }
+  const results: ScenarioExecution[] = [];
+  const start = performance.now();
+  try {
+    const ok = await runMockV2({ tools, expected: [], client: "scenario", scenario, results },
+      scenario.plan, context);
+    if (!ok) return sanitizeResult(normalizeNewmanResult(new RunnerError("EVIDENCE_MISMATCH"), id));
+    return sanitizeScenarioResult(normalizeNewmanScenario({
+      duration: performance.now() - start, planned: scenario.plan.requests.length, executions: results,
+    }, id), scenario.plan.requests.map(r => r.method));
+  } finally { scenario.close(); }
+}
+
 async function runMockV2(run: ControlledRun, plan: unknown, context: RuntimeContext) {
   try {
-    if (!eligible(plan, context.policy)) return false;
-    const prepare = reserveV2(plan);
+    if (!eligible(plan, context.policy, run.client === "scenario")) return false;
+    const prepare = reserveV2(plan, "mock", run.client === "scenario" ? run.scenario : undefined);
     const observe = await openBackendEvidence(run.tools);
     if (!observe) return false;
     const code = await withVerifiedProcess(run.tools, "runtime-mock", peer =>
@@ -349,11 +380,13 @@ async function controlRequests(
     if (!record) throw new Error("NO_EVIDENCE");
     // Runner chỉ nhận một tuyến qua stdin. Khóa và kênh điều khiển ở ngoài Runner.
     // Tính cả thời gian khởi động Newman và assertion vào cùng hạn của request.
-    const newman = run.client === "newman";
+    const newman = run.client !== "fixture";
     if (newman && !checks.begin()) throw new Error("RUNTIME_STOPPED");
+    const job = run.client === "scenario" ? run.scenario.render(index) : undefined;
+    const content = job ? contentProof(record.evidenceId, route.method, route.path + route.query, job.payload) : undefined;
     const timeoutMs = budget(newman);
     const client = run.tools.exec("runner", newman ? "newman-v2.js" : "runtime-client.js",
-      JSON.stringify(newman ? { route, timeoutMs } : route), timeoutMs)
+      JSON.stringify(newman ? { route, timeoutMs, scenario: job } : route), timeoutMs)
       .catch(() => {
         if (newman) peer.end();
         return null;
@@ -363,7 +396,8 @@ async function controlRequests(
       if (verify?.kind !== "VERIFY" || !isDeepStrictEqual(verify.route, route) || (!newman && !checks.begin())) {
         throw new Error("INVALID_VERIFY");
       }
-      const allow = await bounded(budget(true), checks.review(index));
+      const allow = verify.content === content && await bounded(budget(true), checks.review(index)) &&
+        (run.client !== "scenario" || run.scenario.current());
       const remainingRequestMs = budget(true);
       const remainingExecutionMs = Math.floor(checks.remainingExecution());
       const decision = host.encode({
@@ -377,16 +411,29 @@ async function controlRequests(
       const result = await read(true);
       if (result?.kind !== "REQUEST_RESULT") throw new Error("INVALID_RESULT");
       const { outcome, backendStatusCode } = result;
-      if (allow) run.expected.push(record);
+      if (allow) run.expected.push(content ? { ...record, content } : record);
       const final = outcome !== "RESPONSE" || index + 1 === routes.length;
       if (final && (await read(newman))?.kind !== (outcome === "RESPONSE" ? "COMPLETE" : "ABORT")) {
         throw new Error("INVALID_END");
       }
-      const status = outcome === "RESPONSE" ? backendStatusCode : outcome === "DENIED" ? 403 :
-        outcome === "TIMEOUT" ? 504 : 502;
+      const status = outcome === "RESPONSE" ? backendStatusCode : outcome === "DENIED" ||
+        (job && outcome === "REDIRECT_BLOCKED") ? 403 : outcome === "TIMEOUT" ? 504 : 502;
       const output = await client;
       budget(newman);
-      if (run.client === "newman") {
+      if (run.client === "scenario") {
+        if (!job || !output || output.length > 1024) throw new Error("CLIENT_MISMATCH");
+        const obs = scenarioObservation.parse(JSON.parse(output));
+        if (output !== JSON.stringify(obs) || obs.index !== index || obs.statusCode !== status ||
+            !isDeepStrictEqual(obs.fields, result.fields ?? null) ||
+            obs.assertions.length !== job.assertions.length || job.assertions.some((rule, i) => {
+              const value = rule.field === "status" ? status : obs.fields?.[rule.field];
+              return obs.assertions[i] !== (value === rule.expected ? "PASSED" : "FAILED");
+            })) throw new Error("CLIENT_MISMATCH");
+        if (outcome === "RESPONSE" && result.fields) run.scenario.accept(index, result.fields, status);
+        run.results.push({ outcome, backendStatusCode, index, method: route.method, statusCode: status,
+          responseTime: obs.responseTime, expectedAssertions: job.assertions.length,
+          assertions: outcome === "RESPONSE" ? obs.assertions : [] });
+      } else if (run.client === "newman") {
         if (!output || output.length > 128) throw new Error("CLIENT_MISMATCH");
         const observation = (run.lab ? probeObservation : newmanObservation).parse(JSON.parse(output));
         if (output !== JSON.stringify(observation) || observation.index !== index ||
@@ -454,13 +501,15 @@ async function handshake(
     await expect("REGISTERED");
 
     checks = createRuntimeChecks(plan, context, controller.signal);
-    if (!await bounded(budget(), checks.review(null)) || checks.remaining() <= 0) {
+    if (!await bounded(budget(), checks.review(null)) || checks.remaining() <= 0 ||
+        (controlled?.client === "scenario" && !controlled.scenario.current())) {
       throw new Error("ACTIVATION_DENIED");
     }
     budget();
     const remainingExecutionMs = Math.floor(checks.remainingExecution());
     await send(host.encode({
-      kind: "ACTIVATE", remainingExecutionMs, ...(controlled ? { mode: controlled.lab ? "CONTROLLED_LAB" : "CONTROLLED_MOCK" } : {}),
+      kind: "ACTIVATE", remainingExecutionMs, ...(controlled ? { mode: controlled.client === "scenario" ? "CONTROLLED_SCENARIO" :
+        controlled.lab ? "CONTROLLED_LAB" : "CONTROLLED_MOCK" } : {}),
     }));
     await expect("READY");
     if (controlled) await controlRequests(peer, host, routes, checks, controlled);

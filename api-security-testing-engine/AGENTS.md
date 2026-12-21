@@ -37,6 +37,12 @@
 - Chỉ lập Execution Policy cho một phiên còn quyền. Thiếu bằng chứng, mất nguồn xác minh, hết hạn, thu hồi hoặc sai phiên bản thì từ chối. Thiết kế tích hợp sau này phải kiểm tra lại trước khi chuyển tiếp, giữ cleanup và không ghi bí mật hoặc Policy vào kết quả.
 - Chỉ dùng dữ liệu giả cho các bước ngoại tuyến. Bảo toàn 230 ca GĐ 0–9, đếm riêng ca mới. Cần phê duyệt riêng trước khi thêm Target Connector, mở quyền mạng hoặc chạy lab. Không dùng Host Network hoặc fallback về host. API nội bộ mới còn chờ thống nhất với Cặp 1.
 
+## Newman G11 trên Docker mock
+- Đọc [ma trận](docs/POSTMAN-FEATURE-MATRIX.md) và [hợp đồng kịch bản](docs/TARGET-CONTRACT.md#g11--kịch-bản-postman-trên-docker-mock). Chỉ dùng `runNewmanScenarioMockV2` với `withProject` và `runtime-mock`. Giữ lô GET cũ, API v1 và Local Lab tách biệt. Không dùng dữ liệu nhạy cảm thật.
+- Host cấp riêng `readScenarioGrant`, ghim nội dung đầu vào, thứ tự, method, path, query và Bearer theo lượt. Không suy quyền từ mẫu hoặc biến. Không cho phép dùng lại phần plan chỉ chứa tuyến. Chỉ biên dịch quy tắc trong `scenario-rules.ts`, không gửi mã từ Collection cho Newman. Xóa biến phiên khi kết thúc.
+- `CONTROLLED_SCENARIO` chỉ hoạt động sau đăng ký có chữ ký. Đối chiếu nội dung sau FIN, kiểm tra quyền hiện hành trước từng lượt, xác minh lại tại Connector và đối chiếu dấu nội dung độc lập ở Backend. Không ghi payload, token hoặc dấu xác minh ra báo cáo. Chỉ xuất kết quả đã lọc sau cleanup.
+- `npm run test:suite -- postman-scenario` chạy TC-NS-01–15. Sau Docker Build, `npm run test:suite -- newman-scenario` chạy TC-ND-01–09 trên mock sau kiểm tra mạng. `test:all` đếm cả hai bộ, `lab-owner` chạy riêng. Không cộng lặp tiêu chí, lượt chọn lọc hoặc assertion.
+
 ## Quy trình
 - Windows Restricted dùng [công cụ C# của chủ lab](tools/approve-local-lab.cs). Chỉ chủ lab được biên dịch trong thư mục quản trị đã xác minh và tự xác nhận cấp hoặc thu hồi. Engine không gọi công cụ. Không đổi Execution Policy. Chạy riêng `npm run test:suite -- lab-owner` bằng tài khoản thường, không cộng vào `test:all`. Không dùng tệp EXE từ workspace để cấp quyền.
 - Chỉ chủ lab được xác nhận `renew` cho đúng N+1 từ R2 trở đi. Cả Scope và Grant cũ phải hết hạn, vé chưa dùng, chưa thu hồi, lịch sử liên tục. Engine chỉ nhận R3 trở đi với chỉ mục và hồ sơ khớp. Scope 30 phút, Grant T+2 đến T+27, còn ít nhất 120 giây trước claim. Giữ khóa độc quyền từ xác minh tới tiêu thụ. Không tự phục hồi, cấp lại hoặc mở kho lưu trữ. Khi đổi nguồn C#, cập nhật SHA-256 và hướng dẫn [cấp vé](docs/CRAPI-LAB-APPROVAL.md).

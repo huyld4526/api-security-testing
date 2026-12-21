@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { MAX_INPUT_BYTES, strictBoundedJson } from "../validators/input-limits.js";
 import { localLab } from "./lab-profile.js";
+import { scenarioResponse, scenarioRoute } from "./scenario-wire.js";
 import { origin } from "./contract.js";
 import { helloSchema } from "./control-channel.js";
 import { limits, maxRequests, routeFingerprint } from "./plan.js";
@@ -29,7 +30,7 @@ const labRoute = route.extend({
   origin: z.literal(localLab.origin), path: z.literal(localLab.path),
   index: route.shape.index.refine(i => i === 0),
 });
-export const runtimeRouteV2 = z.discriminatedUnion("origin", [route, labRoute]);
+export const runtimeRouteV2 = z.union([route, labRoute, scenarioRoute]);
 export const labRoutes = z.array(labRoute).length(1);
 const hash = binding.shape.challenge;
 const common = { ...binding.shape, seq: z.int().positive() };
@@ -44,7 +45,8 @@ const registration = z.strictObject({
   origin: z.enum([origin, localLab.origin]),
   routes: z.array(runtimeRouteV2).min(1).max(maxRequests),
 })
-  .refine(data => data.routes.every(item => item.origin === data.origin) &&
+  .refine(data => data.routes.every(item => item.origin === data.origin &&
+    ("scenario" in item) === ("scenario" in data.routes[0])) &&
     (data.origin !== localLab.origin || (data.routes.length === 1 &&
       isDeepStrictEqual(data.limits, localLab.limits) &&
       Date.parse(data.expiresAt) - Date.parse(data.validFrom) === localLab.scopeMs)))
@@ -61,6 +63,7 @@ const decision = z.strictObject({
 const result = z.strictObject({
   ...gateway, kind: z.literal("REQUEST_RESULT"), ...pending,
   outcome: z.enum(["RESPONSE", "REDIRECT_BLOCKED", "UPSTREAM_ERROR", "TIMEOUT", "DENIED"]),
+  fields: scenarioResponse.optional(),
   backendStatusCode: z.int().min(100).max(599).nullable(),
 }).refine(r => {
   if (r.outcome === "RESPONSE") return r.backendStatusCode !== null &&
@@ -76,10 +79,10 @@ const message = z.discriminatedUnion("kind", [
   z.strictObject({ ...gateway, kind: z.literal("REGISTERED") }),
   z.strictObject({
     ...host, kind: z.literal("ACTIVATE"), remainingExecutionMs: executionMs.positive(),
-    mode: z.enum(["CONTROLLED_MOCK", "CONTROLLED_LAB"]).optional(),
+    mode: z.enum(["CONTROLLED_MOCK", "CONTROLLED_LAB", "CONTROLLED_SCENARIO"]).optional(),
   }),
   z.strictObject({ ...gateway, kind: z.literal("READY") }),
-  z.strictObject({ ...gateway, kind: z.literal("VERIFY"), nonce: hash, route: runtimeRouteV2 }),
+  z.strictObject({ ...gateway, kind: z.literal("VERIFY"), nonce: hash, route: runtimeRouteV2, content: hash.optional() }),
   decision, result,
   z.strictObject({ ...gateway, kind: z.literal("COMPLETE"), requestCount: z.int().min(1).max(maxRequests) }),
   z.strictObject({ ...common, from: z.enum(["HOST", "GATEWAY"]), kind: z.literal("ABORT") }),
@@ -87,7 +90,7 @@ const message = z.discriminatedUnion("kind", [
 const envelope = strictBoundedJson.pipe(z.strictObject({ message, integrityTag: hash }));
 type Message = z.infer<typeof message>;
 export type RuntimeDecisionV2 = z.infer<typeof decision>;
-export type RuntimeResultV2 = Pick<z.infer<typeof result>, "outcome" | "backendStatusCode">;
+export type RuntimeResultV2 = Pick<z.infer<typeof result>, "outcome" | "backendStatusCode" | "fields">;
 type Role = Message["from"];
 
 export interface RuntimeCodecV2 {
@@ -102,7 +105,7 @@ type RegisteredRoute = RuntimeRegistrationV2["routes"][number];
 // Chỉ cấp trong tiến trình Gateway, khi codec đã đối chiếu chữ ký, phiên
 // và chuỗi REGISTER → VERIFY → DECISION. Không nhận route từ bên gọi.
 const dispatches = new WeakMap<RuntimeCodecV2, {
-  decision: RuntimeDecisionV2; route: RegisteredRoute; record: BackendRecord; until: number;
+  decision: RuntimeDecisionV2; content?: string; route: RegisteredRoute; record: BackendRecord; until: number;
 }>();
 
 export function takeMockDispatch(codec: RuntimeCodecV2, decision: RuntimeDecisionV2) {
@@ -143,7 +146,8 @@ function transcript(lab: boolean) {
         next = "ACTIVATE";
         break;
       case "ACTIVATE":
-        if (data.remainingExecutionMs > execution || lab !== (data.mode === "CONTROLLED_LAB")) return false;
+        if (("scenario" in plan.routes[0]) !== (data.mode === "CONTROLLED_SCENARIO") ||
+            data.remainingExecutionMs > execution || lab !== (data.mode === "CONTROLLED_LAB")) return false;
         execution = data.remainingExecutionMs;
         next = "READY";
         break;
@@ -151,7 +155,8 @@ function transcript(lab: boolean) {
         next = "VERIFY";
         break;
       case "VERIFY":
-        if (used.has(data.nonce) || !isDeepStrictEqual(data.route, plan.routes[index])) return false;
+        if (("scenario" in data.route) !== (data.content !== undefined) ||
+            used.has(data.nonce) || !isDeepStrictEqual(data.route, plan.routes[index])) return false;
         nonce = data.nonce;
         used.add(nonce);
         next = "DECISION";
@@ -167,7 +172,9 @@ function transcript(lab: boolean) {
           denied = data.decision === "DENY";
           next = "REQUEST_RESULT";
         } else {
-          if (denied !== (data.outcome === "DENIED")) return false;
+          if (denied !== (data.outcome === "DENIED") ||
+              (data.fields !== undefined) !== ("scenario" in plan.routes[index] && data.outcome === "RESPONSE") ||
+              (data.fields && data.fields.method !== plan.routes[index].method)) return false;
           index++;
           next = data.outcome !== "RESPONSE" ? "ABORT" :
             index === plan.routes.length ? "COMPLETE" : "VERIFY";
@@ -202,6 +209,7 @@ export function createRuntimeCodecV2(
     let controlled = false;
     let verifying: RegisteredRoute | undefined;
     let verifiedAt = 0;
+    let content: string | undefined;
 
     function close() {
       dispatches.delete(codec);
@@ -226,13 +234,14 @@ export function createRuntimeCodecV2(
         if (controlled && data.kind === "VERIFY") {
           verifiedAt = performance.now();
           verifying = Object.freeze(data.route);
+          content = data.content;
         }
         if (controlled && data.kind === "DECISION") {
           const record = evidence(data.index);
           if (!verifying || !record) return false;
           if (data.decision === "ALLOW") {
             dispatches.set(codec, {
-              decision: Object.freeze(data), route: verifying, record, until: verifiedAt + data.remainingRequestMs,
+              decision: Object.freeze(data), route: verifying, record, ...(content ? { content } : {}), until: verifiedAt + data.remainingRequestMs,
             });
           }
           verifying = undefined;
@@ -243,10 +252,10 @@ export function createRuntimeCodecV2(
         // Không đưa requestKey vào Backend hoặc thay đổi frame v2.
         const key = channelKey;
         if (!key) return false;
-        records = data.routes.map(({ index, requestKey, method, path }) => Object.freeze({
+        records = data.routes.map(({ index, requestKey, method, path, query }) => Object.freeze({
           evidenceId: createHmac("sha256", key).update("vnpt/runtime/v2/EVIDENCE\n")
             .update(canonicalJson({ ...bound, index, requestKey })).digest("hex"),
-          fingerprint: routeFingerprint(method, path),
+          fingerprint: routeFingerprint(method, path + query),
         }));
       }
       if (data.kind === "ABORT" || data.kind === "COMPLETE") close();

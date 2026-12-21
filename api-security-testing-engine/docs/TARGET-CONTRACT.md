@@ -4,6 +4,8 @@
 
 [API mock GĐ 8–9](API-CONTRACT.md) vẫn chỉ nhận `engine`, `collection`, `environment`. [Lộ trình](ROADMAP.md) và [tiến độ](PROGRESS.md) phân biệt các bước dự kiến với kết quả đã kiểm thử.
 
+[Hợp đồng kịch bản G11](#g11--kịch-bản-postman-trên-docker-mock) chỉ áp dụng cho chế độ `CONTROLLED_SCENARIO` trong Docker mock. Mọi giới hạn của G10 vẫn áp dụng cho các đường thực thi cũ.
+
 ## 1. Ai quyết định điều gì?
 
 | Bên | Dữ liệu và trách nhiệm | Giới hạn |
@@ -952,3 +954,55 @@ Phạm vi đã cho phép là Mock Backend đang chạy trong cùng project Docke
 | Đầu ra | So khớp DECISION, REQUEST_RESULT, COMPLETE, EOF và kết quả SDK. `normalizeVerifiedProbe` giữ thời gian response do Newman đo và thời gian kênh do Host đo. `sanitizeResult` trả null thì dừng. CLI chỉ in bốn giá trị đã giới hạn sau kiểm tra cleanup. Không phát hành kết quả từng phần. |
 
 TC-LL dùng đầu vào tổng hợp và TC-LT chỉ dùng Docker không mạng. Không lấy hai bộ này thay biên nhận thật. G10.11 cần chính kết quả của phiên duy nhất cùng hồi quy trên mock. Portal chỉ dùng [REST hiện hành](API-CONTRACT.md), không có endpoint lab.
+
+## G11 · Kịch bản Postman trên Docker mock
+
+Điểm vào nội bộ là [`runNewmanScenarioMockV2(tools, input, context)`](../src/services/runtime-session.ts). Bên gọi dùng `withProject` và `dockerProject("runtime-mock")`, giữ kết quả đến khi kết thúc cleanup. Chỉ dùng dữ liệu tổng hợp. Không cấp quyền qua REST, Local Lab hoặc một tệp Postman.
+
+| Nguồn | Dữ liệu | Điều kiện |
+|---|---|---|
+| Input | `collection`, `environment`, `scopeReference` | Sao chép JSON có giới hạn. Kiểm tra schema, URL, các event kế thừa và tính năng được phép trước khi mở phiên |
+| Host | `RuntimeContext` G10 | Một Policy, Target và Scope cùng revision. Đọc lại quyền chủ thể và toàn bộ bản duyệt khi kích hoạt và trước mỗi lượt |
+| `readScenarioGrant()` | `executionId`, `subjectId`, `scopeReference`, `inputDigest`, `routes[]` và `token` giả nếu cần | Bản duyệt riêng do Host cung cấp. `routes[i]` gồm `method`, `path`, `query` và `bearer`. Khớp tuyệt đối theo vị trí. Hạn dùng bị chặn bởi Scope, Subject Grant và deadline phiên |
+| Kết quả | `ExecutionResult` đã lọc hoặc `null` | Không xuất nguyên liệu xác minh, biến, payload, nhãn assertion, lỗi gốc hay trường response nghiệp vụ |
+
+`inputDigest` là SHA-256 trên UTF-8 của `canonicalJson` cho input nguyên vẹn. Giá trị này chỉ ràng buộc nội dung. Host vẫn phải đối chiếu nguồn cấp quyền riêng. [Fixture](../tests/fixtures/postman-scenario.ts) tạo dữ liệu tổng hợp cho cả hai phía để kiểm thử. Không dùng cách tự tính digest từ dữ liệu người dùng rồi tự phê duyệt trong tích hợp sau này.
+
+[`prepareScenario`](../src/services/postman-scenario.ts) đưa danh sách method và path cụ thể của bản duyệt qua `createExecutionPlan`. Dấu nhận diện trong tiến trình ngăn việc dùng lại phần plan này ở đường tĩnh. Host giữ riêng mẫu, biến theo phiên và ràng buộc query. Giá trị phát sinh ở bước trước chỉ được điền vào vị trí của mẫu đã duyệt. Đối chiếu URL cuối với origin mock, path và query nguyên vẹn trước khi tạo worker cho lượt đó. Không chuyển toàn bộ Collection, Environment hay mã tải lên cho Runner.
+
+```mermaid
+sequenceDiagram
+    participant H as Host
+    participant N as Newman và Adapter
+    participant G as Gateway v2
+    participant B as Backend mock
+    H->>G: REGISTER và ACTIVATE cho CONTROLLED_SCENARIO
+    loop Theo thứ tự đã chốt
+        H->>N: Một lượt đã phân giải và quy tắc assertion
+        N->>G: HTTP qua socket riêng đến FIN
+        G->>H: VERIFY có nonce và dấu nội dung
+        H->>H: Đối chiếu payload và quyền hiện hành
+        H->>G: DECISION có chữ ký và hạn còn lại
+        alt ALLOW hợp lệ và tiêu thụ một lần
+            G->>B: Connector kiểm tra lại rồi gửi qua socket
+            B-->>G: HTTP và trường được phép
+        else Từ chối
+            G->>G: Dừng phiên, không gửi tới Backend
+        end
+        G-->>H: REQUEST_RESULT
+        G-->>N: Phản hồi giới hạn
+        N-->>H: Quan sát SDK và từng assertion
+    end
+    H->>B: Đọc độc lập biên nhận và bộ đếm
+    H->>H: Đối chiếu, chuẩn hóa, lọc và kiểm tra cleanup
+```
+
+**Ràng buộc nội dung.** `policyBinding` bao gồm digest đầu vào. `planDigest` bao gồm các lượt `scenario: true` và query theo thứ tự. Không trộn profile trong một đăng ký. [Adapter](../src/isolation/newman-v2-adapter.ts) đối chiếu byte với job, kể cả body UTF-8 và các header kỹ thuật của Newman. Gateway giới hạn 24 KiB, chờ FIN, đọc đúng định dạng và so sánh với bản mã hóa lại. Không chấp nhận byte dư, framing mơ hồ, Host khác, header trùng hoặc thứ tự sai.
+
+[`contentProof`](../src/isolation/scenario-wire.ts) tính HMAC-SHA-256 cho từng lượt với `evidenceId` riêng và miền `vnpt/scenario/content` theo sau bởi LF. Đầu vào tiếp theo là JSON chuẩn gồm method, đích path kèm query và payload gồm header cùng body. Gateway tính từ byte đã nhận. Host tính riêng từ job đã phê duyệt. `VERIFY.content` nằm trong frame có chữ ký. Chỉ sau quyết định hợp lệ, Connector mới lấy được một lần dispatch và kiểm tra lại dấu nội dung trước khi gửi. Không cấp khóa kênh hay ID bằng chứng cho Runner.
+
+**Bằng chứng.** Backend tự tính dấu nội dung từ HTTP nhận được. Host kiểm tra instance, thứ tự, số lượt, mã từng lượt, fingerprint của method và path kèm query, cùng dấu nội dung. ID dùng chung với Backend chỉ để đối chiếu, không thay thế xác thực kênh hay chứng minh an toàn nếu chính Backend bị chiếm quyền. `NO_REQUESTS` đòi hỏi hai bản ghi rỗng hợp lệ. Khi mất hoặc sai bằng chứng, không kết luận không có request.
+
+**Kết quả.** Đối chiếu `REQUEST_RESULT.fields` với phản hồi mà Newman đọc được, kiểm tra từng assertion theo thứ tự, chỉ nhận `id`, `ok` và `method`. Lượt bị Gateway chặn không sinh kết quả assertion của Backend. `COMPLETED` vẫn có thể chứa assertion `FAILED`. `FAILED` có thể kết thúc lô trước hạn do chặn hoặc lỗi. `INCOMPLETE` dùng khi không đối chiếu đủ bằng chứng. [Sanitizer](../src/sanitizers/result.sanitizer.ts) kiểm tra thêm chuỗi method và độ dài theo plan. Nếu trả `null`, không xuất báo cáo.
+
+Xem [giới hạn và cú pháp G11](POSTMAN-FEATURE-MATRIX.md), [ca ngoại tuyến](../tests/e2e/test-postman-scenario.ts) và [ca Docker](../tests/e2e/test-newman-scenario.ts).

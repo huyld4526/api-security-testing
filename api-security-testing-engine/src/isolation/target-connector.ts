@@ -1,4 +1,5 @@
 import { lstatSync } from "node:fs";
+import { contentProof, scenarioHeader, scenarioResponse, type ScenarioPayload } from "./scenario-wire.js";
 import { localLab } from "./lab-profile.js";
 import { request } from "node:http";
 import { backendSocket, origin } from "./contract.js";
@@ -26,7 +27,7 @@ export function openLabTargetConnector(codec: RuntimeCodecV2, signal: AbortSigna
 function openUnixConnector(codec: RuntimeCodecV2, signal: AbortSignal,
   expected: typeof origin | typeof localLab.origin, socketPath: string) {
   const instance = receiver(socketPath);
-  return (decision: RuntimeDecisionV2, deadline: number) => {
+  return (decision: RuntimeDecisionV2, deadline: number, payload?: ScenarioPayload) => {
     const dispatch = takeDispatch(codec, decision, expected);
     if (!dispatch || signal.aborted || instance !== receiver(socketPath)) throw new Error("DISPATCH_DENIED");
     const { route, record } = dispatch;
@@ -35,23 +36,38 @@ function openUnixConnector(codec: RuntimeCodecV2, signal: AbortSignal,
         decision.decision !== "ALLOW" || route.index !== decision.index ||
         route.requestKey !== decision.requestKey || route.origin !== expected ||
         (expected === localLab.origin && (route.index !== 0 || route.path !== localLab.path)) ||
-        route.method !== "GET" || route.query !== "") throw new Error("DISPATCH_DENIED");
+        ("scenario" in route ? expected !== origin || !payload || !dispatch.content ||
+          contentProof(record.evidenceId, route.method, route.path + route.query, payload) !== dispatch.content :
+          !!payload || route.method !== "GET" || route.query !== "")) throw new Error("DISPATCH_DENIED");
     const headers: Record<string, string> = { host: new URL(expected).host, connection: "close" };
     if (expected === origin) headers[evidenceHeader] = record.evidenceId;
-    return forward(socketPath, route.path, headers, ms, signal);
+    if (payload) {
+      Object.assign(headers, payload.headers);
+      headers[scenarioHeader] = "1";
+      headers["content-length"] = String(Buffer.byteLength(payload.body ?? ""));
+    }
+    return forward(socketPath, route.path + route.query, headers, ms, signal, route.method, payload);
   };
 }
 
-// Không dùng URL, header hay body từ socket Runner. Không có agent dùng
+// Chỉ dùng payload đã đối chiếu với VERIFY. Không có agent dùng
 // chung, xử lý Location, retry hoặc đường kết nối nào ngoài socket đã ghim.
-function forward(socketPath: string, path: string, headers: Record<string, string>, ms: number, signal: AbortSignal): Promise<RuntimeResultV2> {
+function forward(socketPath: string, path: string, headers: Record<string, string>, ms: number, signal: AbortSignal,
+  method: string, payload?: ScenarioPayload): Promise<RuntimeResultV2> {
   return new Promise(resolve => {
     const upstream = request({
-      socketPath, method: "GET", path, agent: false, signal, headers,
+      socketPath, method, path, agent: false, signal, headers,
     });
+    let data = "";
     function finish(outcome: RuntimeResultV2["outcome"], backendStatusCode: number | null = null) {
       clearTimeout(timer);
-      resolve({ outcome, backendStatusCode });
+      if (payload && outcome === "RESPONSE") {
+        try {
+          const fields = scenarioResponse.parse(JSON.parse(data));
+          if (JSON.stringify(fields) !== data || fields.method !== method) throw new Error();
+          resolve({ outcome, backendStatusCode, fields });
+        } catch { resolve({ outcome: "UPSTREAM_ERROR", backendStatusCode: null }); }
+      } else resolve({ outcome, backendStatusCode });
       upstream.destroy();
     }
     const timer = setTimeout(() => finish("TIMEOUT"), ms);
@@ -67,15 +83,16 @@ function forward(socketPath: string, path: string, headers: Record<string, strin
         if (!response.complete || !status || status < 200) return finish("UPSTREAM_ERROR");
         finish(status >= 300 && status < 400 ? "REDIRECT_BLOCKED" : "RESPONSE", status);
       });
-      if (socketPath === localLab.transport.socketPath) {
+      if (payload || socketPath === localLab.transport.socketPath) {
         let size = 0;
         response.on("data", chunk => {
           size += chunk.length;
           if (size > 4096) response.destroy();
+          else if (payload) data += chunk.toString("latin1");
         });
       }
       response.resume();
     });
-    upstream.end();
+    upstream.end(payload?.body ?? undefined);
   });
 }

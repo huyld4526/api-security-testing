@@ -2,7 +2,7 @@
 
 Đây là kế hoạch. Kết quả thực tế và phạm vi đã duyệt nằm trong [PROGRESS.md](PROGRESS.md).
 
-**Mốc `09b1213`** · Đã nghiệm thu Newman v2 Adapter trên mock. Chủ lab đã duyệt phạm vi và phương án kết nối có điều kiện. Chờ [xác minh điều kiện vận hành](CRAPI-LAB-APPROVAL.md#phần-cần-xác-nhận-để-tiếp-tục). Giữ [API đồng bộ hiện có](API-CONTRACT.md), toàn bộ ca cũ và mô hình Docker mock.
+**Mốc `5fcbca4`** · Đã nghiệm thu G10 với 394 ca và [biên nhận R3](CRAPI-LAB-APPROVAL.md#kết-quả-phiên-r3). G11 chỉ dùng Docker mock. Giữ [API đồng bộ hiện có](API-CONTRACT.md), không mở lại lab.
 
 ## 0. Tài liệu và mốc kiểm thử ban đầu
 Tạo AGENTS.md, ROADMAP.md và PROGRESS.md. Kiểm tra Git, typecheck và chạy các test validator, preflight ngoại tuyến. Đối chiếu kết quả lịch sử. Xác minh cảnh báo dependency riêng khi được phép truy cập registry.
@@ -129,31 +129,33 @@ Nếu chưa chốt nguồn xác minh, kiến trúc hoặc quyền lab, dừng �
 
 ## 11. Newman Execution Enhancement
 
-**Mục tiêu** · Biểu diễn các kịch bản cần thiết bằng dữ liệu và hành vi được duyệt. Giữ toàn bộ kiểm soát của GĐ 10. Triển khai từng nhóm trên fixture tổng hợp sau khi được xác nhận.
+**Mục tiêu** · Thực thi kịch bản Postman nhiều bước trên mock theo [ma trận tính năng G11.1](POSTMAN-FEATURE-MATRIX.md). Giữ các kiểm soát G10, API mock và giới hạn của Local Lab. Chỉ [chế độ kịch bản nội bộ](TARGET-CONTRACT.md#g11--kịch-bản-postman-trên-docker-mock) được dùng các tính năng bổ sung. Không mở đường mạng mới hoặc mở rộng cơ chế cấp vé.
 
 | Bước | Công việc |
 |---|---|
-| 11.1–11.4 | Lập ma trận tính năng Postman. Phân biệt biến Collection, Environment, biến theo phiên và biến động được phép. Bảo vệ biến Target, tách trạng thái giữa các phiên |
-| 11.5–11.8 | Kiểm tra header, body, kích thước sau thay biến. Tách xác thực Portal, Engine và tài khoản lab. Chỉ truyền các trường response được duyệt giữa các bước |
+| 11.1–11.4 | Lập ma trận tính năng, phân biệt bảo toàn dữ liệu, lập plan và thực thi. Phân giải biến Collection, Environment, biến theo phiên và biến động được duyệt. Bảo vệ biến Target, tách trạng thái giữa các phiên. Xác định nguồn và kiểu giá trị cho Query Parameters và Dynamic API Path |
+| 11.5–11.8 | Xử lý đúng từng cặp method và path, query, header và body. Kiểm tra cấu trúc, giá trị và kích thước sau thay biến. Tách xác thực Portal, Engine và tài khoản Backend. Hỗ trợ Bearer theo quyền và chỉ truyền trường response đã duyệt giữa các bước |
 | 11.9–11.10 | Hỗ trợ quy tắc khai báo trước request và assertion có bằng chứng. Từ chối hành vi chưa hỗ trợ. Không thực thi JavaScript tùy ý từ Collection |
-| 11.11–11.13 | Đối chiếu lại payload và route trước mỗi chuyển tiếp. Mở rộng NewmanResult, Normalizer và Sanitizer đồng bộ. Giữ NO_TESTS cho lô tĩnh và INCOMPLETE khi thiếu bằng chứng |
-| 11.14 | Kiểm thử giới hạn tài nguyên, cách ly biến, thay đổi sau preflight, bí mật giả, lỗi và thống kê assertion. Hồi quy toàn bộ mốc trước |
+| 11.11–11.13 | Ràng buộc dữ liệu đã phân giải với plan. Trước từng lượt gửi, Gateway đối chiếu method, origin, path cụ thể, query, header, body và thứ tự với quyền hiện hành. Đồng bộ NewmanResult, Normalizer và Sanitizer. Giữ NO_TESTS cho lô tĩnh và INCOMPLETE khi thiếu bằng chứng |
+| 11.14 | Kiểm thử giới hạn tài nguyên, cách ly biến, thay đổi sau preflight, query hoặc path vượt quyền, bí mật giả, lỗi và thống kê assertion. Hồi quy toàn bộ mốc trước |
 
-**Nghiệm thu** · Có bằng chứng từng assertion, phân biệt kết quả assertion với trạng thái execution, HTTP và quyết định Gateway. Không bỏ qua script rồi báo đạt. Không lộ dữ liệu thử, không mở đường mạng mới, không nhận báo cáo thô khi lọc thất bại.
+**Nghiệm thu** · Có bằng chứng từng assertion, phân biệt kết quả assertion với trạng thái execution, HTTP và quyết định Gateway. Không bỏ qua script rồi báo đạt. Có ca được phép và bị chặn cho query và path động, đối chiếu độc lập tại receiver mock. Không tự biến path thành wildcard hoặc coi query chưa duyệt là hợp lệ. Bảo toàn 394 ca G10, kiểm tra thêm các ca mới, không xuất bí mật hay báo cáo thô khi lọc thất bại.
+
+**Kết quả G11** · Đạt 418/418, gồm 394 ca cũ, [15 ca ngoại tuyến](../tests/e2e/test-postman-scenario.ts) và [9 ca Docker](../tests/e2e/test-newman-scenario.ts). `test:all` đạt 407/407, `lab-owner` riêng bằng tài khoản Windows thường đạt 11/11. Cô lập và cleanup đạt. Xem [bằng chứng G11](PROGRESS.md#cập-nhật-triển-khai-g11). Dừng ở Docker mock.
 
 ## 12. Integration & Acceptance
 
-**Mục tiêu** · Đối chiếu Newman với Postman trong lab có phép và thống nhất bàn giao với Cặp 1. Người dùng bấm Run Test tại Portal, chưa yêu cầu chọn engine.
+**Mục tiêu** · Hoàn thiện Target Connector HTTP/HTTPS qua TCP và Execution API để Postman hoặc Portal Backend gửi dữ liệu, chạy Newman trên Backend thực tế được phê duyệt và nhận kết quả đã lọc. Người dùng bấm Run Test tại Portal mà không phải chọn engine, vận hành Docker hay gọi CLI. Unix socket vẫn phục vụ Local Lab.
 
 | Bước | Công việc |
 |---|---|
-| 12.1–12.4 | Xác nhận quyền, phiên bản Collection, ma trận tính năng, tài khoản thử và cách khôi phục dữ liệu. Đối chiếu mốc tĩnh 49 request, 58 lời gọi pm.test với bản được phê duyệt |
-| 12.5–12.7 | Kiểm tra cô lập trước, chỉ thực hiện các nhóm kịch bản đã duyệt trong lab. Đối chiếu xác thực và phân quyền theo vai trò, dùng mock kiểm tra chặn ngoài phạm vi |
-| 12.8–12.9 | So sánh với bản tham chiếu Postman đã rà soát trên dữ liệu có thể phục hồi. Ghi rõ bước thiếu, khác biệt, bằng chứng, bảo vệ dữ liệu, thu hồi và cleanup |
-| 12.10–12.11 | Chốt với Cặp 1 hợp đồng API nội bộ có phiên bản, kênh tin cậy, quyền theo dự án, giới hạn, xử lý lặp và mất kết nối. Thử đồng bộ qua backend. Chuẩn bị ánh xạ runId, executionId và mã ca ổn định |
-| 12.12 | Nghiệm thu kết quả đã lọc, hành vi Portal với COMPLETED, FAILED và INCOMPLETE, hồi quy và tài liệu bàn giao |
+| 12.1–12.4 | Chốt nguồn phê duyệt độc lập, danh tính dịch vụ và chủ thể, quyền dự án, Base URL, Target và Scope đúng revision. Duyệt riêng thiết kế mạng và bằng chứng phía nhận trước khi mở kết nối. Xác nhận tài khoản thử, khả năng hoàn nguyên và bản Collection. Đối chiếu mốc tĩnh 49 request, 58 lời gọi pm.test với bản đã duyệt |
+| 12.5–12.7 | Triển khai Target Connector HTTP/HTTPS qua TCP. Chỉ cho phép egress từ đường chuyển tiếp được kiểm soát đến đúng giao thức, host, IP và cổng đã duyệt. Đối chiếu DNS với địa chỉ thực kết nối, xác minh chứng thư và hostname HTTPS, chặn redirect. Kiểm chứng cô lập trước khi chạy. Runner không có đường trực tiếp, không fallback về host |
+| 12.8–12.9 | Chạy kịch bản đã duyệt theo vai trò, so sánh với bản tham chiếu Postman trên dữ liệu có thể phục hồi. Đối chiếu độc lập tại Backend, bảo vệ dữ liệu, thử thu hồi và cleanup. Kiểm tra từ chối ngoài phạm vi trên mock |
+| 12.10–12.11 | Chốt với Cặp 1 và triển khai Execution API đồng bộ có phiên bản. Postman hoặc Portal Backend gửi Base URL, Collection, Environment và ScopeReference theo dự án. Engine xác thực bên gọi, đối chiếu Base URL và Scope với bản duyệt độc lập, tự lập plan, thực thi qua Gateway và Connector, lọc kết quả và dọn phiên. Thống nhất giới hạn, mã lỗi, xử lý lặp, mất kết nối, runId, executionId và mã ca. Giữ API mock hiện tại |
+| 12.12 | Nghiệm thu từ cả Postman và Portal Backend qua REST tới Backend HTTP/HTTPS được duyệt. Đối chiếu kết quả đã lọc, hành vi Portal với COMPLETED, FAILED và INCOMPLETE, hồi quy và tài liệu bàn giao |
 
-**Nghiệm thu** · Truy vết đủ danh mục request và assertion, giải thích sai khác và phần chưa hỗ trợ. Chỉ tính assertion có bằng chứng runtime. Không tự kết luận lỗ hổng từ HTTP. Chưa xây dựng database riêng, đồng bộ Kiwi TCMS, ZAP, Schemathesis hoặc Orchestrator.
+**Nghiệm thu** · Cần bằng chứng đầu cuối qua TCP cho HTTP và HTTPS theo quyền được cấp. Phiên Unix R3 không thay thế các ca này. Chặn khi sai Target, revision, quyền, địa chỉ kết nối hoặc TLS, không cấp quyền từ dữ liệu client. Duy trì Runtime Authorization trước mỗi lần chuyển tiếp và đối chiếu độc lập tại receiver. Truy vết request và assertion, giải thích sai khác và phần chưa hỗ trợ. Chỉ tính assertion có bằng chứng runtime. Không tự kết luận lỗ hổng từ HTTP. Chưa xây dựng database riêng, đồng bộ Kiwi TCMS, ZAP, Schemathesis hoặc Orchestrator.
 
 ## Duy trì hồi quy qua các giai đoạn
 

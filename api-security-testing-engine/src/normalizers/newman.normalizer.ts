@@ -5,14 +5,14 @@ import { maxRequests } from "../isolation/plan.js";
 import type { AssertionResult, AssertionSummary, ExecutionResult, RequestResult } from "../types/execution.types.js";
 import type { GatewayEvent } from "../types/gateway.types.js";
 import {
-  failureCodes, observationSchema, RunnerError,
+  failureCodes, observationSchema, RunnerError, scenarioExecution, type NewmanScenarioResult,
   type NewmanExecution, type NewmanResult,
 } from "../types/newman.types.js";
-import { boundedJson } from "../validators/input-limits.js";
+import { boundedJson, strictBoundedJson } from "../validators/input-limits.js";
 
 export const newmanResultCodes = [
   ...failureCodes, "INVALID_RESULT", "MISSING_RESPONSE", "INPUT_REJECTED",
-  "PREFLIGHT_BLOCKED", "UNKNOWN_RUNNER_ERROR",
+  "PREFLIGHT_BLOCKED", "UNKNOWN_RUNNER_ERROR", "UNSUPPORTED_FEATURE",
 ] as const;
 export const newmanMethods = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 type ResultCode = typeof newmanResultCodes[number];
@@ -252,6 +252,59 @@ export function normalizeVerifiedProbe(
       scope: { decision: "ALLOWED", backendStatusCode }, assertions: assertions.items,
     }],
   };
+}
+
+export function unsupportedNewmanScenario(executionId: string) {
+  return unavailable("UNSUPPORTED_FEATURE", executionId);
+}
+
+// The runner and the signed channel have already been compared, including
+// the independent receiver record. Keep assertion failures separate from HTTP.
+export function normalizeNewmanScenario(report: NewmanScenarioResult, id: string): NormalizedNewmanResult {
+  const parsed = strictBoundedJson.pipe(z.strictObject({
+    duration: time, planned: z.int().min(1).max(maxRequests),
+    executions: z.array(scenarioExecution).min(1).max(maxRequests),
+  })).safeParse(report);
+  const incomplete = () => unavailable("EVIDENCE_MISMATCH", id);
+  if (!parsed.success) return incomplete();
+  const { duration, executions, planned } = parsed.data;
+  const total = executions.length;
+  const requests: RequestResult[] = [];
+  const errors: NormalizedNewmanResult["errors"] = [];
+  const scope = { allowed: 0, blocked: 0, redirectBlocked: 0, unknown: 0 };
+  if (total > planned) return incomplete();
+  for (const [index, row] of executions.entries()) {
+    const { outcome, backendStatusCode, method, responseTime, statusCode } = row;
+    const code = outcome === "DENIED" ? "GATEWAY_BLOCKED" : outcome === "REDIRECT_BLOCKED" ?
+      "REDIRECT_BLOCKED" : outcome === "TIMEOUT" ? "REQUEST_TIMEOUT" :
+      outcome === "UPSTREAM_ERROR" ? "UPSTREAM_ERROR" : null;
+    const decision = outcome === "DENIED" ? "BLOCKED" : outcome === "REDIRECT_BLOCKED" ?
+      "REDIRECT_BLOCKED" : "ALLOWED";
+    if (row.index !== index || (code && index !== total - 1) ||
+        (!code && (row.assertions.length !== row.expectedAssertions || (statusCode >= 300 && statusCode < 400))) ||
+        (code && row.assertions.length) ||
+        !matchesNewmanResponse(statusCode, responseTime, code, { decision, backendStatusCode })) return incomplete();
+    if (code) errors.push({ requestIndex: index, code });
+    if (decision === "ALLOWED") scope.allowed++;
+    else if (decision === "BLOCKED") scope.blocked++;
+    else scope.redirectBlocked++;
+    requests.push({ index, method, status: code ? "FAILED" : "COMPLETED", scope: { decision, backendStatusCode },
+      response: { statusCode, timeMs: responseTime },
+      assertions: row.assertions.map((status, i) => ({ index: i, status })) });
+  }
+  const times = executions.map(e => e.responseTime);
+  const average = times.reduce((a, b) => a + b, 0) / total;
+  if ((!errors.length && total !== planned) || !matchesNewmanTiming(times, duration, average)) return incomplete();
+  const statuses = executions.flatMap(e => e.assertions);
+  const failed = statuses.filter(s => s === "FAILED").length;
+  const assertions = normalizeNewmanAssertions({
+    total: statuses.length, passed: statuses.length - failed, failed, skipped: 0,
+  }, statuses);
+  if (!assertions) return incomplete();
+  return { engine: "NEWMAN", executionId: id, status: errors.length ? "FAILED" : "COMPLETED",
+    timing: { durationMs: duration, averageResponseTimeMs: average },
+    summary: { requests: { total, completed: total - errors.length, incomplete: 0, failed: errors.length,
+      transportFailed: 0 }, assertions: assertions.summary, scope }, errors, requests };
 }
 
 // Chỉ nhận kết quả từ Runner hoặc exception khi gọi Runner.

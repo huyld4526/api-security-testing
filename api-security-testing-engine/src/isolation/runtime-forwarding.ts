@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
+import { contentProof } from "./scenario-wire.js";
 import { localLab } from "./lab-profile.js";
 import { openLabTargetConnector, openMockTargetConnector } from "./target-connector.js";
 import { bounded, textFrame, type FrameReader } from "./control-channel.js";
@@ -34,7 +35,12 @@ export function createControlledIngress(
   }, entry => {
     const nonce = randomBytes(32).toString("hex");
     pending = { request: entry, nonce, started: performance.now() };
-    void send(codec.encode({ kind: "VERIFY", route: plan.routes[entry.index], nonce })).catch(cancel);
+    const route = plan.routes[entry.index];
+    const record = codec.evidence(entry.index);
+    if (!record) return cancel();
+    const proof = entry.payload ? { content: contentProof(record.evidenceId, route.method,
+      route.path + route.query, entry.payload) } : {};
+    void send(codec.encode({ kind: "VERIFY", route, nonce, ...proof })).catch(cancel);
   });
 
   // Codec đã kiểm tra HMAC, phiên, thứ tự và route. Rút đúng một
@@ -64,7 +70,7 @@ export function createControlledIngress(
     if (consume(decision, entry, nonce, end) === "ALLOW") {
       // Chừa thời gian trả REQUEST_RESULT trong hạn, không gia hạn upstream.
       const deadline = Math.min(performance.now() + entry.remaining(), end) - 100;
-      result = await dispatch(decision, deadline);
+      result = await dispatch(decision, deadline, entry.payload);
     }
     function check() {
       if (signal.aborted || !(entry.remaining() > 0) || !(end > performance.now())) {
@@ -77,8 +83,9 @@ export function createControlledIngress(
     }));
     check();
     const success = result.outcome === "RESPONSE";
-    entry.reply(success ? result.backendStatusCode! : result.outcome === "DENIED" ? 403 :
-      result.outcome === "TIMEOUT" ? 504 : 502, success);
+    entry.reply(success ? result.backendStatusCode! : result.outcome === "DENIED" ||
+      (entry.payload && result.outcome === "REDIRECT_BLOCKED") ? 403 :
+      result.outcome === "TIMEOUT" ? 504 : 502, success, result.fields);
     if (!success || index + 1 === plan.routes.length) {
       terminal = send(codec.encode(success
         ? { kind: "COMPLETE", requestCount: plan.routes.length } : { kind: "ABORT" }));

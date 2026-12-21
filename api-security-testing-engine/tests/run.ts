@@ -66,9 +66,15 @@ const acceptanceCases = ["TC-GR-25", "TC-GR-26"];
 const channel = "docker-channel";
 const channelCases = ["TC-CC-01", "TC-CC-02", "TC-CC-03", "TC-CC-04",
   "TC-CC-05", "TC-CC-06", "TC-CC-07"];
+const scenario = "postman-scenario";
+const newmanScenario = "newman-scenario";
 // Bộ kiểm tra công cụ chủ lab chỉ chạy tường minh trên Windows bằng token thường.
 const e2eCases = new Map([...offlineCases, ["lab-owner", ["TC-LO-01", "TC-LO-02", "TC-LO-03",
   "TC-LO-04", "TC-LO-05", "TC-LO-06", "TC-LO-07", "TC-LO-08", "TC-LO-09", "TC-LO-10", "TC-LO-11"]],
+  [scenario, ["TC-NS-01", "TC-NS-02", "TC-NS-03", "TC-NS-04", "TC-NS-05", "TC-NS-06",
+    "TC-NS-07", "TC-NS-08", "TC-NS-09", "TC-NS-10", "TC-NS-11", "TC-NS-12", "TC-NS-13", "TC-NS-14", "TC-NS-15"]],
+  [newmanScenario, ["TC-ND-01", "TC-ND-02", "TC-ND-03", "TC-ND-04", "TC-ND-05", "TC-ND-06",
+    "TC-ND-07", "TC-ND-08", "TC-ND-09"]],
   [lab, labCases], [transport, ["TC-LT-01"]], [channel, channelCases], [contract, contractChecks],
   [lifecycle, lifecycleChecks], [runtimeChannel, hostChecks], [runtimeRequest, requestChecks],
   [runtimeForwarding, forwardingChecks], [acceptance, acceptanceCases], [connector, connectorCases],
@@ -179,7 +185,8 @@ async function main() {
   const runtimeSuites = integrationGate ? gatewaySuites :
     [...gatewaySuites, acceptance, connector, receiver, newmanV2, transport].filter(name =>
       mode === "all" || mode === "docker" || selected.includes(name));
-  const network = full || e2e || useDocker || mode === "network" || runChannel || runtimeSuites.length > 0;
+  const scenarioDocker = mode === "all" || mode === "docker" || selected.includes(newmanScenario);
+  const network = full || e2e || useDocker || mode === "network" || runChannel || runtimeSuites.length > 0 || scenarioDocker;
   if (network || mode === "build") {
     await dockerProject("mock").verifyLocal().catch(() => {
       throw new Error("Cần Docker cục bộ và Compose hợp lệ");
@@ -193,7 +200,7 @@ async function main() {
   }
   let count = 0;
   for (const name of selected) {
-    if (name === channel || runtimeSuites.includes(name)) continue;
+    if (name === channel || name === newmanScenario || runtimeSuites.includes(name)) continue;
     if (!(full || useDocker) || !dockerSuites.includes(name)) count += run(name);
   }
   if (network) run("docker-isolation", ["--network-only"]);
@@ -211,10 +218,12 @@ async function main() {
   }
   if (mode === "all") check(count === 289, "Thiếu ca qua GĐ 10.7.2");
   if (runChannel) count += run(channel);
+  let extra = 0;
   if (mode === "local" || mode === "all") {
     check(count === (mode === "all" ? 296 : 273), "Thiếu baseline GĐ 10.7.3");
-    run(contract);
-    run(lab);
+    extra += run(contract);
+    extra += run(lab);
+    extra += run(scenario);
   }
   // Giữ tổng baseline riêng để không tính lại ca hỗ trợ TC-GR.
   let supporting = 0;
@@ -234,7 +243,9 @@ async function main() {
     }
   }
   if (supporting) console.log("PASS runtime Docker checks " + supporting + "/" + supporting);
-  if (count) console.log("PASS total " + count + "/" + count);
+  if (scenarioDocker) extra += run(newmanScenario);
+  const total = count + supporting + extra;
+  if (total) console.log("PASS total " + total + "/" + total);
 }
 
 main().catch(error => {

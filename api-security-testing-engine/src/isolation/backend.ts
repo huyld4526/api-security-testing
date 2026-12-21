@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { backendSocket, checkSandbox, deadline, paths } from "./contract.js";
 import { maxRequests, routeFingerprint } from "./plan.js";
+import { scenarioHeader } from "./scenario-wire.js";
 import { createEvidenceRecorder } from "./runtime-evidence.js";
 
 checkSandbox();
@@ -14,7 +15,25 @@ const observe = process.argv[2] === "runtime-mock" ? createEvidenceRecorder() : 
 const received: string[] = [];
 writeFileSync("/tmp/counts.json", JSON.stringify(fixture ? counts : received));
 function respond(req: http.IncomingMessage, res: http.ServerResponse) {
+  if (observe && req.headers[scenarioHeader]) {
+    const chunks: Buffer[] = [];
+    let bytes = 0;
+    req.on("error", () => res.destroy());
+    req.on("data", chunk => {
+      bytes += chunk.length;
+      if (bytes > 8192) return req.destroy();
+      chunks.push(chunk);
+    });
+    req.once("end", () => {
+      observe(req, Buffer.concat(chunks));
+      answer(req, res, true);
+    });
+    return;
+  }
   observe?.(req);
+  answer(req, res, false);
+}
+function answer(req: http.IncomingMessage, res: http.ServerResponse, scenario: boolean) {
   if (observe && received.length >= maxRequests) return res.destroy();
   const index = paths.indexOf(req.url ?? "");
   if (!fixture) {
@@ -32,7 +51,7 @@ function respond(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.url === "/api/forbidden") res.writeHead(403);
   if (req.url === "/api/drop") return res.destroy();
   if (req.url === "/api/slow") return;
-  res.end("mock");
+  res.end(scenario ? JSON.stringify({ id: 42, ok: res.statusCode < 400, method: req.method }) : "mock");
 }
 
 // Điểm kiểm chứng trực tiếp chỉ lắng nghe trong namespace mạng của mock.

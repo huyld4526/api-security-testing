@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Ngày 21/12/2026 · Nhánh feature/newman-engine · GĐ 10 trên nền `09b1213`. [G10.10 đạt với phiên R3](CRAPI-LAB-APPROVAL.md#kết-quả-phiên-r3). **G10.11 đạt 394/394. GĐ 10 hoàn thành trong phạm vi Local Lab đã duyệt.** [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Nhánh feature/newman-engine · **G11 đạt 418/418 trên mock và fixture Windows**. G10 đã nghiệm thu tại `5fcbca4` với 394/394 ca và [phiên R3](CRAPI-LAB-APPROVAL.md#kết-quả-phiên-r3). [Ma trận Postman](POSTMAN-FEATURE-MATRIX.md) · [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
 
 **Mốc lịch sử** · GĐ 9 đạt 230/230 và GĐ 10.2 đạt 236/236 trên mock. GĐ 10.5 đạt 250/250 cục bộ, dự kiến 266 ca đầy đủ. GĐ 10.6 đã chạy lại đủ 266 ca này cùng 13 ca mới. Các lượt chạy riêng không cộng lặp vào tổng.
 
@@ -28,10 +28,48 @@ Ngày 21/12/2026 · Nhánh feature/newman-engine · GĐ 10 trên nền `09b1213`
 - [x] 10.9 · Bằng chứng độc lập tại Receiver mock. TC-IE-01–02 đạt 2/2.
 - [x] 10.10 · Một GET /health qua Newman v2, Gateway và Connector Unix đến crapi-web cô lập. HTTP 200, assertion PASSED, bằng chứng độc lập MATCH và cleanup đạt.
 - [x] 10.11 · Dùng lại MATCH của R3. Typecheck, Build, Docker Build và 394/394 ca đạt, cleanup sạch.
-- [ ] 11.1–11.8 · Ma trận Postman, biến theo phiên, header, body, xác thực và dữ liệu giữa các bước.
-- [ ] 11.9–11.14 · Kịch bản có kiểm soát, assertion, bằng chứng runtime, chuẩn hóa, lọc và hồi quy.
-- [ ] 12.1–12.9 · Duyệt lab, đối chiếu Collection và Postman, quyền theo vai trò, dữ liệu và cleanup.
-- [ ] 12.10–12.12 · Thống nhất hợp đồng với Cặp 1, nghiệm thu tích hợp và bàn giao.
+- [x] 11.1 · Ma trận tính năng Postman đối chiếu đầu vào, plan, runtime v2, phạm vi hỗ trợ và tiêu chí kiểm tra trên mock.
+- [x] 11.2–11.8 · Biến theo phiên, Query Parameters, Dynamic API Path, method, header, body, xác thực và dữ liệu giữa các bước.
+- [x] 11.9–11.13 · Kịch bản có kiểm soát, assertion, bằng chứng runtime, chuẩn hóa và lọc.
+- [x] 11.14 · Nghiệm thu bảo mật, giới hạn tài nguyên, hồi quy và cleanup. Bảo toàn 394 ca và bổ sung 24 ca.
+- [ ] 12.1–12.9 · Duyệt Target và mạng, triển khai Connector HTTP/HTTPS qua TCP, kiểm tra quyền, bằng chứng phía nhận, đối chiếu Postman và cleanup.
+- [ ] 12.10–12.12 · Chốt với Cặp 1 và triển khai Execution API có phiên bản. Nghiệm thu Postman và Portal Backend gọi REST tới Backend được duyệt, bàn giao.
+
+### Cập nhật triển khai G11
+
+**Nghiệm thu ngày 21/12/2026, 10:46:19–11:25:42 UTC** · Typecheck, Build, Docker Build và Full Regression đạt. `npm run test:all` đạt **407/407**. `npm run test:suite -- lab-owner` bằng tài khoản Windows thường đạt **11/11**. Tổng **418/418**, 0 lỗi, 394 ca cũ và 24 ca mới. Các lần chạy chọn lọc trước đó không cộng lại.
+
+| Phạm vi | Kết quả thực tế |
+|---|---|
+| G0–G10 trong `test:all` | 383/383 gồm 296 ca gốc, 7 Runtime Contract, 7 Local Lab và 73 ca Docker runtime |
+| G11 trong `test:all` | [TC-NS-01–15](../tests/e2e/test-postman-scenario.ts) 15/15 ngoại tuyến và [TC-ND-01–09](../tests/e2e/test-newman-scenario.ts) 9/9 Docker |
+| Kiểm tra thành phần trong các bộ trên | Runtime Enforcement 20/20, Normalizer 32/32, Sanitizer 36/36, Execution API 34/34, Portal E2E 3/3 |
+| Bằng chứng riêng, không cộng vào tổng | Preflight 49/49 trên dữ liệu tổng hợp, Docker Isolation đạt, 5/5 assertion fixture G10, TC-GR 26/26 |
+| Cleanup | Trước và sau hồi quy đều còn 0 container, 0 volume và 0 network thử nghiệm `vnpt-g` |
+
+G11 chỉ có điểm vào nội bộ trên Docker mock. Giữ nguyên REST v1, Local Lab, Docker Isolation và thứ tự cấp quyền G10. Chưa triển khai G12. Không dùng Collection cá nhân, cấp vé hoặc gọi crAPI trong đợt này.
+
+- 11.14 · Đã đăng ký `postman-scenario` và `newman-scenario` trong `tests/run.ts`. Trước khi chạy toàn bộ, đã đạt 15/15 ngoại tuyến, 7/7 Docker rồi 2/2 Docker bổ sung. Hai ca bổ sung kiểm tra path động ngoài quyền và body cùng độ dài bị đổi.
+- 11.12 · Bổ sung NewmanScenarioResult, đối chiếu quan sát SDK với kết quả có chữ ký và tổng hợp assertion theo từng lượt.
+- 11.13 · Chỉ xuất kết quả qua Sanitizer hiện có, giữ INCOMPLETE nếu mâu thuẫn. Docker lần đầu 3/4 do Adapter đòi Content-Length ở DELETE không body. Sau khi kiểm tra đúng định dạng Newman này và giữ đối chiếu toàn bộ byte đến FIN, TC-ND-01 đạt.
+- 11.10 · Worker Newman chỉ sinh assertion từ mẫu cố định, kiểm tra tên, thứ tự, số liệu và lỗi SDK.
+- 11.11 · Gateway đợi FIN và xác minh nội dung trước chuyển tiếp, Connector kiểm tra lại, Backend ghi dấu nội dung độc lập.
+- 11.7 · Bearer cấp riêng từ Host, gắn với lượt đã duyệt, không nhận Authorization từ Collection.
+- 11.8 · Truyền có kiểm soát id, ok, method theo phiên, ràng buộc query và path cụ thể trong quyền mock.
+- 11.9 · Biên dịch điều kiện trước request theo cú pháp đóng. Không chuyển mã đầu vào cho Newman.
+- 11.5 · Hợp đồng mock cho năm method, path chính xác và query có thứ tự, giới hạn 16 cặp.
+- 11.6 · Schema header, JSON và text sau phân giải. So khớp byte sau FIN.
+- 11.2 · Dùng lại buildVariableMap, kiểm tra kiểu, độ dài, ưu tiên và tên biến được bảo vệ.
+- 11.3 · Biến phiên tách theo execution, giới hạn 128 khóa, xóa khi đóng.
+- 11.4 · Bốn biến động được phép, chốt giá trị theo lượt và kiểm tra từng segment.
+
+TC-ND-01 chạy 5 lượt Newman. Đã đối chiếu GET, POST, PUT, PATCH, DELETE tại Backend cùng 4 assertion đạt và 1 trượt theo chủ đích ở PATCH. HTTP 403 của DELETE được xác nhận là phản hồi Backend được phép. TC-ND-02–09 kiểm tra thu hồi quyền, query sai, script bị cấm, thay bản duyệt trong VERIFY, sai dấu nội dung ở receiver, redirect, path động sai và thay body cùng độ dài. TC-ND-09 dùng Host kiểm thử ký DENY sau khi so sánh dấu nội dung. Không coi kết quả ấy là bằng chứng về Target ngoài mock.
+
+### G11.1 · Ma trận tính năng Postman
+
+- [Ma trận](POSTMAN-FEATURE-MATRIX.md) ghi nhận 15 nhóm tính năng. Năm ví dụ query và path động là kỳ vọng cho mock, chưa triển khai. Số liệu Collection tham chiếu lấy từ kiểm kê tĩnh trong ROADMAP, không đọc lại dữ liệu cá nhân.
+- Typecheck và Build đạt. Sau khi sandbox gặp lỗi `uv_os_get_passwd` khi khởi động tsx, đã chạy bằng token thường trên fixture tổng hợp. Năm suite ngoại tuyến đạt **71/71** gồm `postman-validation` 21/21, `variable-resolver` 14/14, `input-integration` 12/12, `scope-policy-validator` 11/11 và `execution-plan` 13/13. Các ca này thuộc mốc G10, không cộng thêm vào 394.
+- Chỉ cập nhật tài liệu. Không đổi hợp đồng thực thi, không mở mạng, không chạy Docker, Local Lab hay Full Regression. G12 mới được chốt phạm vi. Thiết kế mạng và hợp đồng API có phiên bản còn cần duyệt trước khi tích hợp.
 
 ### Nghiệm thu G10.10 và G10.11 ngày 21/12/2026
 

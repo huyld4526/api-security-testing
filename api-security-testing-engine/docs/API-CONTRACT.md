@@ -2,6 +2,8 @@
 
 Giai đoạn 9 kiểm thử hợp đồng GĐ 8 với hai tiến trình tin cậy trên cùng máy, chạy với Docker Linux và Backend mock. Đây là đề xuất bàn giao cho Cặp 1. Chưa thống nhất cơ chế cấp quyền Web Portal thật.
 
+**G11 giữ nguyên hợp đồng này.** [Kịch bản nhiều bước](POSTMAN-FEATURE-MATRIX.md) chỉ dùng nội bộ trên Docker mock. `POST /api/executions` vẫn chạy lô tĩnh v1. Không gửi Scenario Grant, Target, Scope, thông tin xác thực Backend hoặc tùy chọn kích hoạt v2 tới endpoint này. Token ở tầng HTTP xác thực bên gọi Engine. Hợp đồng chạy Backend thật thuộc G12.
+
 ## Điểm vào
 
 **Ranh giới tích hợp** · Backend Portal chỉ dùng REST, theo input, output và mã lỗi dưới đây. Lệnh vận hành Local Lab, tệp duyệt Windows, socket, Docker và log phía nhận đều thuộc nội bộ Engine hoặc chủ lab. Cặp 1 không gọi CLI và không truyền quyền qua request. `POST /api/executions` vẫn chỉ hỗ trợ mock. Hồ sơ Local Lab không mở thêm target, route, trường dữ liệu hay chế độ chạy qua API.

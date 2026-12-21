@@ -7,6 +7,24 @@ import {
 import { observationSchema } from "../types/newman.types.js";
 import { strictBoundedJson } from "../validators/input-limits.js";
 
+// G11 imports only the ordered methods, never the plan or payload. A
+// terminal error may stop the batch early, a successful run never may.
+export function sanitizeScenarioResult(value: unknown, methods: readonly string[]) {
+  const result = sanitizeResult(value);
+  if (!result || methods.length === 0 || methods.length > maxRequests ||
+      result.requests.length > methods.length ||
+      (result.status === "COMPLETED" && result.requests.length !== methods.length)) return null;
+  for (const [index, row] of result.requests.entries()) {
+    if (row.method !== methods[index] || row.assertions.length > 16 ||
+        (row.status !== "COMPLETED" && (row.assertions.length || index !== result.requests.length - 1)) ||
+        (row.status === "COMPLETED" && (row.scope?.decision !== "ALLOWED" ||
+          row.scope.backendStatusCode == null || (row.scope.backendStatusCode >= 300 && row.scope.backendStatusCode < 400)))) {
+      return null;
+    }
+  }
+  return result;
+}
+
 export const MAX_RESULT_BYTES = 128 * 1024;
 export const MAX_RESULT_ASSERTIONS = 4096;
 const count = z.number().int().nonnegative();

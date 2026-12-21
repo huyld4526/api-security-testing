@@ -2,6 +2,7 @@ import newman, { type NewmanRunSummary } from "newman";
 import { z } from "zod";
 import { SESSION_HEADER } from "../gateways/scope.gateway.js";
 import { withNewmanAdapter } from "./newman-v2-adapter.js";
+import { scenarioJob, scenarioResponse, type AssertionRule } from "./scenario-wire.js";
 import { limits, readMessage } from "./plan.js";
 import { runtimeRouteV2 } from "./runtime-contract.js";
 import { localLab } from "./lab-profile.js";
@@ -9,14 +10,24 @@ import { verifyIsolation } from "./verify-runner.js";
 
 const job = z.strictObject({
   route: runtimeRouteV2,
+  scenario: scenarioJob.optional(),
   timeoutMs: z.int().positive().max(limits.request),
 });
 const assertionName = "Expected status 200";
 
-// Mỗi worker chỉ chạy một item. Không nhận Collection, script, auth,
-// biến, header hoặc body từ stdin. Host giữ thứ tự và deadline của cả lô.
+// Only engine templates reach Newman. No uploaded code, labels or response
+// values are used as source. Rules contain only bounded integers, booleans
+// and closed enums validated again inside this worker.
+function assertionScript(rule: AssertionRule, index: number) {
+  const read = rule.field === "status" ? "pm.response.code" :
+    "(pm.response.text() ? pm.response.json()." + rule.field + " : null)";
+  return 'pm.test("Rule ' + index + '", function () { pm.expect(' + read +
+    ').to.eql(' + JSON.stringify(rule.expected) + '); });';
+}
+
 async function main() {
-  const { route, timeoutMs } = job.parse(await readMessage());
+  const { route, timeoutMs, scenario } = job.parse(await readMessage());
+  if (("scenario" in route) !== !!scenario) throw new Error("PROFILE_MISMATCH");
   const end = performance.now() + timeoutMs;
   const watchdog = setTimeout(() => process.exit(1), timeoutMs);
   const remaining = () => {
@@ -28,14 +39,16 @@ async function main() {
     await verifyIsolation();
     const { status, result } = await withNewmanAdapter(route, remaining(), (url, agent) =>
       new Promise<NewmanRunSummary>((resolve, reject) => {
+        const payload = scenario?.payload;
+        const headers = Object.entries(payload?.headers ?? {}).map(([key, value]) => ({ key, value }));
+        const scripts = scenario ? scenario.assertions.map(assertionScript) :
+          ['pm.test("Expected status 200", function () { pm.response.to.have.status(200); });'];
         const item = {
-          id: route.requestKey, name: "Controlled GET",
+          id: route.requestKey, name: "Controlled request",
           request: { method: route.method, url, header: [
-            { key: "Connection", value: "close" }, { key: SESSION_HEADER, value: route.requestKey },
-          ] },
-          event: [{ listen: "test", script: { type: "text/javascript", exec: [
-            'pm.test("Expected status 200", function () { pm.response.to.have.status(200); });',
-          ] } }],
+            { key: "Connection", value: "close" }, { key: SESSION_HEADER, value: route.requestKey }, ...headers,
+          ], ...(payload?.body ? { body: { mode: "raw", raw: payload.body } } : {}) },
+          event: scripts.length ? [{ listen: "test", script: { type: "text/javascript", exec: scripts } }] : [],
         };
         const ms = remaining();
         newman.run({
@@ -49,9 +62,28 @@ async function main() {
             reject(new Error("NEWMAN_FAILED"));
           } else resolve(summary);
         });
-      }));
+      }), scenario?.payload);
     const { executions, stats, failures } = result.run;
     const { response, assertions } = executions[0];
+    if (scenario) {
+      const checks = assertions ?? [];
+      if (executions.length !== 1 || response?.code !== status || stats.requests.total !== 1 ||
+          stats.requests.failed || stats.requests.pending || checks.length !== scenario.assertions.length ||
+          stats.assertions.total !== checks.length || stats.assertions.pending) throw new Error("INCOMPLETE");
+      const states = checks.map((a, i) => {
+        if (a.assertion !== "Rule " + i || a.skipped !== false ||
+            (a.error && a.error.name !== "AssertionError")) throw new Error("INCOMPLETE");
+        return a.error ? "FAILED" : "PASSED";
+      });
+      const failed = states.filter(s => s === "FAILED").length;
+      if (stats.assertions.failed !== failed || failures.length !== failed ||
+          failures.some(f => f.error?.name !== "AssertionError")) throw new Error("INCOMPLETE");
+      const fields = response.stream?.length ? scenarioResponse.parse(JSON.parse(response.stream.toString())) : null;
+      remaining();
+      process.stdout.write(JSON.stringify({ index: route.index, statusCode: status,
+        responseTime: z.number().nonnegative().max(timeoutMs).parse(response.responseTime), fields, assertions: states }));
+      return;
+    }
     const failed = status === 200 ? 0 : 1;
     if (executions.length !== 1 || response?.code !== status || response.stream?.length !== 0 ||
         stats.requests.total !== 1 || stats.requests.pending !== 0 || stats.requests.failed !== 0 ||

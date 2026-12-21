@@ -1,6 +1,22 @@
 import { z } from "zod";
 import type { GatewayEvent } from "./gateway.types.js";
 
+// Separate from the static G10 report. Only host-verified observations,
+// never Newman SDK objects, assertion labels, response data or credentials.
+export const scenarioExecution = z.strictObject({
+  index: z.int().nonnegative(), method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
+  outcome: z.enum(["RESPONSE", "DENIED", "REDIRECT_BLOCKED", "UPSTREAM_ERROR", "TIMEOUT"]),
+  statusCode: z.int().min(200).max(599), backendStatusCode: z.int().min(200).max(599).nullable(),
+  responseTime: z.number().finite().nonnegative(), expectedAssertions: z.int().min(0).max(16),
+  assertions: z.array(z.enum(["PASSED", "FAILED"])).max(16),
+});
+export type ScenarioExecution = z.infer<typeof scenarioExecution>;
+export interface NewmanScenarioResult {
+  duration: number;
+  planned: number;
+  executions: ScenarioExecution[];
+}
+
 // Hợp đồng riêng cho Newman. Không chứa URL, nội dung request hay mã dùng một lần.
 export const observationSchema = z.strictObject({
   requestIndex: z.number().int().nonnegative(),
