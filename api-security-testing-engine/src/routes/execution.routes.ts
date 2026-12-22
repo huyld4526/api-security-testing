@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import express, { type ErrorRequestHandler, type RequestHandler } from "express";
 import { executionController, sendExecutionError } from "../controllers/execution.controller.js";
+import type { ApprovalDirectory } from "../services/tcp-approval.js";
 import type { ExecutionService } from "../services/execution.service.js";
 import { MAX_INPUT_BYTES } from "../validators/input-limits.js";
 
@@ -42,11 +43,11 @@ const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
   }
 };
 
-export function executionRoutes(service: ExecutionService, token?: string) {
+export function executionRoutes(service: ExecutionService, token?: string, directory?: ApprovalDirectory) {
   const router = express.Router();
   router.use(localAccess(token));
   router.post("/", express.json({ limit: MAX_INPUT_BYTES, inflate: false, strict: true }),
-    executionController(service));
+    executionController(service, directory));
   router.use((_req, res) => sendExecutionError(res, "INVALID_REQUEST"));
   router.use(handleError);
   return router;

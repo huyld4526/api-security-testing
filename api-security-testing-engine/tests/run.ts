@@ -68,6 +68,8 @@ const channelCases = ["TC-CC-01", "TC-CC-02", "TC-CC-03", "TC-CC-04",
   "TC-CC-05", "TC-CC-06", "TC-CC-07"];
 const scenario = "postman-scenario";
 const newmanScenario = "newman-scenario";
+const v2Approval = "target-v2";
+const v2Docker = "execution-v2";
 // Bộ kiểm tra công cụ chủ lab chỉ chạy tường minh trên Windows bằng token thường.
 const e2eCases = new Map([...offlineCases, ["lab-owner", ["TC-LO-01", "TC-LO-02", "TC-LO-03",
   "TC-LO-04", "TC-LO-05", "TC-LO-06", "TC-LO-07", "TC-LO-08", "TC-LO-09", "TC-LO-10", "TC-LO-11"]],
@@ -75,6 +77,10 @@ const e2eCases = new Map([...offlineCases, ["lab-owner", ["TC-LO-01", "TC-LO-02"
     "TC-NS-07", "TC-NS-08", "TC-NS-09", "TC-NS-10", "TC-NS-11", "TC-NS-12", "TC-NS-13", "TC-NS-14", "TC-NS-15"]],
   [newmanScenario, ["TC-ND-01", "TC-ND-02", "TC-ND-03", "TC-ND-04", "TC-ND-05", "TC-ND-06",
     "TC-ND-07", "TC-ND-08", "TC-ND-09"]],
+  [v2Approval, ["TC-VA-01", "TC-VA-02", "TC-VA-03", "TC-VA-04", "TC-VA-05", "TC-VA-06",
+    "TC-VA-07", "TC-VA-08", "TC-VA-09", "TC-VA-10", "TC-VA-11"]],
+  [v2Docker, ["TC-TC-01", "TC-TC-02", "TC-TC-03", "TC-TC-04", "TC-TC-05",
+    "TC-TC-06", "TC-TC-07", "TC-TC-08", "TC-TC-09", "TC-TC-10"]],
   [lab, labCases], [transport, ["TC-LT-01"]], [channel, channelCases], [contract, contractChecks],
   [lifecycle, lifecycleChecks], [runtimeChannel, hostChecks], [runtimeRequest, requestChecks],
   [runtimeForwarding, forwardingChecks], [acceptance, acceptanceCases], [connector, connectorCases],
@@ -186,7 +192,8 @@ async function main() {
     [...gatewaySuites, acceptance, connector, receiver, newmanV2, transport].filter(name =>
       mode === "all" || mode === "docker" || selected.includes(name));
   const scenarioDocker = mode === "all" || mode === "docker" || selected.includes(newmanScenario);
-  const network = full || e2e || useDocker || mode === "network" || runChannel || runtimeSuites.length > 0 || scenarioDocker;
+  const tcpDocker = mode === "all" || mode === "docker" || selected.includes(v2Docker);
+  const network = full || e2e || useDocker || mode === "network" || runChannel || runtimeSuites.length > 0 || scenarioDocker || tcpDocker;
   if (network || mode === "build") {
     await dockerProject("mock").verifyLocal().catch(() => {
       throw new Error("Cần Docker cục bộ và Compose hợp lệ");
@@ -200,7 +207,7 @@ async function main() {
   }
   let count = 0;
   for (const name of selected) {
-    if (name === channel || name === newmanScenario || runtimeSuites.includes(name)) continue;
+    if (name === channel || name === newmanScenario || name === v2Docker || runtimeSuites.includes(name)) continue;
     if (!(full || useDocker) || !dockerSuites.includes(name)) count += run(name);
   }
   if (network) run("docker-isolation", ["--network-only"]);
@@ -244,6 +251,9 @@ async function main() {
   }
   if (supporting) console.log("PASS runtime Docker checks " + supporting + "/" + supporting);
   if (scenarioDocker) extra += run(newmanScenario);
+  if (mode === "all") check(count + supporting + extra === 407, "Thiếu ca qua G11");
+  if (mode === "local" || mode === "all") extra += run(v2Approval);
+  if (tcpDocker) extra += run(v2Docker);
   const total = count + supporting + extra;
   if (total) console.log("PASS total " + total + "/" + total);
 }

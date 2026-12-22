@@ -1,4 +1,5 @@
 import type { RequestHandler, Response } from "express";
+import type { ApprovalDirectory } from "../services/tcp-approval.js";
 import type { ExecutionErrorCode, ExecutionService } from "../services/execution.service.js";
 
 type HttpErrorCode = "LOCAL_ONLY" | "API_DISABLED" | "UNAUTHORIZED" | "METHOD_NOT_ALLOWED"
@@ -19,16 +20,21 @@ export function sendExecutionError(
   res.status(errorStatus[code]).json({ error: { code, executionId } });
 }
 
-export function executionController(service: ExecutionService): RequestHandler {
+export function executionController(service: ExecutionService, directory?: ApprovalDirectory): RequestHandler {
   return async (req, res) => {
     if (req.aborted || res.destroyed) return;
     if (req.body === undefined) return sendExecutionError(res, "INVALID_REQUEST");
     // Không buộc vòng đời phiên Docker vào vòng đời socket HTTP.
-    const outcome = await service.execute(req.body);
+    const controller = new AbortController();
+    if (directory) res.once("close", () => controller.abort());
+    const outcome = directory ? await service.execute(req.body, directory, controller.signal)
+      : await service.execute(req.body);
     if (res.destroyed || res.headersSent) return;
     if ("error" in outcome) {
       return sendExecutionError(res, outcome.error.code, outcome.error.executionId);
     }
-    res.status(200).json({ result: outcome.result });
+    if (directory && !outcome.evidence) return sendExecutionError(res, "RESULT_REJECTED");
+    res.status(200).json(directory ? { result: outcome.result, evidenceStatus: outcome.evidence }
+      : { result: outcome.result });
   };
 }

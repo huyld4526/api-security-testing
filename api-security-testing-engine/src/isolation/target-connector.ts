@@ -1,5 +1,5 @@
 import { lstatSync } from "node:fs";
-import { contentProof, scenarioHeader, scenarioResponse, type ScenarioPayload } from "./scenario-wire.js";
+import { contentProof, scenarioHeader, scenarioResponse, tcpFields, type ScenarioPayload } from "./scenario-wire.js";
 import { localLab } from "./lab-profile.js";
 import { request } from "node:http";
 import { backendSocket, origin } from "./contract.js";
@@ -19,13 +19,17 @@ export function openMockTargetConnector(codec: RuntimeCodecV2, signal: AbortSign
   return openUnixConnector(codec, signal, origin, backendSocket);
 }
 
+export function openTcpTargetConnector(codec: RuntimeCodecV2, signal: AbortSignal, expected: string) {
+  return openUnixConnector(codec, signal, expected, backendSocket, true);
+}
+
 export function openLabTargetConnector(codec: RuntimeCodecV2, signal: AbortSignal) {
   return openUnixConnector(codec, signal, localLab.origin, localLab.transport.socketPath);
 }
 
 // Chỉ các profile nội bộ cung cấp transport. Không dùng socketPath từ frame.
 function openUnixConnector(codec: RuntimeCodecV2, signal: AbortSignal,
-  expected: typeof origin | typeof localLab.origin, socketPath: string) {
+  expected: string, socketPath: string, tcp = false) {
   const instance = receiver(socketPath);
   return (decision: RuntimeDecisionV2, deadline: number, payload?: ScenarioPayload) => {
     const dispatch = takeDispatch(codec, decision, expected);
@@ -36,11 +40,12 @@ function openUnixConnector(codec: RuntimeCodecV2, signal: AbortSignal,
         decision.decision !== "ALLOW" || route.index !== decision.index ||
         route.requestKey !== decision.requestKey || route.origin !== expected ||
         (expected === localLab.origin && (route.index !== 0 || route.path !== localLab.path)) ||
-        ("scenario" in route ? expected !== origin || !payload || !dispatch.content ||
+        ("scenario" in route ? ("tcp" in route) !== tcp || (!tcp && expected !== origin) || !payload || !dispatch.content ||
           contentProof(record.evidenceId, route.method, route.path + route.query, payload) !== dispatch.content :
           !!payload || route.method !== "GET" || route.query !== "")) throw new Error("DISPATCH_DENIED");
     const headers: Record<string, string> = { host: new URL(expected).host, connection: "close" };
-    if (expected === origin) headers[evidenceHeader] = record.evidenceId;
+    if (tcp) headers["x-engine-until"] = String(Date.now() + ms);
+    if (tcp || expected === origin) headers[evidenceHeader] = record.evidenceId;
     if (payload) {
       Object.assign(headers, payload.headers);
       headers[scenarioHeader] = "1";
@@ -63,8 +68,8 @@ function forward(socketPath: string, path: string, headers: Record<string, strin
       clearTimeout(timer);
       if (payload && outcome === "RESPONSE") {
         try {
-          const fields = scenarioResponse.parse(JSON.parse(data));
-          if (JSON.stringify(fields) !== data || fields.method !== method) throw new Error();
+          const fields = (headers["x-engine-until"] ? tcpFields : scenarioResponse).parse(JSON.parse(data));
+          if (JSON.stringify(fields) !== data || (fields.method !== undefined && fields.method !== method)) throw new Error();
           resolve({ outcome, backendStatusCode, fields });
         } catch { resolve({ outcome: "UPSTREAM_ERROR", backendStatusCode: null }); }
       } else resolve({ outcome, backendStatusCode });

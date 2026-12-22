@@ -22,12 +22,13 @@ function claimRuntime() {
   if (!/^[1-9][0-9]*$/.test(pid)) throw new Error("RUNTIME_OWNER");
   const cmd = readFileSync("/proc/" + pid + "/cmdline", "utf8");
   const lab = cmd === "node\0dist/isolation/gateway.js\0runtime-lab\0";
-  if ((!lab && cmd !== "node\0dist/isolation/gateway.js\0runtime-mock\0") ||
+  const tcp = cmd === "node\0dist/isolation/gateway.js\0runtime-tcp\0";
+  if ((!tcp && !lab && cmd !== "node\0dist/isolation/gateway.js\0runtime-mock\0") ||
       readFileSync(manifest, "utf8") !== "[]" ||
       lstatSync(edgeSocket, { throwIfNoEntry: false })) {
     throw new Error("RUNTIME_OWNER");
   }
-  return lab ? "lab" : "mock";
+  return tcp ? "tcp" : lab ? "lab" : "mock";
 }
 
 async function run() {

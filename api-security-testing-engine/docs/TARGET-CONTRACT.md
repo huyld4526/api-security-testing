@@ -6,6 +6,8 @@
 
 [Hợp đồng kịch bản G11](#g11--kịch-bản-postman-trên-docker-mock) chỉ áp dụng cho chế độ `CONTROLLED_SCENARIO` trong Docker mock. Mọi giới hạn của G10 vẫn áp dụng cho các đường thực thi cũ.
 
+[Target TCP G12](#g12--target-tcp-đã-duyệt) sử dụng `CONTROLLED_TCP` riêng. Chỉ mở cho Backend Docker cô lập đã xác minh. [API v2](API-CONTRACT.md#execution-api-v2) tiếp nhận tham chiếu cùng đầu vào đã duyệt.
+
 ## 1. Ai quyết định điều gì?
 
 | Bên | Dữ liệu và trách nhiệm | Giới hạn |
@@ -1006,3 +1008,81 @@ sequenceDiagram
 **Kết quả.** Đối chiếu `REQUEST_RESULT.fields` với phản hồi mà Newman đọc được, kiểm tra từng assertion theo thứ tự, chỉ nhận `id`, `ok` và `method`. Lượt bị Gateway chặn không sinh kết quả assertion của Backend. `COMPLETED` vẫn có thể chứa assertion `FAILED`. `FAILED` có thể kết thúc lô trước hạn do chặn hoặc lỗi. `INCOMPLETE` dùng khi không đối chiếu đủ bằng chứng. [Sanitizer](../src/sanitizers/result.sanitizer.ts) kiểm tra thêm chuỗi method và độ dài theo plan. Nếu trả `null`, không xuất báo cáo.
 
 Xem [giới hạn và cú pháp G11](POSTMAN-FEATURE-MATRIX.md), [ca ngoại tuyến](../tests/e2e/test-postman-scenario.ts) và [ca Docker](../tests/e2e/test-newman-scenario.ts).
+
+## G12 · Target TCP đã duyệt
+
+### Phân quyền
+
+- **Bên gọi** chỉ gửi định danh, Base URL, Collection, Environment và tham chiếu Scope. Token dịch vụ xác thực một chủ thể đã cấu hình trên Host. Không cho client chọn chủ thể bằng body hoặc header bổ sung.
+- **Chủ môi trường** xác minh quyền, Project, tài khoản thử, phiên bản Target, tập hành động, dữ liệu có thể phục hồi, quyền dùng Bearer, điểm nhận bằng chứng, thời hạn và hạn mức. Phê duyệt trên một nguồn khác với HTTP request. Bản duyệt bao gồm cả mẫu, thứ tự từng bước và giá trị query cuối cùng. Khi đổi địa chỉ, container, pin, CA hoặc template, phải ghi nhận lại các revision và duyệt lại trước khi chạy.
+- **Host** đọc [ApprovalDirectory](../src/services/tcp-approval.ts). Adapter mặc định đọc một tệp JSON tại đường dẫn tuyệt đối ngoài repository. Tệp do bên quản trị cấp và bảo vệ bằng quyền hệ điều hành. Hạn chế ghi tệp và thư mục cha cho bên cấp quyền, cấp quyền đọc cho tài khoản Engine. Không đặt trong thư mục upload của Portal. Đây là ranh giới tin cậy vận hành. Engine không ký, tạo, sửa, kiểm tra ACL hay chống rollback hồ sơ thay cho quản trị viên.
+- **Engine** tra một bản duyệt duy nhất cho chủ thể, Target và Scope. Từ chối bản mâu thuẫn hoặc sai revision. So khớp Base URL, digest và toàn bộ bản duyệt khi chạy. Thiếu quyền, thay đổi bản duyệt, sai hạn mức hoặc mất nguồn đều không cấp lượt mới. Để thu hồi, gỡ bản ghi và công bố nguyên tử tệp mới. Không gửi lệnh thu hồi từ Collection. Tích hợp Portal sau này có thể cung cấp adapter đọc snapshot tin cậy thay thế.
+
+### Điều kiện mạng
+
+Profile hiện tại dành cho Backend Docker cục bộ do chủ môi trường vận hành. Không cấp phép tới địa chỉ bất kỳ trên LAN hoặc Internet. Mỗi Target có một container riêng với `--network none`, không privileged, không thêm capability, không publish cổng, không restart. Chạy dịch vụ trên đúng một listener TCP IPv4 `127.0.0.1` trong container đó. Khai báo ánh xạ cố định, ví dụ `--add-host backend.test:127.0.0.1`. Dùng tên DNS nhiều nhãn hợp lệ trong Base URL. Không nhận IP literal, localhost, Docker Host hoặc metadata. IP trong hồ sơ là loopback của Target, không phải máy chạy Engine.
+
+[Compose TCP](../compose.tcp.yaml) được ghép riêng cho phiên v2. Service `backend` của project tạm đóng vai trò **Connector**, dùng `network_mode: container:<id đã duyệt>`. Backend thật có PID, filesystem và biên nhận riêng bên ngoài project đó. Không mount Docker socket, không chia sẻ volume với Target. Runner chỉ có socket tới Gateway. Gateway không có mạng tới Target. Không thêm quyền egress cho hai container này.
+
+1. Kiểm tra Docker cục bộ, ID container đủ 64 ký tự, thời điểm khởi động và cấu hình mạng trước khi chạy Compose. Sau khi khởi động kiểm tra lại container và tài nguyên. Target phải còn cùng instance.
+2. [Probe](../src/isolation/tcp-provision.ts) kiểm tra namespace, quyền Linux và kết nối thực. Runner và Gateway không kết nối được tới cổng Target. Connector xác nhận chỉ có đúng một listener được duyệt, cổng khác không kết nối được và không có route IP ngoài namespace. Không dùng HTTP để kiểm tra sẵn sàng. Chỉ ghi pin vào tmpfs Connector một lần.
+3. Phiên HMAC v2 ràng buộc `network`, Policy, digest, query và từng route TCP. Kích hoạt bằng `CONTROLLED_TCP`. Adapter, Gateway và Host kiểm tra method, origin, path, query, header, body, FIN, thứ tự, nonce và hạn quyền như G11. Sau ALLOW dùng một lần, Gateway mới chuyển sang socket Connector cố định.
+4. [Connector](../src/isolation/tcp-connector.ts) đối chiếu Host, framing, hạn còn lại và ID từng lượt. Mỗi lần gửi phải có đúng một kết quả phân giải IPv4 trùng pin và đúng một listener trước kết nối. Dùng địa chỉ số đã ghim để mở socket, kiểm tra lại địa chỉ và cổng peer trước khi gửi HTTP. HTTPS dùng SNI và kiểm tra chứng thư cho hostname gốc, TLS từ 1.2, CA hệ thống của Node hoặc CA công khai đã ghim. Không retry, redirect hoặc fallback. Nếu cài CA riêng, không đặt private key trong hồ sơ.
+5. Giới hạn header nhận 16 KiB, body nhận 64 KiB và timeout theo ngân sách còn lại của Gateway. Chỉ trích `id`, `ok`, `method` đúng kiểu. Phản hồi không có trường phù hợp chỉ dùng được cho kiểm tra status. Không trả Location, header hay nội dung phản hồi gốc.
+
+### Dữ liệu cấp quyền ngoài repository
+
+Tệp quản trị là mảng tối đa 128 bản ghi, tổng dung lượng tối đa 2 MiB. Ví dụ dưới đây tương ứng với [mẫu một GET](API-CONTRACT.md#execution-api-v2). Các giá trị giữa dấu `< >` cố ý không hợp lệ. Chủ môi trường phải cung cấp định danh container thật, hạn UTC đã duyệt, chứng thư phù hợp và digest tính từ đúng tệp request. Không dùng hồ sơ mẫu làm quyền.
+
+```json
+[
+  {
+    "target": { "projectId": "project-001", "targetId": "service-a", "targetRevision": "1", "baseUrl": "https://backend.test:18443" },
+    "scope": {
+      "projectId": "project-001", "targetId": "service-a", "targetRevision": "1", "baseUrl": "https://backend.test:18443",
+      "scopeId": "read-one", "scopeRevision": "1", "status": "APPROVED",
+      "validFrom": "<UTC-yyyy-MM-ddTHH:mm:ss.sssZ>", "expiresAt": "<UTC-yyyy-MM-ddTHH:mm:ss.sssZ>",
+      "routes": [{ "method": "GET", "path": "/api/first" }]
+    },
+    "grant": {
+      "subjectId": "portal-service", "projectId": "project-001", "targetId": "service-a", "targetRevision": "1",
+      "scopeId": "read-one", "scopeRevision": "1",
+      "validFrom": "<UTC-yyyy-MM-ddTHH:mm:ss.sssZ>", "expiresAt": "<UTC-yyyy-MM-ddTHH:mm:ss.sssZ>",
+      "limits": { "maxRequests": 1, "requestTimeoutMs": 10000, "executionTimeoutMs": 25000 }
+    },
+    "steps": [{ "method": "GET", "path": "/api/first", "query": "", "bearer": false }],
+    "network": {
+      "pin": { "baseUrl": "https://backend.test:18443", "port": 18443, "address": "127.0.0.1", "ca": "<PEM công khai của CA>" },
+      "containerId": "<64 ký tự hex thường>", "evidence": "DOCKER_V1"
+    },
+    "inputDigest": "<SHA-256 của input đã duyệt>"
+  }
+]
+```
+
+Khi dùng CA mặc định hoặc HTTP, bỏ trường `ca`. Nếu một bước dùng `bearer: true`, Host cần trường `token` riêng ở cấp bản ghi. Chỉ dùng tài khoản thử, giữ bí mật của Backend ngoài Git, Postman và log. Dữ liệu demo chỉ có token tổng hợp. Không dùng HTTP cho bí mật thật. Hạn mức tối đa 256 lượt, 10 giây/lượt và 90 giây/phiên. Cả Grant và Scope phải còn đủ thời gian khi lập plan.
+
+Chủ môi trường kiểm tra nội dung request, tính digest bằng `npm run digest:v2 -- "D:/approved/request.json"` sau Build. Lệnh chỉ tính dấu đối chiếu, không cấp quyền. Giá trị là SHA-256 của JSON chuẩn gồm Collection, Environment và ScopeReference đủ năm định danh. Base URL được đối chiếu độc lập với Target, Scope và pin. Không tự động tính quyền từ body vừa nhận.
+
+Tài khoản Engine dùng Git Bash, sau khi quản trị viên đã công bố hồ sơ và cấu hình token bằng kênh riêng.
+
+```bash
+export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
+export ENGINE_APPROVAL_FILE='D:/approved/engine-v2.json'
+export ENGINE_V2_SUBJECT='portal-service'
+read -r -s -p "Engine v2 token " ENGINE_V2_EXECUTION_TOKEN
+printf '\n'
+export ENGINE_V2_EXECUTION_TOKEN
+npm start
+unset ENGINE_V2_EXECUTION_TOKEN ENGINE_V2_SUBJECT ENGINE_APPROVAL_FILE
+```
+
+### Bằng chứng phía nhận
+
+`DOCKER_V1` yêu cầu Target cung cấp bản ghi từ chính HTTP handler và cho phép Host đọc qua Docker cục bộ. Xem [Backend tham chiếu](../src/isolation/demo-receiver.ts), [recorder](../src/isolation/runtime-evidence.ts) và [đối chiếu](../src/services/tcp-receiver.ts). Chỉ truyền định danh đối chiếu, không truyền khóa phiên. Target dùng header kỹ thuật `x-engine-evidence-id` và `x-engine-scenario` cùng byte thực nhận để tạo dấu nội dung. Không ghi header nghiệp vụ, token, URL hoặc body vào biên nhận.
+
+- `/tmp/runtime-evidence.json` có `instanceId`, `overflow` và `entries` gồm `evidenceId`, `fingerprint`, `content`. `/tmp/counts.json` ghi chuỗi fingerprint. Đầu đọc yêu cầu JSON đúng schema, định dạng gọn của recorder và ID không lặp.
+- Host đọc trước và sau phiên, đối chiếu instance, bộ đếm, toàn bộ tiền tố cũ và từng bản ghi phát sinh. Chỉ rõ sự khác biệt giữa `NO_REQUESTS`, `MATCH`, `MISMATCH` và `UNAVAILABLE`. Mất, sai hoặc không hỗ trợ bằng chứng không được coi là thành công. Bộ ghi tham chiếu giới hạn 256 biên nhận trên mỗi instance.
+- Nếu Backend không triển khai biên nhận, chọn `UNAVAILABLE` có chủ đích. Một request đã được duyệt vẫn có thể có tác động. Kết quả là `INCOMPLETE`, không tự chạy lại. Chỉ kiểm thử dữ liệu có thể phục hồi. Connector không tự tạo biên nhận thay cho Target.
+
+Phạm vi tin cậy gồm chủ hệ thống, Host, Docker daemon, image và bộ ghi bên nhận. Kết quả không chứng minh an toàn khi các thành phần này bị chiếm quyền. Chủ Target giữ trách nhiệm dừng Backend của họ. Engine chỉ dọn project phiên. Demo tự dọn hai container tạm do demo tạo.

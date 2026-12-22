@@ -3,7 +3,9 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child
 import { randomUUID } from "node:crypto";
 import { RunnerError } from "../types/newman.types.js";
 
-type ChannelMode = "mock" | "runtime-mock" | "runtime-lab";
+type ChannelMode = "mock" | "runtime-mock" | "runtime-lab" | "runtime-tcp";
+const receivers = new WeakMap<object, string>();
+export function tcpReceiver(tools: DockerProject) { return receivers.get(tools); }
 const labs = new WeakSet<object>();
 export function isLabProject(tools: DockerProject) { return labs.has(tools); }
 const channels = new WeakMap<object, (id: string, mode: ChannelMode) => ChildProcessWithoutNullStreams>();
@@ -14,12 +16,15 @@ export function spawnGatewayPeer(tools: DockerProject, id: string, mode: Channel
   return open(id, mode);
 }
 
-export function dockerProject(mode: "fixture" | "engine" | "mock" | "runtime-mock" | "runtime-lab") {
+export function dockerProject(mode: "fixture" | "engine" | ChannelMode, receiverId?: string) {
+  assert(mode === "runtime-tcp" ? receiverId && /^[a-f0-9]{64}$/.test(receiverId) : !receiverId);
   const project = (mode === "fixture" ? "vnpt-g4-" : "vnpt-g5-") + randomUUID();
   const env = {
     ...process.env,
     COMPOSE_DISABLE_ENV_FILE: "1",
     ENGINE_GATEWAY_MODE: mode,
+    ENGINE_TCP_RECEIVER: receiverId ?? "",
+    ENGINE_V2_EXECUTION_TOKEN: "", ENGINE_APPROVAL_FILE: "", ENGINE_LOCAL_EXECUTION_TOKEN: "",
   };
 
   function docker(args: string[], input?: string, timeout = 60000): Promise<string> {
@@ -38,6 +43,7 @@ export function dockerProject(mode: "fixture" | "engine" | "mock" | "runtime-moc
   }
 
   const base = ["compose", "-p", project, "-f", "compose.yaml"];
+  if (mode === "runtime-tcp") base.push("-f", "compose.tcp.yaml");
   if (mode === "runtime-lab") base.push("-f", "compose.lab.yaml");
   const compose = (...args: string[]) => docker([...base, ...args]);
   const exec = (service: string, file: string, input: string, timeout?: number) =>
@@ -56,7 +62,8 @@ export function dockerProject(mode: "fixture" | "engine" | "mock" | "runtime-moc
   }
 
   const tools = { project, compose, exec, verifyLocal, docker: (...args: string[]) => docker(args) };
-  if (mode === "mock" || mode === "runtime-mock" || mode === "runtime-lab") {
+  if (mode === "mock" || mode === "runtime-mock" || mode === "runtime-lab" || mode === "runtime-tcp") {
+    if (mode === "runtime-tcp" && receiverId) receivers.set(tools, receiverId);
     // Dùng cùng môi trường Docker đã kiểm tra, không nhận lệnh từ bên gọi.
     channels.set(tools, (id, expected) => {
       assert(mode === expected);
@@ -78,7 +85,8 @@ export async function verifyContainer(tools: DockerProject, service: string, vol
   assert(id);
   // Không in Env hoặc toàn bộ kết quả inspect.
   const config = JSON.parse(await tools.docker("inspect", "--format", "{{json .HostConfig}}", id));
-  assert.equal(config.NetworkMode, "none");
+  const receiver = service === "backend" ? tcpReceiver(tools) : undefined;
+  assert.equal(config.NetworkMode, receiver ? "container:" + receiver : "none");
   assert.equal(config.ReadonlyRootfs, true);
   assert.equal(config.Privileged, false);
   assert.equal(config.CapAdd?.length ?? 0, 0);

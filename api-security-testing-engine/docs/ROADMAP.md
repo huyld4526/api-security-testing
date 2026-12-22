@@ -2,7 +2,7 @@
 
 Đây là kế hoạch. Kết quả thực tế và phạm vi đã duyệt nằm trong [PROGRESS.md](PROGRESS.md).
 
-**Mốc `5fcbca4`** · Đã nghiệm thu G10 với 394 ca và [biên nhận R3](CRAPI-LAB-APPROVAL.md#kết-quả-phiên-r3). G11 chỉ dùng Docker mock. Giữ [API đồng bộ hiện có](API-CONTRACT.md), không mở lại lab.
+**Mốc `c78f12d`** · G11 đã nghiệm thu 418 ca. G12 bổ sung [REST v2](API-CONTRACT.md#execution-api-v2) trên [Target Docker cô lập](TARGET-CONTRACT.md#g12--target-tcp-đã-duyệt). Giữ v1, không sử dụng lại [phiên R3](CRAPI-LAB-APPROVAL.md#kết-quả-phiên-r3).
 
 ## 0. Tài liệu và mốc kiểm thử ban đầu
 Tạo AGENTS.md, ROADMAP.md và PROGRESS.md. Kiểm tra Git, typecheck và chạy các test validator, preflight ngoại tuyến. Đối chiếu kết quả lịch sử. Xác minh cảnh báo dependency riêng khi được phép truy cập registry.
@@ -157,6 +157,10 @@ Nếu chưa chốt nguồn xác minh, kiến trúc hoặc quyền lab, dừng �
 
 **Nghiệm thu** · Cần bằng chứng đầu cuối qua TCP cho HTTP và HTTPS theo quyền được cấp. Phiên Unix R3 không thay thế các ca này. Chặn khi sai Target, revision, quyền, địa chỉ kết nối hoặc TLS, không cấp quyền từ dữ liệu client. Duy trì Runtime Authorization trước mỗi lần chuyển tiếp và đối chiếu độc lập tại receiver. Truy vết request và assertion, giải thích sai khác và phần chưa hỗ trợ. Chỉ tính assertion có bằng chứng runtime. Không tự kết luận lỗ hổng từ HTTP. Chưa xây dựng database riêng, đồng bộ Kiwi TCMS, ZAP, Schemathesis hoặc Orchestrator.
 
+**Phạm vi đã triển khai** · G12 dùng Backend HTTP/HTTPS độc lập, NIC loopback trong namespace Target `network_mode: none`, không publish cổng. Host dùng `ApprovalDirectory` để ràng buộc một chủ thể dịch vụ, Project, Target, Scope, digest của tập đầu vào và pin mạng. Không chạy crAPI thật trong G12. Có [hướng dẫn dùng Postman](../README.md#chạy-thử-g12-bằng-postman-desktop), [hợp đồng](API-CONTRACT.md#execution-api-v2) và [kết quả kỹ thuật](PROGRESS.md#cập-nhật-triển-khai-g12). Nghiệm thu trực tiếp bằng Postman Desktop và xác nhận tích hợp ứng dụng Portal do người dùng và Cặp 1 thực hiện.
+
+**Nghiệm thu kỹ thuật G12** · Đạt 439/439 ca, gồm 418 ca cũ và 21 ca mới. Lượt cuối đạt 428/428 trong `test:all` và 11/11 trong `lab-owner`. Cả hai giao thức có bằng chứng MATCH tại Backend. Docker Isolation và cleanup đạt. Chưa mở kết nối tới Backend ngoài mô hình Target Docker cô lập.
+
 ## Duy trì hồi quy qua các giai đoạn
 
-Giữ riêng 227 ca GĐ 0–8 và 3 ca E2E GĐ 9. Đăng ký tường minh các bộ mới khi triển khai từng bước. Đối chiếu mã ca và số lượng của từng nhóm. Không cộng lặp 214 ca local, preflight hay 5 assertion fixture. Mặc định chỉ dùng mock. Trước nghiệm thu mỗi giai đoạn, kiểm tra TypeScript, build, các bộ cũ và mới, isolation và tài nguyên Docker trước/sau. Mọi lượt lab cần phê duyệt riêng và nằm ngoài bộ chạy mặc định.
+Giữ riêng 227 ca GĐ 0–8 và 3 ca E2E GĐ 9. Đăng ký tường minh các bộ mới khi triển khai từng bước. Đối chiếu mã ca và số lượng của từng nhóm. Không cộng lặp 214 ca local, preflight hay 5 assertion fixture. Mặc định chỉ dùng fixture tổng hợp, gồm cả Backend TCP Docker tạm của G12. Trước nghiệm thu mỗi giai đoạn, kiểm tra TypeScript, build, các bộ cũ và mới, isolation và tài nguyên Docker trước/sau. Mọi lượt lab cần phê duyệt riêng và nằm ngoài bộ chạy mặc định.

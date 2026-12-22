@@ -19,7 +19,7 @@ async function identity(tools: DockerProject) {
   return { id, started };
 }
 
-async function snapshot(tools: DockerProject, id: string) {
+export async function snapshot(tools: DockerProject, id: string) {
   const raw = await tools.docker("exec", id, "cat", evidenceFile);
   const data = backendSnapshot.parse(JSON.parse(raw));
   if (JSON.stringify(data) !== raw) throw new Error("BACKEND_DATA");

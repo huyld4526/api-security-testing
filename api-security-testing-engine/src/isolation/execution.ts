@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { reportSchema, RunnerError } from "../types/newman.types.js";
-import { dockerProject, isLabProject, verifyProject, type DockerProject } from "./docker-project.js";
+import { dockerProject, isLabProject, tcpReceiver, verifyProject, type DockerProject } from "./docker-project.js";
 import { limits, registration, routeFingerprint, type Batch, type Profile } from "./plan.js";
 
 const workerResult = z.union([
@@ -34,7 +34,7 @@ export async function withProject<T>(
     } finally {
       try {
         await tools.compose("down", "--volumes", "--timeout", "3");
-        if (isLabProject(tools)) {
+        if (isLabProject(tools) || tcpReceiver(tools)) {
           const label = "label=com.docker.compose.project=" + tools.project;
           if (await tools.docker("ps", "-aq", "--filter", label) ||
               await tools.docker("volume", "ls", "-q", "--filter", label) ||

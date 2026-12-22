@@ -2,7 +2,7 @@ import newman, { type NewmanRunSummary } from "newman";
 import { z } from "zod";
 import { SESSION_HEADER } from "../gateways/scope.gateway.js";
 import { withNewmanAdapter } from "./newman-v2-adapter.js";
-import { scenarioJob, scenarioResponse, type AssertionRule } from "./scenario-wire.js";
+import { scenarioJob, scenarioResponse, tcpFields, type AssertionRule } from "./scenario-wire.js";
 import { limits, readMessage } from "./plan.js";
 import { runtimeRouteV2 } from "./runtime-contract.js";
 import { localLab } from "./lab-profile.js";
@@ -78,7 +78,7 @@ async function main() {
       const failed = states.filter(s => s === "FAILED").length;
       if (stats.assertions.failed !== failed || failures.length !== failed ||
           failures.some(f => f.error?.name !== "AssertionError")) throw new Error("INCOMPLETE");
-      const fields = response.stream?.length ? scenarioResponse.parse(JSON.parse(response.stream.toString())) : null;
+      const fields = response.stream?.length ? ("tcp" in route ? tcpFields : scenarioResponse).parse(JSON.parse(response.stream.toString())) : null;
       remaining();
       process.stdout.write(JSON.stringify({ index: route.index, statusCode: status,
         responseTime: z.number().nonnegative().max(timeoutMs).parse(response.responseTime), fields, assertions: states }));

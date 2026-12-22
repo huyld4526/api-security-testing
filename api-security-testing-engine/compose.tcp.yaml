@@ -1,0 +1,6 @@
+# In this profile the backend IPC endpoint is the dedicated connector.
+# The independent target has its own filesystem, process and network=none.
+services:
+  backend:
+    network_mode: "container:${ENGINE_TCP_RECEIVER:?Missing approved container ID}"
+    command: ["node", "dist/isolation/tcp-connector.js"]

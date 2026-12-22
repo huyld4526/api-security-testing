@@ -7,7 +7,7 @@ import { edgeSocket } from "../isolation/contract.js";
 import { runtimeHelloV2 } from "../isolation/runtime-contract.js";
 
 const image = "vnpt-engine-stage5:local";
-type Mode = "mock" | "runtime-mock" | "runtime-lab";
+type Mode = "mock" | "runtime-mock" | "runtime-lab" | "runtime-tcp";
 
 // Chỉ chạy với project Docker riêng đã kiểm tra.
 // So sánh ID image cục bộ, không chỉ tên tag do container khai báo.

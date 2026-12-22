@@ -2,7 +2,7 @@
 
 Giai đoạn 9 kiểm thử hợp đồng GĐ 8 với hai tiến trình tin cậy trên cùng máy, chạy với Docker Linux và Backend mock. Đây là đề xuất bàn giao cho Cặp 1. Chưa thống nhất cơ chế cấp quyền Web Portal thật.
 
-**G11 giữ nguyên hợp đồng này.** [Kịch bản nhiều bước](POSTMAN-FEATURE-MATRIX.md) chỉ dùng nội bộ trên Docker mock. `POST /api/executions` vẫn chạy lô tĩnh v1. Không gửi Scenario Grant, Target, Scope, thông tin xác thực Backend hoặc tùy chọn kích hoạt v2 tới endpoint này. Token ở tầng HTTP xác thực bên gọi Engine. Hợp đồng chạy Backend thật thuộc G12.
+**Chọn phiên bản theo hợp đồng.** [V2](#execution-api-v2) chạy kịch bản nhiều bước tới Backend TCP được duyệt. Các mục từ [Điểm vào](#điểm-vào) đến Error Schema mô tả `POST /api/executions` v1 tĩnh trên mock. Không gửi Scenario Grant, Target, Scope, thông tin xác thực Backend hoặc tùy chọn kích hoạt v2 tới v1.
 
 ## Điểm vào
 
@@ -212,6 +212,105 @@ Khi Engine từ chối hoặc không thể cung cấp báo cáo, phản hồi c�
 |504|EXECUTION_TIMEOUT|Hết thời gian Runner hoặc thời gian chờ API. Có thể vẫn đang dọn phiên|
 
 HTTP **200** kèm `result.requests[i].response.statusCode = 504` và `REQUEST_TIMEOUT` là báo cáo có bằng chứng timeout ở request thứ i. HTTP **504** kèm `error.code = EXECUTION_TIMEOUT` là lỗi chờ execution ở cấp API. Không tự gửi lại POST trong cả hai tình huống.
+
+## Execution API v2
+
+`POST http://127.0.0.1:3001/api/v2/executions` đồng bộ. Không có query. Cùng quy tắc IPv4 loopback và giới hạn body với v1. Client gửi `Content-Type: application/json` và đúng một `Authorization: Bearer <engineV2Token>`. Đây là khóa riêng của dịch vụ gọi API. Giá trị do Host cấp, không trùng khóa v1 hoặc Bearer của Target. Không sử dụng khóa trong frontend hoặc commit vào Collection.
+
+**Dùng Postman Desktop.** Thực hiện [hướng dẫn khởi động](../README.md#chạy-thử-g12-bằng-postman-desktop). Import [Collection gọi v2](Newman-Engine-v2.postman_collection.json) rồi chọn Environment cục bộ có `engineV2Token`. Chạy từng request riêng. Bản import có hai ví dụ đầy đủ tương ứng với hai bản duyệt cố định của demo. Không chọn Runner chạy lặp toàn bộ Collection. Đặt timeout trên 150 giây.
+
+**Input.** Tất cả trường dưới đây bắt buộc. `targetRevision`, `scopeRevision` và các ID là chuỗi. Chỉ dùng origin chuẩn, không dấu gạch chéo cuối. `collection` và `environment` là object JSON đã đọc từ bản export, không phải đường dẫn, chuỗi JSON hay file multipart. Không có trường `engine`, `subjectId`, `grant`, `policy`, `network`, `executionId` hoặc tham số runtime từ client.
+
+Ví dụ rút gọn cho **bản duyệt riêng chỉ có một GET** dưới đây minh họa cấu trúc đầu vào. Demo yêu cầu đúng mẫu năm lượt trong tệp import. Bản rút gọn không được demo cấp quyền.
+
+```json
+{
+  "projectId": "project-001",
+  "targetId": "service-a",
+  "targetRevision": "1",
+  "baseUrl": "https://backend.test:18443",
+  "scopeReference": { "scopeId": "read-one", "scopeRevision": "1" },
+  "collection": {
+    "info": { "name": "Read one" },
+    "item": [{
+      "name": "First",
+      "request": { "method": "GET", "url": "{{url}}/api/{{segment}}" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"status\", function () { pm.response.to.have.status(200); });"
+      ] } }]
+    }]
+  },
+  "environment": { "values": [{ "key": "segment", "value": "first" }] }
+}
+```
+
+Trong Body raw của Postman, các dấu ngoặc của biến thuộc Collection bên trong phải tới Engine nguyên vẹn. Tệp mẫu dùng `\u007b\u007burl\u007d\u007d` để tránh Postman thay biến sớm. Trong JavaScript, dùng trực tiếp object với `{{url}}` rồi `JSON.stringify`. Engine tự gán `url` từ Target đã đối chiếu. Chỉ đưa biến nghiệp vụ được duyệt vào Environment. Xem [cú pháp G11](POSTMAN-FEATURE-MATRIX.md) và [quản trị Target](TARGET-CONTRACT.md#g12--target-tcp-đã-duyệt).
+
+**Ví dụ Portal Backend.** Chỉ chạy trong tiến trình backend tin cậy cùng máy. `input` là object đã duyệt. Không ghi body hoặc object lỗi thô vào log.
+
+```js
+async function executeNewman(input, engineToken) {
+  const response = await fetch("http://127.0.0.1:3001/api/v2/executions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + engineToken
+    },
+    body: JSON.stringify(input),
+    signal: AbortSignal.timeout(160000),
+    redirect: "error"
+  });
+  const data = await response.json();
+  if (!response.ok) return { httpStatus: response.status, error: data.error };
+  return { httpStatus: response.status, result: data.result, evidenceStatus: data.evidenceStatus };
+}
+```
+
+**Output.** HTTP 200 trả `{ result, evidenceStatus }`. `result` giữ cấu trúc đã lọc của Engine. Ví dụ minh họa một lượt GET thành công, ID và số đo giả lập.
+
+```json
+{
+  "evidenceStatus": "MATCH",
+  "result": {
+    "executionId": "e80ec66d-55a9-4b1f-89f5-8769d3ff469f",
+    "engine": "NEWMAN",
+    "status": "COMPLETED",
+    "timing": { "durationMs": 4012, "averageResponseTimeMs": 26 },
+    "summary": {
+      "requests": { "total": 1, "completed": 1, "failed": 0, "incomplete": 0, "transportFailed": 0 },
+      "assertions": { "status": "PASSED", "total": 1, "passed": 1, "failed": 0, "skipped": 0 },
+      "scope": { "allowed": 1, "blocked": 0, "redirectBlocked": 0, "unknown": 0 }
+    },
+    "requests": [{
+      "index": 0, "method": "GET", "status": "COMPLETED",
+      "scope": { "decision": "ALLOWED", "backendStatusCode": 200 },
+      "response": { "statusCode": 200, "timeMs": 26 },
+      "assertions": [{ "index": 0, "status": "PASSED" }]
+    }],
+    "errors": []
+  }
+}
+```
+
+| Trường | Cách đọc |
+|---|---|
+| `result.status` | `COMPLETED` kết thúc đủ lượt có bằng chứng, vẫn có thể có assertion trượt. `FAILED` dừng do lỗi đã xác định. `INCOMPLETE` thiếu đối chiếu hoặc dữ liệu mâu thuẫn, không kết luận thành công |
+| `result.summary.assertions` | Trạng thái tổng hợp và số lượng. Đọc từng `requests[i].assertions[j]` theo index, bắt đầu từ 0. `NO_TESTS` khi không có assertion, `null` khi thiếu dữ liệu |
+| `response.statusCode` và `scope` | HTTP mà Newman nhận và quyết định Gateway. `ALLOWED` có thể đi kèm 403 của Backend. `BLOCKED` không có HTTP Backend. `REDIRECT_BLOCKED` giữ mã 3xx phía Backend, không theo Location |
+| `evidenceStatus` | `MATCH` có biên nhận độc lập cho các lượt đã chuyển, kể cả một lô kết thúc sớm. `NO_REQUESTS` xác nhận không có lượt mới. `MISMATCH` có dữ liệu lệch. `UNAVAILABLE` không thể kiểm chứng. Hai trường hợp cuối luôn trả báo cáo `INCOMPLETE` nếu có báo cáo |
+
+**Lỗi.** Dùng cùng [Error Schema](#error-schema) với v1. Ví dụ `{"error":{"code":"PREFLIGHT_BLOCKED","executionId":null}}` minh họa cấu trúc. v2 có thể trả UUID đã cấp khi từ chối trước Docker. Không gửi lại tự động.
+
+| HTTP | Kiểm tra khi gặp lỗi |
+|---|---|
+| 400, 413, 415 | Kiểm tra JSON, trường được phép, origin chuẩn, kích thước 2 MiB và Content-Type |
+| 401, 403 | Kiểm tra khóa bên gọi, nguồn Project, ID và revision, nội dung Collection và Environment có còn khớp bản duyệt |
+| 422 | Kiểm tra hạn quyền, cặp method và path, template, số lượt, script và biến trong [ma trận](POSTMAN-FEATURE-MATRIX.md) |
+| 429 | V1 và v2 dùng chung một phiên mỗi instance. Chờ cleanup |
+| 500, 503 | Kiểm tra cấu hình nguồn quyền, Docker Linux, image, đúng container Target và listener, egress, khóa khác v1 và trạng thái cleanup. Không xuất dữ liệu thô khi lọc lỗi |
+| 504 | Hết thời gian chờ. Không mặc định chưa có tác động ở Backend |
+
+Engine cấp một UUID cho execution và dùng cùng giá trị làm `runId` nội bộ. Chưa có khóa idempotency, API truy vấn lại hoặc lưu báo cáo. Mỗi POST mới là yêu cầu mới. Mất kết nối hoặc timeout ngăn cấp các lượt v2 tiếp theo và giữ chỗ cho tới sau cleanup. Không thể hoàn tác một request đã chuyển đi.
 
 ## Điều kiện trước khi kết nối Portal thật
 

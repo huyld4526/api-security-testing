@@ -14,7 +14,7 @@ const terminator = "\r\n\r\n";
 export function matchesRuntimeRequest(plan: RuntimeRegistrationV2, index: number, bytes: Buffer) {
   const route = plan.routes[index];
   if (route && "scenario" in route) return route.index === index && index < plan.limits.maxRequests &&
-    plan.origin === origin && readScenarioBytes(route, bytes) !== null;
+    route.origin === plan.origin && readScenarioBytes(route, bytes) !== null;
   if (!route || route.index !== index || index >= plan.limits.maxRequests ||
       (plan.origin !== origin && (plan.origin !== localLab.origin || route.path !== localLab.path)) ||
       route.origin !== plan.origin || route.method !== "GET" ||

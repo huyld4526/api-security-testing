@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { normalizeNewmanResult, type NormalizedNewmanResult } from "../normalizers/newman.normalizer.js";
+import { authorizeTcp, v2Input, type ApprovalDirectory } from "./tcp-approval.js";
+import { runNewmanTcpV2 } from "./runtime-session.js";
+import type { EvidenceStatus } from "./tcp-receiver.js";
 import { runNewman } from "../runners/newman.runner.js";
 import { sanitizeResult } from "../sanitizers/result.sanitizer.js";
 import type { PostmanCollection, PostmanEnvironment } from "../types/collection.types.js";
@@ -24,7 +27,7 @@ export type ExecutionErrorCode =
   | "RESULT_REJECTED" | "INTERNAL_ERROR";
 
 type Outcome =
-  | { result: NormalizedNewmanResult }
+  | { result: NormalizedNewmanResult; evidence?: EvidenceStatus }
   | { error: { code: ExecutionErrorCode; executionId: string | null } };
 
 function failure(code: ExecutionErrorCode, executionId: string | null = null): Outcome {
@@ -88,17 +91,43 @@ export function createExecutionService(
     }
   }
 
-  async function execute(body: unknown): Promise<Outcome> {
+  async function performV2(body: unknown, directory: ApprovalDirectory, id: string, signal: AbortSignal): Promise<Outcome> {
+    const request = v2Input.safeParse(body);
+    if (!request.success) return failure("INVALID_REQUEST");
+    let approved;
+    try { approved = authorizeTcp(request.data, directory, id); }
+    catch { return failure("RUNNER_UNAVAILABLE", id); }
+    if (!approved) return failure("PREFLIGHT_BLOCKED", id);
+    const { input, network, context } = approved;
+    const read = context.readScenarioGrant;
+    context.readScenarioGrant = () => signal.aborted ? null : read();
+    try {
+      const output = await runNewmanTcpV2(input, context, network, signal);
+      if (!output) return failure("INPUT_REJECTED", id);
+      return output.result.executionId === id ? output : failure("RESULT_REJECTED", id);
+    } catch (e) {
+      if (e instanceof RunnerError && e.code === "CLEANUP_FAILED") {
+        cleanupFailed = true;
+        return failure("CLEANUP_FAILED", id);
+      }
+      return failure(e instanceof RunnerError && e.code === "INCOMPLETE_NEWMAN_RESULTS"
+        ? "RESULT_REJECTED" : "RUNNER_UNAVAILABLE", id);
+    }
+  }
+
+  async function execute(body: unknown, directory?: ApprovalDirectory, client?: AbortSignal): Promise<Outcome> {
     if (cleanupFailed) return failure("RUNNER_UNAVAILABLE");
     if (busy) return failure("EXECUTION_BUSY");
-    const request = requestSchema.safeParse(body);
-    if (!request.success) return failure("INVALID_REQUEST");
-    const input = validateInput({ ...request.data, scope });
-    if (!input.valid) return failure("INPUT_REJECTED");
-
+    const request = directory ? null : requestSchema.safeParse(body);
+    if (request && !request.success) return failure("INVALID_REQUEST");
+    const input = request?.success ? validateInput({ ...request.data, scope }) : null;
+    if (input && !input.valid) return failure("INPUT_REJECTED");
+    const controller = new AbortController();
+    const signal = client ? AbortSignal.any([client, controller.signal]) : controller.signal;
     const executionId = randomUUID();
     busy = true;
-    const work = perform(input.data.collection, input.data.environment, executionId)
+    const work = (directory ? performV2(body, directory, executionId, signal)
+      : perform(input!.data.collection, input!.data.environment, executionId))
       .catch(() => failure("INTERNAL_ERROR", executionId))
       .finally(() => { busy = false; });
 
@@ -106,7 +135,10 @@ export function createExecutionService(
     // hoặc hết giờ. Runner vẫn chịu trách nhiệm down --volumes trong finally.
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<Outcome>(resolve => {
-      timer = setTimeout(() => resolve(failure("EXECUTION_TIMEOUT", executionId)), timeoutMs);
+      timer = setTimeout(() => {
+        controller.abort();
+        resolve(failure("EXECUTION_TIMEOUT", executionId));
+      }, timeoutMs);
     });
     try {
       return await Promise.race([work, timeout]);

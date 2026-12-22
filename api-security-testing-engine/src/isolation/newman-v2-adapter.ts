@@ -3,7 +3,7 @@ import { Agent, type ClientRequest, type RequestOptions } from "node:http";
 import { createConnection, createServer, type Socket } from "node:net";
 import { SESSION_HEADER } from "../gateways/scope.gateway.js";
 import { MAX_RESOLVED_BYTES } from "../utils/variable-resolver.js";
-import { scenarioBytes, scenarioMaxBytes, scenarioResponse, type ScenarioPayload } from "./scenario-wire.js";
+import { scenarioBytes, scenarioMaxBytes, scenarioResponse, tcpFields, type ScenarioPayload } from "./scenario-wire.js";
 import { edgeSocket } from "./contract.js";
 import { localLab } from "./lab-profile.js";
 import { type RuntimeRegistrationV2, runtimeRouteV2 } from "./runtime-contract.js";
@@ -137,7 +137,7 @@ export async function withNewmanAdapter<T>(
             Number(match[3]) !== match[4].length) return fail();
         if (match[4]) {
           try {
-            if (!payload || JSON.stringify(scenarioResponse.parse(JSON.parse(match[4]))) !== match[4]) return fail();
+            if (!payload || JSON.stringify(("tcp" in route ? tcpFields : scenarioResponse).parse(JSON.parse(match[4]))) !== match[4]) return fail();
           } catch { return fail(); }
         }
         socket.end(reply);

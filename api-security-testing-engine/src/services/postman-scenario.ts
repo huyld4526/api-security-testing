@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { tcpPath, type TcpTarget } from "../isolation/tcp-policy.js";
 import { origin } from "../isolation/contract.js";
 import { canonicalJson } from "../isolation/runtime-policy.js";
-import { payloadSchema, scenarioResponse, scenarioRoute, type ScenarioResponse } from "../isolation/scenario-wire.js";
+import { payloadSchema, scenarioResponse, scenarioRoute, tcpFields, type ScenarioResponse } from "../isolation/scenario-wire.js";
 import { maxRequests } from "../isolation/plan.js";
 import type { ExecutionPlan } from "../types/execution-policy.types.js";
 import type { PostmanItem, PostmanEvent, PostmanRequest } from "../types/collection.types.js";
@@ -19,7 +20,7 @@ import { requireScenario as check, scenarioVariables } from "./scenario-variable
 const inputSchema = z.strictObject({
   collection: collectionSchema, environment: environmentSchema, scopeReference: referenceSchema,
 });
-const route = z.strictObject({ method: scenarioRoute.shape.method, path: scenarioRoute.shape.path,
+const route = z.strictObject({ method: scenarioRoute.shape.method, path: tcpPath,
   query: scenarioRoute.shape.query, bearer: z.boolean() });
 const approval = strictBoundedJson.pipe(z.strictObject({
   executionId: z.uuidv4(), subjectId: z.string(), scopeReference: referenceSchema,
@@ -109,7 +110,7 @@ function compile({ collection, environment }: z.infer<typeof inputSchema>) {
 
 type Expand = ReturnType<ReturnType<typeof scenarioVariables>["step"]>;
 
-function resolveUrl(request: PostmanRequest, expand: Expand) {
+function resolveUrl(request: PostmanRequest, expand: Expand, origin: string) {
   const url = request.url;
   const raw = typeof url === "string" ? url : url.raw;
   // Values cannot introduce separators. Only the host may use the protected origin.
@@ -165,18 +166,19 @@ function payload(step: Step, expand: Expand, token?: string) {
 
 // The route-only projection never leaves this internal flow. The host also
 // pins the complete approved template and per-step constraints across awaits.
-export async function prepareScenario(input: unknown, context: ScenarioContext) {
+export async function prepareScenario(input: unknown, context: ScenarioContext, network?: TcpTarget) {
+  const baseUrl = network?.pin.baseUrl ?? origin;
   const snapshot = strictBoundedJson.parse(input);
   const parsed = inputSchema.parse(snapshot);
   const pinned = approval.parse(context.readScenarioGrant());
   check(pinned.inputDigest === scenarioDigest(snapshot) &&
     pinned.executionId === context.policy.executionId && pinned.subjectId === context.policy.subjectId &&
     isDeepStrictEqual(parsed.scopeReference, pinned.scopeReference) &&
-    context.policy.scope.baseUrl === origin, "SCENARIO_DENIED");
+    context.policy.scope.baseUrl === baseUrl && (network || pinned.routes.every(r => scenarioRoute.shape.path.safeParse(r.path).success)), "SCENARIO_DENIED");
   const steps = compile(parsed);
   check(steps.length === pinned.routes.length && steps.every((s, i) => s.bearer === pinned.routes[i].bearer) &&
     steps.some(s => s.bearer) === !!pinned.token, "SCENARIO_DENIED");
-  const vars = scenarioVariables(parsed.collection.variable ?? [], parsed.environment.values);
+  const vars = scenarioVariables(parsed.collection.variable ?? [], parsed.environment.values, baseUrl);
   const current = () => {
     try { return isDeepStrictEqual(pinned, approval.parse(context.readScenarioGrant())); }
     catch { return false; }
@@ -191,8 +193,8 @@ export async function prepareScenario(input: unknown, context: ScenarioContext) 
     const expand = vars.step();
     for (const op of step.rules.before) vars.set(op.name, op.value === undefined ? undefined : expand(op.value));
     const method = expand(step.request.method);
-    const url = resolveUrl(step.request, expand);
-    check(method === expected.method && url === origin + expected.path + expected.query &&
+    const url = resolveUrl(step.request, expand, baseUrl);
+    check(method === expected.method && url === baseUrl + expected.path + expected.query &&
       Buffer.byteLength(url) <= 8192, "ROUTE_DENIED");
     const resolved = payload(step, expand, pinned.token);
     check(method !== "GET" || resolved.body === null, "INVALID_BODY");
@@ -200,11 +202,11 @@ export async function prepareScenario(input: unknown, context: ScenarioContext) 
   }
   function accept(index: number, fields: ScenarioResponse, status: number) {
     check(index === next && pending && current(), "SCENARIO_DENIED");
-    const data = scenarioResponse.parse(fields);
-    check(data.method === pinned.routes[index].method && Number.isInteger(status) && status >= 200 &&
+    const data = (network ? tcpFields : scenarioResponse).parse(fields);
+    check((data.method === pinned.routes[index].method || (network && data.method === undefined)) && Number.isInteger(status) && status >= 200 &&
       status <= 599 && (status < 300 || status >= 400), "CAPTURE_DENIED");
     for (const op of steps[index].rules.after) {
-      check(status < 300 && op.field, "CAPTURE_DENIED");
+      check(status < 300 && op.field && data[op.field] !== undefined, "CAPTURE_DENIED");
       vars.set(op.name, String(data[op.field]));
     }
     pending = false;
@@ -213,8 +215,8 @@ export async function prepareScenario(input: unknown, context: ScenarioContext) 
   try {
     const result = await createExecutionPlan({
       scopeReference: parsed.scopeReference, environment: { values: [] },
-      collection: { info: { name: "Approved mock scenario" }, item: pinned.routes.map(({ method, path }) =>
-        ({ name: "Approved step", request: { method, url: origin + path } })) },
+      collection: { info: { name: "Approved scenario" }, item: pinned.routes.map(({ method, path }) =>
+        ({ name: "Approved step", request: { method, url: baseUrl + path } })) },
     }, context);
     check(result.valid && current(), "SCENARIO_DENIED");
     projections.add(result.plan);

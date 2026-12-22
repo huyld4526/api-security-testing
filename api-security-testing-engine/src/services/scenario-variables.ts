@@ -24,9 +24,9 @@ function checked(source: PostmanVariable[]) {
 }
 
 // Chỉ lưu trong closure của một execution. Không dùng globals của Newman.
-export function scenarioVariables(collection: PostmanVariable[], environment: PostmanVariable[]) {
+export function scenarioVariables(collection: PostmanVariable[], environment: PostmanVariable[], baseUrl: string = origin) {
   const base = buildVariableMap(checked(collection), checked(environment));
-  base.set("url", origin);
+  base.set("url", baseUrl);
   const local = new Map<string, string>();
   let closed = false;
 

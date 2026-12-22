@@ -20,7 +20,7 @@ export const backendSnapshot = z.strictObject({
 
 // Backend quan sát request thật. Không đọc kế hoạch, kết quả Gateway hoặc khóa.
 // null ghi nhận một lần gọi không thể đối chiếu, không được bỏ qua lần gọi đó.
-export function createEvidenceRecorder() {
+export function createEvidenceRecorder(expected: string = origin) {
   const snapshot: z.infer<typeof backendSnapshot> = {
     instanceId: randomUUID(), overflow: false, entries: [],
   };
@@ -43,7 +43,7 @@ export function createEvidenceRecorder() {
         else {
           const headers: Record<string, string> = Object.create(null);
           const fixed: Record<string, string> = {
-            host: new URL(origin).host, connection: "close", [evidenceHeader]: id.data,
+            host: new URL(expected).host, connection: "close", [evidenceHeader]: id.data,
             [scenarioHeader]: "1", "content-length": String(body.length),
           };
           let valid = req.complete && req.rawTrailers.length === 0;

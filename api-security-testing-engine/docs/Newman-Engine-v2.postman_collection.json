@@ -1,0 +1,63 @@
+{
+  "info": {
+    "name": "N5.2 - Newman Engine v2",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Local Docker demo. Set engineV2Token in a private environment. Keep the imported raw JSON as-is."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{engineV2Token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Execute approved HTTP scenario",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:3001/api/v2/executions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"projectId\": \"demo-project\",\n  \"targetId\": \"demo-http\",\n  \"targetRevision\": \"1\",\n  \"baseUrl\": \"http://backend.test:18080\",\n  \"scopeReference\": {\n    \"scopeId\": \"demo-scope\",\n    \"scopeRevision\": \"1\"\n  },\n  \"collection\": {\n    \"info\": {\n      \"name\": \"Demo\"\n    },\n    \"item\": [\n      {\n        \"name\": \"Nested\",\n        \"item\": [\n          {\n            \"name\": \"First\",\n            \"request\": {\n              \"method\": \"GET\",\n              \"url\": \"\\u007b\\u007burl\\u007d\\u007d/api/first\"\n            },\n            \"event\": [\n              {\n                \"listen\": \"test\",\n                \"script\": {\n                  \"exec\": [\n                    \"pm.test(\\\"status\\\", function () { pm.response.to.have.status(200); });\",\n                    \"pm.variables.set(\\\"item\\\", pm.response.json().id);\"\n                  ]\n                }\n              }\n            ]\n          },\n          {\n            \"name\": \"Create\",\n            \"request\": {\n              \"method\": \"POST\",\n              \"url\": {\n                \"raw\": \"\\u007b\\u007burl\\u007d\\u007d/api/items/\\u007b\\u007bitem\\u007d\\u007d?page=\\u007b\\u007bpage\\u007d\\u007d\",\n                \"host\": [\n                  \"\\u007b\\u007burl\\u007d\\u007d\"\n                ],\n                \"path\": [\n                  \"api\",\n                  \"items\",\n                  \"\\u007b\\u007bitem\\u007d\\u007d\"\n                ],\n                \"query\": [\n                  {\n                    \"key\": \"page\",\n                    \"value\": \"\\u007b\\u007bpage\\u007d\\u007d\"\n                  }\n                ]\n              },\n              \"header\": [\n                {\n                  \"key\": \"Content-Type\",\n                  \"value\": \"application/json\"\n                },\n                {\n                  \"key\": \"X-Trace-Id\",\n                  \"value\": \"\\u007b\\u007btrace\\u007d\\u007d\"\n                }\n              ],\n              \"auth\": {\n                \"type\": \"bearer\",\n                \"bearer\": [\n                  {\n                    \"key\": \"token\",\n                    \"value\": \"\\u007b\\u007blabBearer\\u007d\\u007d\"\n                  }\n                ]\n              },\n              \"body\": {\n                \"mode\": \"raw\",\n                \"raw\": \"{\\\"id\\\":\\\"\\u007b\\u007bitem\\u007d\\u007d\\\",\\\"trace\\\":\\\"\\u007b\\u007btrace\\u007d\\u007d\\\",\\\"text\\\":\\\"\\u007b\\u007btext\\u007d\\u007d\\\"}\"\n              }\n            },\n            \"event\": [\n              {\n                \"listen\": \"prerequest\",\n                \"script\": {\n                  \"exec\": [\n                    \"pm.variables.set(\\\"trace\\\", \\\"\\u007b\\u007b$guid\\u007d\\u007d\\\");\"\n                  ]\n                }\n              },\n              {\n                \"listen\": \"test\",\n                \"script\": {\n                  \"exec\": [\n                    \"pm.test(\\\"status\\\", function () { pm.response.to.have.status(200); });\",\n                    \"pm.test(\\\"method\\\", function () { pm.expect(pm.response.json().method).to.eql(\\\"POST\\\"); });\"\n                  ]\n                }\n              }\n            ]\n          },\n          {\n            \"name\": \"Update\",\n            \"request\": {\n              \"method\": \"PUT\",\n              \"url\": \"\\u007b\\u007burl\\u007d\\u007d/api/update\",\n              \"header\": [\n                {\n                  \"key\": \"Content-Type\",\n                  \"value\": \"text/plain\"\n                }\n              ],\n              \"body\": {\n                \"mode\": \"raw\",\n                \"raw\": \"item=\\u007b\\u007bitem\\u007d\\u007d\"\n              }\n            }\n          },\n          {\n            \"name\": \"Edit\",\n            \"request\": {\n              \"method\": \"PATCH\",\n              \"url\": \"\\u007b\\u007burl\\u007d\\u007d/api/edit\"\n            },\n            \"event\": [\n              {\n                \"listen\": \"test\",\n                \"script\": {\n                  \"exec\": [\n                    \"pm.test(\\\"status\\\", function () { pm.response.to.have.status(201); });\"\n                  ]\n                }\n              }\n            ]\n          },\n          {\n            \"name\": \"Delete\",\n            \"request\": {\n              \"method\": \"DELETE\",\n              \"url\": \"\\u007b\\u007burl\\u007d\\u007d/api/forbidden\"\n            },\n            \"event\": [\n              {\n                \"listen\": \"test\",\n                \"script\": {\n                  \"exec\": [\n                    \"pm.test(\\\"status\\\", function () { pm.response.to.have.status(403); });\"\n                  ]\n                }\n              }\n            ]\n          }\n        ]\n      }\n    ],\n    \"variable\": [\n      {\n        \"key\": \"page\",\n        \"value\": 8\n      },\n      {\n        \"key\": \"text\",\n        \"value\": \"thử \\\"mock\\\"\"\n      }\n    ]\n  },\n  \"environment\": {\n    \"values\": [\n      {\n        \"key\": \"page\",\n        \"value\": 1\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Execute approved HTTPS scenario",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:3001/api/v2/executions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"projectId\": \"demo-project\",\n  \"targetId\": \"demo-https\",\n  \"targetRevision\": \"1\",\n  \"baseUrl\": \"https://backend.test:18443\",\n  \"scopeReference\": {\n    \"scopeId\": \"demo-scope\",\n    \"scopeRevision\": \"1\"\n  },\n  \"collection\": {\n    \"info\": {\n      \"name\": \"Demo\"\n    },\n    \"item\": [\n      {\n        \"name\": \"Nested\",\n        \"item\": [\n          {\n            \"name\": \"First\",\n            \"request\": {\n              \"method\": \"GET\",\n              \"url\": \"\\u007b\\u007burl\\u007d\\u007d/api/first\"\n            },\n            \"event\": [\n              {\n                \"listen\": \"test\",\n                \"script\": {\n                  \"exec\": [\n                    \"pm.test(\\\"status\\\", function () { pm.response.to.have.status(200); });\",\n                    \"pm.variables.set(\\\"item\\\", pm.response.json().id);\"\n                  ]\n                }\n              }\n            ]\n          },\n          {\n            \"name\": \"Create\",\n            \"request\": {\n              \"method\": \"POST\",\n              \"url\": {\n                \"raw\": \"\\u007b\\u007burl\\u007d\\u007d/api/items/\\u007b\\u007bitem\\u007d\\u007d?page=\\u007b\\u007bpage\\u007d\\u007d\",\n                \"host\": [\n                  \"\\u007b\\u007burl\\u007d\\u007d\"\n                ],\n                \"path\": [\n                  \"api\",\n                  \"items\",\n                  \"\\u007b\\u007bitem\\u007d\\u007d\"\n                ],\n                \"query\": [\n                  {\n                    \"key\": \"page\",\n                    \"value\": \"\\u007b\\u007bpage\\u007d\\u007d\"\n                  }\n                ]\n              },\n              \"header\": [\n                {\n                  \"key\": \"Content-Type\",\n                  \"value\": \"application/json\"\n                },\n                {\n                  \"key\": \"X-Trace-Id\",\n                  \"value\": \"\\u007b\\u007btrace\\u007d\\u007d\"\n                }\n              ],\n              \"auth\": {\n                \"type\": \"bearer\",\n                \"bearer\": [\n                  {\n                    \"key\": \"token\",\n                    \"value\": \"\\u007b\\u007blabBearer\\u007d\\u007d\"\n                  }\n                ]\n              },\n              \"body\": {\n                \"mode\": \"raw\",\n                \"raw\": \"{\\\"id\\\":\\\"\\u007b\\u007bitem\\u007d\\u007d\\\",\\\"trace\\\":\\\"\\u007b\\u007btrace\\u007d\\u007d\\\",\\\"text\\\":\\\"\\u007b\\u007btext\\u007d\\u007d\\\"}\"\n              }\n            },\n            \"event\": [\n              {\n                \"listen\": \"prerequest\",\n                \"script\": {\n                  \"exec\": [\n                    \"pm.variables.set(\\\"trace\\\", \\\"\\u007b\\u007b$guid\\u007d\\u007d\\\");\"\n                  ]\n                }\n              },\n              {\n                \"listen\": \"test\",\n                \"script\": {\n                  \"exec\": [\n                    \"pm.test(\\\"status\\\", function () { pm.response.to.have.status(200); });\",\n                    \"pm.test(\\\"method\\\", function () { pm.expect(pm.response.json().method).to.eql(\\\"POST\\\"); });\"\n                  ]\n                }\n              }\n            ]\n          },\n          {\n            \"name\": \"Update\",\n            \"request\": {\n              \"method\": \"PUT\",\n              \"url\": \"\\u007b\\u007burl\\u007d\\u007d/api/update\",\n              \"header\": [\n                {\n                  \"key\": \"Content-Type\",\n                  \"value\": \"text/plain\"\n                }\n              ],\n              \"body\": {\n                \"mode\": \"raw\",\n                \"raw\": \"item=\\u007b\\u007bitem\\u007d\\u007d\"\n              }\n            }\n          },\n          {\n            \"name\": \"Edit\",\n            \"request\": {\n              \"method\": \"PATCH\",\n              \"url\": \"\\u007b\\u007burl\\u007d\\u007d/api/edit\"\n            },\n            \"event\": [\n              {\n                \"listen\": \"test\",\n                \"script\": {\n                  \"exec\": [\n                    \"pm.test(\\\"status\\\", function () { pm.response.to.have.status(201); });\"\n                  ]\n                }\n              }\n            ]\n          },\n          {\n            \"name\": \"Delete\",\n            \"request\": {\n              \"method\": \"DELETE\",\n              \"url\": \"\\u007b\\u007burl\\u007d\\u007d/api/forbidden\"\n            },\n            \"event\": [\n              {\n                \"listen\": \"test\",\n                \"script\": {\n                  \"exec\": [\n                    \"pm.test(\\\"status\\\", function () { pm.response.to.have.status(403); });\"\n                  ]\n                }\n              }\n            ]\n          }\n        ]\n      }\n    ],\n    \"variable\": [\n      {\n        \"key\": \"page\",\n        \"value\": 8\n      },\n      {\n        \"key\": \"text\",\n        \"value\": \"thử \\\"mock\\\"\"\n      }\n    ]\n  },\n  \"environment\": {\n    \"values\": [\n      {\n        \"key\": \"page\",\n        \"value\": 1\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

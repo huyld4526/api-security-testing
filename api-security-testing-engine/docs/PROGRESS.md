@@ -1,6 +1,6 @@
 # Tiến độ Postman – Newman
 
-Nhánh feature/newman-engine · **G11 đạt 418/418 trên mock và fixture Windows**. G10 đã nghiệm thu tại `5fcbca4` với 394/394 ca và [phiên R3](CRAPI-LAB-APPROVAL.md#kết-quả-phiên-r3). [Ma trận Postman](POSTMAN-FEATURE-MATRIX.md) · [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API mock hiện hành](API-CONTRACT.md).
+Nhánh feature/newman-engine · **G12 đạt 439/439 ca tự động** trên Docker Linux cục bộ và fixture Windows. Giữ 418 ca qua G11 tại `c78f12d`. G10 đã nghiệm thu tại `5fcbca4` với 394/394 ca và [phiên R3](CRAPI-LAB-APPROVAL.md#kết-quả-phiên-r3). [Ma trận Postman](POSTMAN-FEATURE-MATRIX.md) · [Hợp đồng Target](TARGET-CONTRACT.md) · [Lộ trình](ROADMAP.md) · [API v1 và v2](API-CONTRACT.md).
 
 **Mốc lịch sử** · GĐ 9 đạt 230/230 và GĐ 10.2 đạt 236/236 trên mock. GĐ 10.5 đạt 250/250 cục bộ, dự kiến 266 ca đầy đủ. GĐ 10.6 đã chạy lại đủ 266 ca này cùng 13 ca mới. Các lượt chạy riêng không cộng lặp vào tổng.
 
@@ -32,8 +32,65 @@ Nhánh feature/newman-engine · **G11 đạt 418/418 trên mock và fixture Wind
 - [x] 11.2–11.8 · Biến theo phiên, Query Parameters, Dynamic API Path, method, header, body, xác thực và dữ liệu giữa các bước.
 - [x] 11.9–11.13 · Kịch bản có kiểm soát, assertion, bằng chứng runtime, chuẩn hóa và lọc.
 - [x] 11.14 · Nghiệm thu bảo mật, giới hạn tài nguyên, hồi quy và cleanup. Bảo toàn 394 ca và bổ sung 24 ca.
-- [ ] 12.1–12.9 · Duyệt Target và mạng, triển khai Connector HTTP/HTTPS qua TCP, kiểm tra quyền, bằng chứng phía nhận, đối chiếu Postman và cleanup.
-- [ ] 12.10–12.12 · Chốt với Cặp 1 và triển khai Execution API có phiên bản. Nghiệm thu Postman và Portal Backend gọi REST tới Backend được duyệt, bàn giao.
+- [x] 12.1–12.9 · Quyền độc lập, Target và mạng cô lập, Connector HTTP/HTTPS qua TCP, thu hồi giữa phiên, đối chiếu bằng chứng phía nhận và cleanup.
+- [x] 12.10–12.12 · Nghiệm thu kỹ thuật Execution API v2 từ client HTTP với body của Postman và JSON theo hợp đồng Portal. Có tệp import và tài liệu bàn giao. Chưa nghiệm thu trực tiếp trên UI Postman hoặc ứng dụng Portal thật.
+
+### Cập nhật triển khai G12
+
+**Lượt nghiệm thu cuối ngày 21/12/2026 theo UTC** · Từ 16:37:42 đến 17:09:36 UTC, tương ứng 23:37 ngày 21/12 đến 00:09 ngày 22/12 tại Việt Nam. Kết thúc với mã thoát 0.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Typecheck, Build, Docker Build, `git diff --check` | Đạt. Đã kiểm tra thêm khoảng trắng của 14 tệp mới |
+| `npm run test:all` | 428/428. Bao gồm 407 ca cũ, 11 TC-VA và 10 TC-TC |
+| `npm run test:suite -- lab-owner` | 11/11 trên fixture Windows bằng tài khoản thường, ngoài `test:all` |
+| Tổng ca riêng biệt | **439 đạt, 0 trượt**. Bảo toàn 418 ca và thêm 21 ca G12 |
+| Các bộ thành phần đã nằm trong hồi quy | Runtime Enforcement 20/20, Normalizer 32/32, Sanitizer 36/36, API v1 34/34, Portal mock 3/3, Newman Scenario 9/9 |
+| Kiểm chứng bổ sung, không cộng vào tổng | Preflight tổng hợp 49/49, Docker Isolation đạt, 5/5 assertion fixture, kiểm tra tại Backend và đối chiếu TC-GR-01–26 đạt |
+| Docker trước và sau | Cả hai lần đều có 0 container, 0 volume và 0 network kiểm thử theo tiền tố `vnpt-g` |
+
+Giới hạn nghiệm thu là Target có một listener TCP trong container Docker cô lập đã duyệt. Cặp 1 cần xác nhận quyền và tích hợp Portal thật. Người vận hành kiểm tra trực tiếp bằng Postman Desktop. Không có lần chạy UI hoặc xác nhận của Cặp 1 trong số ca trên.
+
+- 12.12 · HTTP và HTTPS mỗi phiên có 5 biên nhận thật tại Backend Docker và kết quả MATCH. Đạt toàn bộ 21 ca G12 trong lượt hồi quy cuối. Các lần chạy chọn lọc và demo không tính thêm.
+- 12.10 · POST /api/v2/executions dùng lại router, controller, giới hạn body và lỗi của v1. Xác thực riêng trước khi đọc JSON.
+- 12.11 · Service dùng chung một chỗ chạy giữa hai phiên bản. Gọi Newman TCP với quyền đã ghim, dừng cấp lượt sau khi mất client. Giữ chỗ cho đến khi đã dọn phiên.
+- 12.7 · Mode CONTROLLED_TCP riêng, giữ xác minh phiên và quyền theo từng lượt, so payload, giới hạn deadline, có kiểm tra cô lập trong ba namespace trước kích hoạt.
+- 12.8 · Đã thực thi trên hai Backend Docker chạy HTTP và HTTPS riêng, không xuất cổng ra host. Mỗi phiên thực thi GET, POST, PUT, PATCH và DELETE. Backend kiểm tra Bearer thử, dữ liệu thay biến, query, trace, JSON UTF-8 và text.
+- 12.9 · Kiểm tra trực tiếp biên nhận và bộ đếm trên Target theo instance, giữ tiền tố và đối chiếu từng lượt. Thiếu nguồn bằng chứng trả UNAVAILABLE.
+- 12.6 · Chuyển tiếp HTTP và HTTPS qua TCP ghim địa chỉ, cổng và hostname TLS. Không theo redirect, không retry. Giới hạn response 64 KiB, chỉ trích trường G11.
+- 12.5 · Connector có container riêng, chỉ chia sẻ namespace của đúng Target Docker network none. Kiểm tra DNS, danh sách listener và đường ra trước khi cấp cấu hình.
+- 12.2 · Nguồn chỉ đọc độc lập ngoài REST và interface ApprovalDirectory. Cấu hình do chủ hệ thống quản lý.
+- 12.3 · Đối chiếu danh tính bên gọi, Project, Target, Scope và Grant. Từ chối bản ghi trùng, sai địa chỉ hoặc revision.
+- 12.4 · Ràng buộc bản duyệt với digest của input, danh sách lượt và pin mạng. Đọc lại khi kiểm tra quyền, không dự phòng từ bản cũ.
+- 12.1 · Định nghĩa Target TCP theo origin chuẩn, IP và cổng ghim, ID container đầy đủ, CA tùy chọn và chế độ biên nhận. Chỉ xét loopback của namespace Target không mạng.
+
+Mốc trước khi triển khai là `c78f12d`. Chỉ dùng Backend kiểm thử Docker độc lập, không chạy crAPI hoặc cấp vé Local Lab.
+
+**Bàn giao** · [Hướng dẫn Postman](../README.md#chạy-thử-g12-bằng-postman-desktop) · [Tệp import](Newman-Engine-v2.postman_collection.json) · [Hợp đồng v2](API-CONTRACT.md#execution-api-v2) · [Quyền và mạng](TARGET-CONTRACT.md#g12--target-tcp-đã-duyệt)
+
+| Kiểm tra G12 | Bằng chứng trong bộ kiểm thử |
+|---|---|
+| TC-VA-01–05 | Đúng Project, Subject, revision và digest. Chặn origin mơ hồ, IP literal, DNS lẫn địa chỉ, quyền tự khai, bản duyệt trùng, thiếu hoặc khác phiên bản |
+| TC-VA-06–09 | Đổi input hoặc pin, hết hạn, vượt quyền, script tùy ý, thay đổi và xóa bản ghi trong nguồn tệp |
+| TC-VA-10–11 | Hai body Postman giữ nguyên template sau giải mã. REST tách khóa hai phiên bản, xác thực trước JSON, chặn body vượt giới hạn và sai revision |
+| TC-TC-01–02 | REST loopback nhận nguyên body của tệp Postman hoặc JSON tương đương từ client Node. Newman chạy 5 request, HTTP phía nhận lần lượt 200, 200, 200, 200 và 403. Gateway cho phép đúng 5 lượt. Assertion thực có 4 đạt và 1 trượt có chủ đích. Báo cáo COMPLETED, evidence MATCH cho mỗi giao thức |
+| TC-TC-03 | Sau biên nhận đầu, thu hồi trong khi Backend giữ phản hồi. Kiểm tra HTTP 429 cho phiên cạnh tranh, đọc lại quyền sau thu hồi, INCOMPLETE, MATCH và đúng 1 lần nhận |
+| TC-TC-04–06, 10 | Sai tên trên chứng thư, CA không tin cậy, địa chỉ khác và một hostname có thêm IP ngoài pin. Không có request HTTP đến Backend |
+| TC-TC-07–09 | Thiếu nguồn biên nhận trả INCOMPLETE cùng UNAVAILABLE. Redirect và response quá 64 KiB dừng ở 1 lượt, không retry |
+
+Đã thử khởi động demo, nhận `V2_DEMO_READY`, dùng JSON raw HTTPS nguyên bản của tệp import và nhận đủ 5 kết quả, `COMPLETED`, `MATCH`. Dừng bằng Enter, nhận `V2_DEMO_STOPPED` và còn 0 container, volume, network thử nghiệm. Hai body mẫu khớp schema v2. Ví dụ báo cáo trong tài liệu qua Sanitizer bản build. Không cộng các lượt này thành ca mới.
+
+**Lần hồi quy đầu** · `test:all` dừng ở TC-TC-03 sau khi vượt mốc 407 ca và đạt 11/11 TC-VA. Còn 0 container, volume và network kiểm thử. Bộ chạy chỉ lưu mã ca lỗi. Fixture cũ có khoảng thời gian giữa lúc Backend nhận lượt đầu và lúc Host đọc bộ đếm qua Docker, trong đó lượt kế tiếp có thể đã bắt đầu. Đã chuyển bộ đếm sang ghi nguyên tử và cho handler thử nghiệm chờ tín hiệu sau khi thu hồi, có hạn chờ và xác nhận đã đọc lại nguồn quyền. Không sửa logic cấp quyền hay tăng timeout của phiên. Sau sửa, typecheck, build, Docker Build, kiểm tra mạng và TC-TC-03 riêng đạt, cleanup sạch.
+
+**Danh sách file của G12**
+
+| Nhóm | Tạo mới | Chỉnh sửa |
+|---|---|---|
+| Gốc và tài liệu | `compose.tcp.yaml`, `docs/Newman-Engine-v2.postman_collection.json` | `AGENTS.md`, `README.md`, `package.json`, `docs/API-CONTRACT.md`, `docs/TARGET-CONTRACT.md`, `docs/POSTMAN-FEATURE-MATRIX.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md` |
+| REST và vận hành | `src/input-digest.ts` | `src/app.ts`, `src/server.ts`, `src/controllers/execution.controller.ts`, `src/routes/execution.routes.ts` |
+| `src/services/` | `tcp-approval.ts`, `tcp-receiver.ts` | `backend-evidence.ts`, `docker-channel.ts`, `execution.service.ts`, `postman-scenario.ts`, `runtime-session.ts`, `scenario-variables.ts` |
+| `src/isolation/` | `demo-receiver.ts`, `tcp-connector.ts`, `tcp-guard.ts`, `tcp-policy.ts`, `tcp-provision.ts` | `docker-project.ts`, `execution.ts`, `gateway.ts`, `newman-v2-adapter.ts`, `newman-v2.ts`, `runtime-contract.ts`, `runtime-evidence.ts`, `runtime-forwarding.ts`, `runtime-gateway.ts`, `runtime-request.ts`, `scenario-wire.ts`, `target-connector.ts` |
+| Kiểm thử | `tests/e2e/test-target-v2.ts`, `tests/e2e/test-execution-v2.ts`, `tests/fixtures/demo-service.ts`, `tests/fixtures/tcp-target.ts` | `tests/run.ts` |
 
 ### Cập nhật triển khai G11
 
@@ -127,25 +184,25 @@ Chủ lab đã chốt phương án Unix socket thay bridge. Chỉ profile `runti
 
 | # | Chức năng | Bằng chứng và việc còn lại |
 |---|---|---|
-|1|Newman Runner|Luồng tĩnh runNewman qua Docker đạt TC-RE-16–17. crAPI 57/58 vẫn là lịch sử|
+|1|Newman Runner|Luồng tĩnh runNewman qua Docker đạt TC-RE-16–17. V2 chạy nhiều bước trên HTTP và HTTPS ở TC-TC-01–02. crAPI 57/58 vẫn là lịch sử|
 |2|Input Validator|13/13. JSON crAPI bằng bản gốc sau validation, 49 request, 97 event, 58 pm.test tĩnh|
 |3|Variable Resolver|14/14 độc lập cho hai nguồn Collection và Environment|
 |4|Scope Validator|Đã chạy lại 8/8|
 |5|Collection Preflight|9/9, 49/49 được phép. Bộ kiểm tra chung Postman GĐ 2 đạt 21/21|
 |6|Runtime Observation|Đối chiếu từng quan sát Newman với Gateway và mock. Phát hiện bản ghi thiếu, trùng hoặc sai thứ tự|
-|7|Runtime Enforcement|Đạt trên mock cô lập. Chặn request bị đổi và dùng lại mã. Khi Gateway dừng, Backend nhận 0|
+|7|Runtime Enforcement|Đạt trên mock cô lập. Chặn request bị đổi và dùng lại mã. Khi Gateway dừng, Backend nhận 0. TC-TC-03 kiểm tra thu hồi quyền sau lượt đầu trên TCP|
 |8|Scope Gateway|Đạt 20/20 độc lập và các ca Docker với kiểm tra mã một lần, thứ tự, scope|
 |9|Redirect Control|Gateway chặn 302 và 307 trong hồi quy, 302 trong Docker. Không theo redirect|
-|10|Docker Network Isolation|Đạt kiểm tra mạng GĐ 4 và kiểm tra lại trong các phiên Docker GĐ 5|
+|10|Docker Network Isolation|Đạt kiểm tra mạng GĐ 4 và kiểm tra lại trong các phiên Docker GĐ 5. Profile TCP kiểm tra đường ra, cổng và listener ở từng phiên trước khi kích hoạt|
 |11|Request từ Postman Scripts|5/5 assertion cho fixture cố định. Từ chối script từ input ở Runner và worker|
 |12|Tích hợp Gateway và Newman|20/20 TC-NG loopback và 20/20 TC-RE gồm 5 ca Docker GĐ 5|
 |13|Result Normalizer|Newman đạt 32/32 TC-RN, gồm 30 ca cục bộ và 2 ca tích hợp Docker|
 |14|Result Sanitizer|Newman đạt 36/36 TC-RS, gồm 34 ca cục bộ và 2 ca tích hợp Docker|
-|15|Execution Service|Đạt trên mock. Một ID, kiểm tra input, Runner, Normalizer, Sanitizer, giới hạn đồng thời và chờ cleanup|
+|15|Execution Service|Dùng chung một chỗ chạy giữa v1 và v2. Một ID, kiểm tra input, Runner, Normalizer, Sanitizer, giới hạn đồng thời và chờ cleanup|
 |16|Execution Controller|Đạt với JSON an toàn, mã HTTP tách khỏi kết quả target, xử lý lỗi và mất kết nối|
-|17|Execution Routes|Đạt POST /api/executions cục bộ, kiểm tra khóa trước JSON, giới hạn 2 MiB, giữ GET /api/health|
-|18|API Web Portal|Đạt với backend Portal mock gọi tiến trình Engine đã build. Chờ thống nhất phân quyền và tích hợp Portal thật|
-|19|Kiểm thử đầu cuối|Đạt 3/3 TC-E2E trên mock tách tiến trình. Có bằng chứng timeout, ngắt kết nối, phục hồi, dữ liệu giả và cleanup. Chưa kết nối crAPI thật|
+|17|Execution Routes|Đạt POST /api/executions và /api/v2/executions cục bộ, khóa riêng kiểm tra trước JSON, giới hạn 2 MiB, giữ GET /api/health|
+|18|API Web Portal|Đạt với backend Portal mock trên v1 và client Node gửi JSON theo hợp đồng v2. Chờ thống nhất phân quyền và tích hợp Portal thật|
+|19|Kiểm thử đầu cuối|Đạt 3/3 TC-E2E v1 trên mock tách tiến trình. TC-TC-01–02 có biên nhận độc lập từ hai Backend TCP. Phiên crAPI duy nhất thuộc G10.10, không dùng làm bằng chứng cho G12|
 
 ## Nhật ký
 

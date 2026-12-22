@@ -4,6 +4,7 @@ import { SESSION_HEADER } from "../gateways/scope.gateway.js";
 import { routeSchema } from "../validators/target.validator.js";
 import { strictBoundedJson } from "../validators/input-limits.js";
 import { MAX_RESOLVED_BYTES } from "../utils/variable-resolver.js";
+import { tcpOrigin, tcpPath } from "./tcp-policy.js";
 import { origin } from "./contract.js";
 import { canonicalJson, registrationFields } from "./runtime-policy.js";
 
@@ -17,7 +18,10 @@ const query = z.string().max(1024).refine(value => {
 export const scenarioRoute = registrationFields.shape.routes.element.extend({
   scenario: z.literal(true), method: routeSchema.shape.method, query,
 }).refine(r => Buffer.byteLength(origin + r.path + r.query) <= MAX_RESOLVED_BYTES);
-export type ScenarioRoute = z.infer<typeof scenarioRoute>;
+export const tcpRoute = z.strictObject({
+  ...scenarioRoute.shape, tcp: z.literal(true), origin: tcpOrigin, path: tcpPath,
+}).refine(r => Buffer.byteLength(r.origin + r.path + r.query) <= MAX_RESOLVED_BYTES);
+export type ScenarioRoute = z.infer<typeof scenarioRoute> | z.infer<typeof tcpRoute>;
 
 const headerName = z.enum(["accept", "accept-language", "content-language", "content-type",
   "x-trace-id", "authorization"]);
@@ -42,7 +46,8 @@ export type ScenarioPayload = z.infer<typeof payloadSchema>;
 export const scenarioResponse = z.strictObject({
   id: z.int().positive().max(999999), ok: z.boolean(), method: routeSchema.shape.method,
 });
-export type ScenarioResponse = z.infer<typeof scenarioResponse>;
+export const tcpFields = scenarioResponse.partial();
+export type ScenarioResponse = z.infer<typeof tcpFields>;
 export const assertionRule = z.discriminatedUnion("field", [
   z.strictObject({ field: z.literal("status"), expected: z.int().min(200).max(599) }),
   z.strictObject({ field: z.literal("id"), expected: scenarioResponse.shape.id }),
@@ -55,7 +60,7 @@ export const scenarioJob = z.strictObject({
 });
 export const scenarioObservation = z.strictObject({
   index: z.int().nonnegative(), statusCode: z.int().min(200).max(599),
-  responseTime: z.number().finite().nonnegative(), fields: scenarioResponse.nullable(),
+  responseTime: z.number().finite().nonnegative(), fields: tcpFields.nullable(),
   assertions: z.array(z.enum(["PASSED", "FAILED"])).max(16),
 });
 
@@ -72,7 +77,7 @@ export function scenarioBytes(route: ScenarioRoute, payload: ScenarioPayload) {
   const { body, headers } = payload;
   const lines = [
     route.method + " " + route.path + route.query + " HTTP/1.1",
-    "Host: " + new URL(origin).host, SESSION_HEADER + ": " + route.requestKey, "Connection: close",
+    "Host: " + new URL(route.origin).host, SESSION_HEADER + ": " + route.requestKey, "Connection: close",
     ...Object.keys(headers).sort().map(key => key + ": " + headers[key as keyof typeof headers]),
     "Content-Length: " + Buffer.byteLength(body ?? ""),
   ];

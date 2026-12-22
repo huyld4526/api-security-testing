@@ -12,7 +12,7 @@ checkSandbox();
 const watchdog = deadline();
 process.umask(0o077);
 const mode = process.argv[2];
-if (mode === "runtime-mock" || mode === "runtime-lab") {
+if (mode === "runtime-mock" || mode === "runtime-lab" || mode === "runtime-tcp") {
   // Chỉ giữ container sống. Manifest rỗng phục vụ healthcheck cũ, không
   // chứng minh READY. Từ chối volume đã dùng kể cả sau container restart.
   try {

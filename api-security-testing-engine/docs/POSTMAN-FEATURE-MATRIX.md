@@ -1,6 +1,6 @@
 # G11 · Ma trận tính năng Postman
 
-Mốc đối chiếu của G11.1 là `5fcbca4`. Bảng giữ lại phạm vi được duyệt để đối chiếu với [phần đã triển khai](#phạm-vi-thực-thi-g11) và [kết quả nghiệm thu](PROGRESS.md). Chỉ áp dụng trên Docker mock. API v1 và Local Lab giữ nguyên giới hạn G10.
+Mốc đối chiếu của G11.1 là `5fcbca4`. Bảng giữ lại phạm vi được duyệt để đối chiếu với [phần đã triển khai](#phạm-vi-thực-thi-g11) và [kết quả nghiệm thu](PROGRESS.md). G11 dùng Docker mock. [G12](#thực-thi-qua-rest-v2) tái sử dụng các quy tắc này trên Target TCP đã duyệt. API v1 và Local Lab giữ nguyên giới hạn G10.
 
 ## Cách đọc
 
@@ -97,4 +97,16 @@ Kết quả ngày 21/12/2026 đạt 15/15 TC-NS và 9/9 TC-ND trong Full Regress
 
 Đánh giá riêng trạng thái execution, HTTP, quyết định Gateway và assertion. Giữ `NO_TESTS` cho lô tĩnh thực sự không có assertion. Dùng `INCOMPLETE` khi bằng chứng bắt buộc thiếu hoặc mâu thuẫn. Kết quả nghiệm thu phải nêu rõ các tính năng chưa hỗ trợ, không báo đạt bằng cách bỏ qua chúng.
 
-[G12](ROADMAP.md#12-integration--acceptance) sẽ thực hiện tích hợp REST và Target Connector HTTP/HTTPS qua TCP sau phê duyệt mạng. Không dùng vé Local Lab, kết quả GET sức khỏe hoặc fixture G11 để thay thế nghiệm thu Backend thực tế.
+## Thực thi qua REST v2
+
+Giữ nguyên quy tắc biến, payload, năm method, cú pháp đóng, thứ tự và giới hạn của kịch bản G11. [Hợp đồng mới](API-CONTRACT.md#execution-api-v2) chỉ thay cách chọn Target, quyền dự án, tuyến cụ thể, transport và loại bằng chứng.
+
+| Nội dung | V2 và bằng chứng |
+|---|---|
+| Target | Origin được duyệt từ hồ sơ Host. Khớp đúng từng path, không buộc tiền tố `/api` của mock. Không wildcard. Không dùng IP literal hoặc chuyển sang mạng host |
+| Postman và Portal | [Collection mẫu](Newman-Engine-v2.postman_collection.json) có hai request gọi Engine. TC-VA-10 kiểm tra body khớp template. TC-TC-01 gửi nguyên body raw HTTP. TC-TC-02 gửi JSON theo cách Portal Backend gọi HTTPS |
+| Kiểm tra từng lượt | TC-TC-01–02 thực thi GET lấy ID, POST query và JSON có biến, trace và Bearer thử, PUT text, PATCH trượt assertion có chủ đích, DELETE nhận 403 đúng kỳ vọng. Mỗi lượt có biên nhận từ Backend độc lập |
+| Response | G12 chỉ nhận trường `id`, `ok` hoặc `method` hợp lệ nếu có, cho phép response chỉ dùng status. Cần trường đã khai báo mới chấp nhận capture hoặc assertion tương ứng. Không trả trường khác cho Newman hoặc Portal |
+| Chặn và giới hạn | TC-TC-03 kiểm tra thu hồi quyền và đồng thời. TC-TC-04–06 và 10 kiểm tra hostname, CA và pin DNS. TC-TC-07–09 kiểm tra thiếu biên nhận, redirect và response quá lớn |
+
+Xem [các ca kiểm tra quyền và REST](../tests/e2e/test-target-v2.ts), [E2E Docker](../tests/e2e/test-execution-v2.ts) và [giới hạn mạng](TARGET-CONTRACT.md#g12--target-tcp-đã-duyệt). Các ca này dùng client HTTP tự động trên loopback. Việc kiểm tra UI Postman Desktop và tích hợp Portal của Cặp 1 cần bên sử dụng xác nhận.
