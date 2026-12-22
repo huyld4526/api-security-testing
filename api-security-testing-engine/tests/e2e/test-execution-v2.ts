@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { test } from "node:test";
 import { createApp } from "../../src/app.js";
+import { scenarioDigest } from "../../src/services/postman-scenario.js";
 import { checkCleanup } from "../fixtures/docker-state.js";
 import { withTcpReceiver, type TcpFixture } from "../fixtures/tcp-target.js";
 
@@ -139,3 +140,55 @@ e2e("TC-TC-10 additional DNS answer in isolated target namespace blocks provisio
     assert.equal((await call()).status, 503);
     assert.equal(await f.counts(), 0);
   }, { mixedDns: true });
+
+async function ingressSuccess(f: TcpFixture, call: Call) {
+  const wrapper = JSON.parse(readFileSync("docs/Newman-Ingress.postman_collection.json", "utf8"));
+  const raw = wrapper.item[f.body.baseUrl.startsWith("https:") ? 1 : 0].request.body.raw;
+  assert.deepEqual(JSON.parse(raw), f.body);
+  const { status, data } = await call(raw);
+  assert.equal(status, 200, data.error?.code);
+  // Distinguish a missing transmission from a proof mismatch at equal counts.
+  assert.equal(await f.counts(), 4, "RECEIVER_COUNT");
+  assert.equal(data.evidenceStatus, "MATCH");
+  assert.equal(data.result.status, "COMPLETED");
+  assert.deepEqual(data.result.requests.map((r: {method: string}) => r.method), ["GET", "PUT", "GET", "DELETE"]);
+  assert.equal(data.result.summary.scope.allowed, 4);
+  assert.deepEqual(data.result.summary.assertions, { status: "PASSED", total: 5, passed: 5, failed: 0, skipped: 0 });
+  assert(!JSON.stringify(data).includes("catalogCredential"));
+}
+
+e2e("TC-IN-01 REST HTTP through isolated ingress, receiver checks real state", false, ingressSuccess, { ingress: true });
+e2e("TC-IN-02 REST HTTPS end to end through isolated ingress", true, ingressSuccess, { ingress: true });
+e2e("TC-IN-03 unapproved volume or substitute receiver cannot be used", false, async (f, call) => {
+  const binding = f.approval.network.ingress!;
+  const original = binding.volume;
+  binding.volume += "-wrong";
+  assert.equal((await call()).status, 503);
+  binding.volume = original;
+  binding.receiverId = "a".repeat(64);
+  assert.equal((await call()).status, 503);
+  assert.equal(await f.counts(), 0);
+}, { ingress: true });
+e2e("TC-IN-04 ingress does not turn an invalid TLS name into a valid peer", true, tlsDenied,
+  { ingress: true, certificateName: "other.test" });
+
+e2e("TC-IN-05 inadmissible last step prevents the entire submission reaching the receiver", false,
+  async (f, call) => {
+    for (const kind of ["script", "identity", "body", "secret", "alias"]) {
+      const body = structuredClone(f.body);
+      const { projectId, targetId, targetRevision, scopeReference, collection, environment } = body;
+      const last = collection.item[3];
+      if (kind === "identity") last.request!.header = [{ key: "X-Forwarded-For", value: "fixture" }];
+      if (kind === "script") last.event = [{ listen: "prerequest", script: { exec: "require('postman-collection')" } }];
+      if (kind === "body") collection.item[2].request!.body = { mode: "raw", raw: "invalid" };
+      if (kind === "secret") last.event = [{ listen: "test", script: { exec: "pm.environment.unset('catalogCredential')" } }];
+      if (kind === "alias") delete f.approval.bindings!.mailPath;
+      // The synthetic operator pins this variant, so rejection must occur beyond the digest guard.
+      f.approval.inputDigest = scenarioDigest({ collection, environment,
+        scopeReference: { projectId, targetId, targetRevision, ...scopeReference } });
+      const { status, data } = await call(body);
+      assert.equal(status, 422);
+      assert.equal(data.error.code, "INPUT_REJECTED");
+      assert.equal(await f.counts(), 0);
+    }
+  }, { ingress: true });

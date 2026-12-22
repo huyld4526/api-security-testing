@@ -146,7 +146,9 @@ function reserveV2(plan: ExecutionPlan, profile: "mock" | "lab" | "tcp" = "mock"
     try {
       const policyBinding = createHmac("sha256", policyKey).update("vnpt/runtime/v2/POLICY\n")
         .update(canonicalJson({ sessionId, challenge, policy,
-          ...(scenario ? { inputDigest: scenario.inputDigest } : {}), ...(network ? { network } : {}) })).digest("hex");
+          ...(scenario ? { inputDigest: scenario.inputDigest } : {}),
+          ...(scenario?.bindings ? { bindings: scenario.bindings } : {}),
+          ...(network ? { network } : {}) })).digest("hex");
       const bootstrap: RuntimeBootstrapV2 = Object.freeze({
         version: 2, kind: "BOOTSTRAP", sessionId, executionId, challenge,
         planDigest: planDigestV2(policyBinding, routes),

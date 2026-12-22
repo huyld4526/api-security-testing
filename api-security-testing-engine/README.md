@@ -4,6 +4,34 @@ VNPT N5.2 · Cặp 2 · Automated Testing Engine
 
 Engine nhận Collection và Environment qua REST trên IPv4 loopback. **V2** chạy Newman nhiều bước tới Backend HTTP/HTTPS qua TCP trong namespace Docker được duyệt. **V1** giữ nguyên GET tĩnh dưới `/api` trên mock. Mặc định cả hai đường thực thi đều đóng.
 
+## Demo Postman với Target Ingress
+
+Chạy bằng tài khoản thường trong Git Bash với Node.js 24, Docker Desktop Linux, Compose v2, OpenSSL và cổng 3001 trống. Trên bản clone mới, cài từ lockfile bằng `npm ci --ignore-scripts --no-audit --no-fund`. Nếu đã cài từ trước, cần cập nhật dependencies để có Acorn. Không chạy song song với hồi quy hoặc với demo cũ.
+
+Tạo khóa ngẫu nhiên riêng 32 byte, biểu diễn thành 64 ký tự hex thường. Lưu giá trị cục bộ trong biến Postman `engineV2Token` và nhập cùng giá trị khi terminal yêu cầu. Không đưa token vào lệnh, JSON, Git hoặc Environment chia sẻ.
+
+```bash
+export COMPOSE_DISABLE_ENV_FILE=1 NODE_USE_ENV_PROXY=0
+npm run typecheck && npm run build && npm run docker:build
+```
+
+Sau khi các lệnh trên thành công, chạy khối này trong cùng cửa sổ.
+
+```bash
+read -r -s -p "Engine v2 token " ENGINE_V2_EXECUTION_TOKEN
+printf '\n'
+export ENGINE_V2_EXECUTION_TOKEN
+npm run demo:v2 -- --ingress
+unset ENGINE_V2_EXECUTION_TOKEN
+```
+
+1. Chờ `V2_DEMO_READY`. Import [Newman-Ingress.postman_collection.json](docs/Newman-Ingress.postman_collection.json) vào Postman Desktop. Chọn Environment chứa khóa và đặt timeout trên 150 giây.
+2. Gửi lần lượt **Catalog over HTTP** rồi **Catalog over HTTPS**. Cả hai dùng `POST http://127.0.0.1:3001/api/v2/executions` với Bearer kế thừa và Content-Type JSON. Giữ nguyên body raw để bảo toàn template của [Collection Catalog](tests/collections/catalog.postman_collection.json). Không chạy trực tiếp các request bên trong.
+3. Kỳ vọng từng phiên có HTTP 200, `result.status = COMPLETED`, `evidenceStatus = MATCH`, `result.summary.scope.allowed = 4` và `result.summary.assertions.passed = 5`. Kịch bản đọc ID, cập nhật một bản ghi tạm, kiểm tra trạng thái qua đường dẫn phụ rồi xóa bản ghi. Khi bị ngắt, đừng tự gửi lại.
+4. Nhấn Enter và chờ `V2_DEMO_STOPPED` để dọn cả hai cặp container. Nếu lỗi, đối chiếu [mã lỗi](docs/API-CONTRACT.md#execution-api-v2) và kiểm tra tài nguyên theo hướng dẫn cuối trang.
+
+Demo dùng kịch bản và quyền tổng hợp riêng. Tất cả 49 request và 58 lời gọi `pm.test` của crAPI đều nằm ngoài demo. Xem [giới hạn tương thích](docs/POSTMAN-FEATURE-MATRIX.md#collection-qua-target-ingress) và [điều kiện cấp quyền](docs/TARGET-CONTRACT.md#target-ingress).
+
 ## Chạy thử G12 bằng Postman Desktop
 
 Cần Node.js 24, Git Bash, Docker Desktop chạy Linux containers cục bộ, Docker Compose v2 trở lên và OpenSSL trên PATH hoặc vị trí mặc định của Git for Windows. Dùng tài khoản thường, tại thư mục `api-security-testing-engine`. Dành riêng cổng 3001. Dùng trình quản lý mật khẩu tạo một giá trị ngẫu nhiên 32 byte ở dạng **64 ký tự hex thường**. Tạo biến `engineV2Token` trong Environment riêng của Postman, chỉ lưu giá trị cục bộ. Không chia sẻ, export hoặc lưu vào Git.
@@ -206,9 +234,9 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 
 | Lệnh | Phạm vi |
 |---|---|
-|`npm test`|313 ca cục bộ gồm mốc 273, 7 Runtime Contract, 7 Local Lab, 15 ca Postman G11 và 11 ca v2. Dùng loopback, không cần Docker|
-|`npm run test:suite -- target-v2`|11 ca TC-VA về bản duyệt, quyền, DNS, chính sách địa chỉ, Postman và biên REST|
-|`npm run test:suite -- execution-v2`|10 ca TC-TC chạy REST và Backend HTTP/HTTPS qua TCP. Cần Docker Build, OpenSSL và chạy tuần tự|
+|`npm test`|321 ca cục bộ gồm mốc 273, 7 Runtime Contract, 7 Local Lab, 15 ca Postman G11 và 19 ca v2. Dùng loopback, không cần Docker|
+|`npm run test:suite -- target-v2`|11 ca TC-VA về quyền, DNS và REST cùng 8 ca TC-CP về tương thích, biến và bảo vệ bí mật|
+|`npm run test:suite -- execution-v2`|10 ca TC-TC và 5 ca TC-IN cho Backend HTTP/HTTPS trực tiếp hoặc qua Ingress. Cần Docker Build, OpenSSL và chạy tuần tự|
 |`npm run test:suite -- approval-source`|Chỉ chạy TC-TS-01–06 trong bộ nhớ, không cần HTTP, Docker hoặc khóa|
 |`npm run test:suite -- target-validator`|Chỉ chạy TC-TV-01–07 ngoại tuyến với Target giả, không phân giải DNS hoặc kết nối Target|
 |`npm run test:suite -- scope-policy-validator`|Chỉ chạy TC-SP-01–11 với nguồn, quyền chủ thể và đồng hồ giả trong bộ nhớ|
@@ -329,6 +357,7 @@ npm run test:suite -- lab-owner
 
 - Mốc 296 gồm 227 ca hồi quy GĐ 0–8, 3 Portal E2E, 59 ca ngoại tuyến và 7 Docker Channel.
 - Mốc G11 gồm 407 ca trong `test:all` và 11 TC-LO trên Windows. G12 bổ sung 11 TC-VA và 10 TC-TC. [Lượt nghiệm thu G12](docs/PROGRESS.md#cập-nhật-triển-khai-g12) đạt 428/428 trong `test:all` và 11/11 trong `lab-owner`, tổng cộng 439/439.
+- [Baseline Prototype trước refactor](docs/PROGRESS.md#baseline-newman-engine-prototype-trước-refactor) đạt 452/452 sau khi sửa vòng đời socket Ingress, gồm 441/441 trong `test:all` và 11/11 trong `lab-owner`. So với G12, bộ kiểm thử bổ sung 8 TC-CP và 5 TC-IN.
 - Không cộng lặp `npm test`, ma trận TC-GR, Preflight 49/49, kiểm tra mạng, assertion của fixture hay các lượt chạy chọn lọc.
 
 Kiểm tra chỉ đọc trước và sau khi chạy. Khi không có phiên khác, cả ba danh sách phải trống.

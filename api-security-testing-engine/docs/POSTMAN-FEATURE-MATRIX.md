@@ -110,3 +110,19 @@ Giữ nguyên quy tắc biến, payload, năm method, cú pháp đóng, thứ t�
 | Chặn và giới hạn | TC-TC-03 kiểm tra thu hồi quyền và đồng thời. TC-TC-04–06 và 10 kiểm tra hostname, CA và pin DNS. TC-TC-07–09 kiểm tra thiếu biên nhận, redirect và response quá lớn |
 
 Xem [các ca kiểm tra quyền và REST](../tests/e2e/test-target-v2.ts), [E2E Docker](../tests/e2e/test-execution-v2.ts) và [giới hạn mạng](TARGET-CONTRACT.md#g12--target-tcp-đã-duyệt). Các ca này dùng client HTTP tự động trên loopback. Việc kiểm tra UI Postman Desktop và tích hợp Portal của Cặp 1 cần bên sử dụng xác nhận.
+
+## Collection qua Target Ingress
+
+Phần này cập nhật các giới hạn G11 và G12 nêu trên. [Catalog](../tests/collections/catalog.postman_collection.json) là Collection v2.1 độc lập về một quy trình xử lý bản ghi. [Mẫu gọi API](Newman-Ingress.postman_collection.json) bọc Collection này vào hợp đồng REST. Mẫu có 4 bước và 5 assertion, không lấy request hoặc tài khoản từ crAPI. Không có ánh xạ tương đương với bất kỳ ca nào trong 49 request và 58 lời gọi `pm.test` của crAPI.
+
+| Thành phần | Được hỗ trợ | Điều kiện từ chối |
+|---|---|---|
+| Metadata | ID, UID, ID của event và script, package rỗng. Giữ nguyên digest input | ID sai dạng, package có nội dung, tùy chọn giao thức chưa biết |
+| HTTP | User-Agent tường minh, header đã duyệt, body raw JSON hoặc text với Content-Type. Tùy chọn tắt Content-Type tự sinh chỉ dùng với media type tường minh khi có body | GET body kể cả khi đặt `disableBodyPruning`, body raw rỗng đang bật, mâu thuẫn media type, header trùng hoặc định danh nguồn |
+| Biến | `pm.variables`, `pm.collectionVariables`, `pm.environment`. Cho phép set chuỗi, unset, sao chép bằng get trong set, lưu id/ok/method từ response thành công. Mỗi phiên có bản sao riêng. Ưu tiên local, environment, collection | Ghi đè hay đọc qua script các biến Target, tên Bearer, biến loại secret, biến thiếu, vượt giới hạn hoặc tham chiếu vòng |
+| Bearer | Một biến do Host ràng buộc. Chọn auth Bearer hoặc đúng một header `Authorization: Bearer {{tênBiến}}` | Literal, biến khác bản duyệt, trùng hai nguồn hoặc lượt không có quyền |
+| Assertion | `pm.test` với callback function hoặc arrow dạng block. Một assertion mỗi callback. Status, `pm.response.code` hoặc trường JSON id/ok/method, so sánh literal đúng kiểu qua `to.eql` hay `to.equal` | Callback lồng nhau, truy cập động, điều kiện, vòng lặp, nạp module, network, log, gọi hàm bên ngoài tập cho phép |
+
+Acorn chỉ phân tích cú pháp. Host biên dịch toàn bộ event đang bật trước khi tạo phiên. Chỉ quy tắc nội bộ được dùng để sinh mẫu cố định cho Newman. Giới hạn 32 event kế thừa, 4.096 ký tự mỗi script, 32 thao tác biến, 16 assertion mỗi request. Hỗ trợ template động cũ khi gán local trước request. Không diễn giải chuỗi như mã lệnh. Header và body thực tế vẫn đi qua kiểm tra sau khi thay biến.
+
+Kịch bản mẫu lần lượt kiểm tra GET lấy ID, PUT truyền ID cùng biến môi trường, GET trạng thái ở path phụ được duyệt rồi DELETE. Receiver thực sự thay đổi trạng thái giữa các request. Xem [biên bản crAPI](PROGRESS.md#kết-quả-đối-chiếu-ngữ-nghĩa-trước-khi-mở-rộng-v2) để phân biệt các giới hạn của Collection cá nhân. Việc cấp quyền thuộc [nguồn độc lập](TARGET-CONTRACT.md#target-ingress).

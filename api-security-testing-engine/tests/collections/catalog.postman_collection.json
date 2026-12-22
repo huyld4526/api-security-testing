@@ -1,0 +1,186 @@
+{
+  "info": {
+    "name": "Catalog workflow · Controlled backend",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "label",
+      "value": "sample"
+    },
+    {
+      "key": "version",
+      "value": "8"
+    }
+  ],
+  "item": [
+    {
+      "uid": "demo-1",
+      "name": "Select item",
+      "protocolProfileBehavior": {
+        "disableBodyPruning": true
+      },
+      "request": {
+        "method": "GET",
+        "url": "{{url}}/catalog/first",
+        "header": [
+          {
+            "key": "User-Agent",
+            "value": "CatalogClient/1.0"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "packages": [],
+            "id": "evt-test",
+            "exec": [
+              "pm.test('Status', () => { pm.expect(pm.response.code).to.equal(200); });",
+              "pm.collectionVariables.set(\"resourceId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "uid": "demo-2",
+      "name": "Update item",
+      "protocolProfileBehavior": {
+        "disableBodyPruning": true,
+        "disabledSystemHeaders": {
+          "content-type": true
+        }
+      },
+      "request": {
+        "method": "PUT",
+        "url": "{{url}}/catalog/{{resourceId}}?version={{version}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{catalogCredential}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "User-Agent",
+            "value": "CatalogClient/1.0"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"id\":\"{{resourceId}}\",\"label\":\"{{selectedLabel}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "packages": [],
+            "id": "evt-prerequest",
+            "exec": [
+              "pm.environment.set(\"selectedLabel\", pm.collectionVariables.get(\"label\"));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "packages": [],
+            "id": "evt-test",
+            "exec": [
+              "pm.test('Status', () => { pm.expect(pm.response.code).to.equal(200); });",
+              "pm.test('Accepted', function () { pm.expect(pm.response.json().ok).to.eql(true); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "uid": "demo-3",
+      "name": "Read notification status",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{url_mail}}/status/{{resourceId}}",
+          "host": [
+            "{{url_mail}}"
+          ],
+          "path": [
+            "status",
+            "{{resourceId}}"
+          ]
+        },
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{catalogCredential}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "packages": [],
+            "id": "evt-test",
+            "exec": [
+              "pm.test('Accepted', function () { pm.expect(pm.response.json().ok).to.eql(true); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "uid": "demo-4",
+      "name": "Remove item",
+      "request": {
+        "method": "DELETE",
+        "url": "{{url}}/catalog/{{resourceId}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{catalogCredential}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "packages": [],
+            "id": "evt-test",
+            "exec": [
+              "pm.test('Status', () => { pm.expect(pm.response.code).to.equal(200); });",
+              "pm.environment.unset(\"selectedLabel\");",
+              "pm.collectionVariables.unset(\"resourceId\");"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

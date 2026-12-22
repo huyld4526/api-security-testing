@@ -8,7 +8,7 @@ import { maxRequests } from "../isolation/plan.js";
 import { strictBoundedJson, MAX_INPUT_BYTES } from "../validators/input-limits.js";
 import { approvedScopeSchema, referenceSchema, targetSchema, identifierSchema } from "../validators/target.validator.js";
 import { policySchema } from "../validators/scope-policy.validator.js";
-import { scenarioDigest, type ScenarioContext } from "./postman-scenario.js";
+import { scenarioBindings, scenarioDigest, type ScenarioContext } from "./postman-scenario.js";
 import type { ScopeReference } from "../types/target.types.js";
 
 // Only the operator or an independent provider owns this data. Removing a
@@ -34,6 +34,7 @@ const recordSchema = z.strictObject({
   grant: referenceSchema.extend({ subjectId: identifierSchema, validFrom: z.string(), expiresAt: z.string(),
     limits: policySchema.shape.limits }),
   network: tcpTarget,
+  bindings: scenarioBindings.optional(),
   inputDigest: z.string().regex(/^[a-f0-9]{64}$/),
   steps: z.array(z.strictObject({ method: scenarioRoute.shape.method, path: z.string(),
     query: scenarioRoute.shape.query, bearer: z.boolean() })).min(1).max(maxRequests),
@@ -69,7 +70,7 @@ export function authorizeTcp(request: z.infer<typeof v2Input>, directory: Approv
   const input = { collection, environment, scopeReference: ref };
   const record = current(directory, ref);
   if (!record || record.target.baseUrl !== baseUrl || record.inputDigest !== scenarioDigest(input)) return null;
-  const { grant, target, scope, network, steps, token, inputDigest } = record;
+  const { grant, target, scope, network, steps, token, inputDigest, bindings } = record;
   const matches = () => {
     try { return isDeepStrictEqual(record, current(directory, ref)); }
     catch { return false; }
@@ -84,6 +85,7 @@ export function authorizeTcp(request: z.infer<typeof v2Input>, directory: Approv
     readSubjectGrant: () => matches() ? grant : null,
     readScenarioGrant: () => matches() ? {
       executionId, subjectId: grant.subjectId, scopeReference: ref, inputDigest, routes: steps,
+      ...(bindings ? { bindings } : {}),
       ...(token ? { token } : {}),
     } : null,
   };

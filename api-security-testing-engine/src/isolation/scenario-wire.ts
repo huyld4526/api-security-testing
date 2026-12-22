@@ -24,7 +24,7 @@ export const tcpRoute = z.strictObject({
 export type ScenarioRoute = z.infer<typeof scenarioRoute> | z.infer<typeof tcpRoute>;
 
 const headerName = z.enum(["accept", "accept-language", "content-language", "content-type",
-  "x-trace-id", "authorization"]);
+  "x-trace-id", "authorization", "user-agent"]);
 export const payloadSchema = z.strictObject({
   headers: z.partialRecord(headerName, z.string().min(1).max(512).regex(/^[\x20-\x7e]+$/)
     .refine(s => s === s.trim() && !/[{}]/.test(s))),

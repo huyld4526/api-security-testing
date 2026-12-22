@@ -161,6 +161,8 @@ Nếu chưa chốt nguồn xác minh, kiến trúc hoặc quyền lab, dừng �
 
 **Nghiệm thu kỹ thuật G12** · Đạt 439/439 ca, gồm 418 ca cũ và 21 ca mới. Lượt cuối đạt 428/428 trong `test:all` và 11/11 trong `lab-owner`. Cả hai giao thức có bằng chứng MATCH tại Backend. Docker Isolation và cleanup đạt. Chưa mở kết nối tới Backend ngoài mô hình Target Docker cô lập.
 
+**Mở rộng trong phạm vi G12** · Giữ nguyên REST v2 và `ApprovalDirectory`. [Ma trận Postman](POSTMAN-FEATURE-MATRIX.md#collection-qua-target-ingress) quy định cú pháp và dữ liệu được hỗ trợ. [Target Ingress](TARGET-CONTRACT.md#target-ingress) cho phép tách điểm kết nối TCP và Backend nhận trên socket cố định. [Demo Catalog](../README.md#demo-postman-với-target-ingress) đã chạy qua HTTP và HTTPS với bằng chứng từ Backend. Kết quả chỉ áp dụng cho cấu hình Docker cô lập đã duyệt. Collection crAPI gốc và các hệ thống dùng mạng bridge chưa được nghiệm thu qua cấu hình này.
+
 ## Duy trì hồi quy qua các giai đoạn
 
 Giữ riêng 227 ca GĐ 0–8 và 3 ca E2E GĐ 9. Đăng ký tường minh các bộ mới khi triển khai từng bước. Đối chiếu mã ca và số lượng của từng nhóm. Không cộng lặp 214 ca local, preflight hay 5 assertion fixture. Mặc định chỉ dùng fixture tổng hợp, gồm cả Backend TCP Docker tạm của G12. Trước nghiệm thu mỗi giai đoạn, kiểm tra TypeScript, build, các bộ cũ và mới, isolation và tài nguyên Docker trước/sau. Mọi lượt lab cần phê duyệt riêng và nằm ngoài bộ chạy mặc định.

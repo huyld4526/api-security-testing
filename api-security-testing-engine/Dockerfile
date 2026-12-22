@@ -11,7 +11,7 @@ RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund 
 FROM base AS runtime
 COPY --from=build /app/node_modules/ node_modules/
 COPY --from=build /app/dist/ dist/
-RUN mkdir -p /ipc/edge /ipc/backend && chown node:node /ipc/edge /ipc/backend
+RUN mkdir -p /ipc/edge /ipc/backend /ipc/target && chown node:node /ipc/edge /ipc/backend /ipc/target
 ENV NODE_ENV=production NODE_USE_ENV_PROXY=0
 USER node
 CMD ["node", "dist/isolation/runner.js", "probe"]

@@ -29,6 +29,10 @@ async function start() {
   const port = tls ? 18443 : 18080;
   const base = (tls ? "https" : "http") + "://backend.test:" + port;
   const record = createEvidenceRecorder(base);
+  const socketMode = process.argv[2] === "socket";
+  // A small, disposable resource backed by this process alone. The ingress
+  // cannot see its state, TLS key or evidence files.
+  let label = "";
   const counts: string[] = [];
   const save = () => {
     writeFileSync("/tmp/counts.tmp", JSON.stringify(counts));
@@ -49,6 +53,27 @@ async function start() {
     save();
     const key = method + " " + req.url;
     let status = 404;
+    if (socketMode) {
+      const authenticated = req.headers.authorization === "Bearer " + token;
+      const agent = req.headers["user-agent"] === "CatalogClient/1.0";
+      if (key === "GET /catalog/first" && agent) status = 200;
+      if (key === "PUT /catalog/42?version=1" && agent && authenticated &&
+          req.headers["content-type"] === "application/json") {
+        const data = JSON.parse(body.toString());
+        if (data.id === "42" && data.label === "sample") {
+          label = data.label;
+          status = 200;
+        }
+      }
+      if (key === "GET /notifications/status/42" && authenticated && label === "sample") status = 200;
+      if (key === "DELETE /catalog/42" && authenticated && label === "sample") {
+        label = "";
+        status = 200;
+      }
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify({ id: 42, ok: status === 200, method }));
+      return;
+    }
     if (key === "GET /api/first") status = 200;
     if (key === "GET /api/hold") {
       // TC-TC-03 releases the reply only after revoking the live grant.
@@ -78,6 +103,8 @@ async function start() {
     void api(req, res).catch(() => res.destroy());
   const server = tls ? https.createServer(tls, serve) : http.createServer(serve);
   server.on("error", () => process.exit(1));
-  server.listen(port, "127.0.0.1", () => writeFileSync("/tmp/ready", "READY"));
+  const ready = () => writeFileSync("/tmp/ready", "READY");
+  if (socketMode) server.listen("/ipc/target/backend.sock", ready);
+  else server.listen(port, "127.0.0.1", ready);
 }
 void start().catch(() => { process.exitCode = 1; });

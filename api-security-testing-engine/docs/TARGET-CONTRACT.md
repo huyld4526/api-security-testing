@@ -1086,3 +1086,52 @@ unset ENGINE_V2_EXECUTION_TOKEN ENGINE_V2_SUBJECT ENGINE_APPROVAL_FILE
 - Nếu Backend không triển khai biên nhận, chọn `UNAVAILABLE` có chủ đích. Một request đã được duyệt vẫn có thể có tác động. Kết quả là `INCOMPLETE`, không tự chạy lại. Chỉ kiểm thử dữ liệu có thể phục hồi. Connector không tự tạo biên nhận thay cho Target.
 
 Phạm vi tin cậy gồm chủ hệ thống, Host, Docker daemon, image và bộ ghi bên nhận. Kết quả không chứng minh an toàn khi các thành phần này bị chiếm quyền. Chủ Target giữ trách nhiệm dừng Backend của họ. Engine chỉ dọn project phiên. Demo tự dọn hai container tạm do demo tạo.
+
+## Target Ingress
+
+Host vẫn dùng `ApprovalDirectory`, schema bản duyệt v2, ScopeReference và một Target mỗi phiên. Chủ môi trường có thể bổ sung hai trường tùy chọn dưới đây vào bản ghi đã kiểm tra. Các chuỗi trong dấu `< >` chỉ là chỗ điền. Không gửi các trường quản trị qua REST.
+
+```json
+{
+  "bindings": {
+    "bearerVariable": "catalogCredential",
+    "mailPath": "/notifications"
+  },
+  "network": {
+    "containerId": "<id đầy đủ của Ingress>",
+    "pin": {
+      "baseUrl": "https://backend.test:18443",
+      "address": "127.0.0.1",
+      "port": 18443
+    },
+    "evidence": "DOCKER_V1",
+    "ingress": {
+      "receiverId": "<id đầy đủ của Backend>",
+      "volume": "<tên volume socket riêng>"
+    }
+  }
+}
+```
+
+- `bearerVariable` do Host đặt, mặc định `labBearer`. Trường `token` của nguồn độc lập giữ bí mật. Chỉ các bước đã duyệt `bearer: true` mới được dùng. Không thay đổi danh tính giữa các bước. Không chấp nhận giá trị Bearer từ Collection hay Environment.
+- `mailPath` là tiền tố path cùng origin, ví dụ `{{url_mail}}/status/42` có path cuối `/notifications/status/42`. Vẫn cần trùng chính xác method, path, query và thứ tự trong bản duyệt. Không tự thêm prefix vào Scope. Origin khác cần Target và phiên riêng.
+- Host so khớp digest đầu vào, Project, Subject, Target, Scope, Grant và toàn bộ bản ghi ở từng lần kiểm tra. Phiên có chữ ký ràng buộc cả bindings và thông tin mạng. Nếu đổi cấu hình thì duyệt lại, cập nhật revision và công bố bản ghi mới độc lập. Không dùng cơ chế vé R3.
+
+```mermaid
+flowchart LR
+  R[Runner] -->|Unix| G[Gateway]
+  G <-->|VERIFY / DECISION| H[Host]
+  G -->|Unix sau ALLOW| C[Connector]
+  C -->|TCP loopback| I[Target Ingress]
+  I -->|socket cố định| B[Backend nhận HTTP hoặc HTTPS]
+  B -. Biên nhận và bộ đếm .-> H
+```
+
+### Điều kiện triển khai
+
+1. Chủ môi trường khởi động Backend nhận HTTP hoặc HTTPS trên `/ipc/target/backend.sock` trong volume Docker local riêng. Backend có quyền ghi, hỗ trợ biên nhận `DOCKER_V1` và cung cấp chứng thư cho hostname đã duyệt khi dùng TLS. Tách volume khỏi log, khóa và dữ liệu nghiệp vụ. Chỉ đặt socket tại thư mục này.
+2. Chạy [Ingress](../src/isolation/target-ingress.ts) từ image Engine hiện hành, entrypoint `node` và đối số `dist/isolation/target-ingress.js <port>`. Dùng UID/GID 1000, filesystem chỉ đọc, bỏ mọi capability, `no-new-privileges:true`, tmpfs riêng `/tmp` với noexec, volume trên gắn chỉ đọc vào `/ipc/target`. Port từ 1024 đến 65535. Phải có ánh xạ hostname đã duyệt tới loopback. Không gắn Docker socket, publish port hay dùng mạng host. Xem [fixture khởi tạo và cleanup](../tests/fixtures/tcp-target.ts).
+3. Cả Ingress và Receiver dùng `--network none`, ID riêng và không restart. Host kiểm tra các bên gắn volume, command, image, listener và namespace. Connector dùng namespace của Ingress. Ingress kiểm tra không có đường IP ra ngoài và không có listener ở cổng đối chứng trước khi mở cổng. Connector cũng kiểm tra egress và danh sách listener. Runner, Gateway không có đường TCP tới Target.
+4. Ingress chỉ sao chép byte tới một Unix socket, ràng buộc thiết bị và inode từ lúc mở dịch vụ, từ chối kết nối đồng thời, giới hạn 10 giây. Không phân giải tên hay lấy upstream từ HTTP. TLS được xác minh tại Connector và kết thúc ở Backend. Không có tùy chọn CONNECT hay sửa header. Sau phiên, Host đối chiếu biên nhận từ chính `receiverId`, mốc khởi động và bộ đếm. Thiếu bản ghi ban đầu của profile Ingress làm dừng trước thực thi.
+
+Điều kiện tin cậy gồm quản trị viên, Docker daemon, image, Endpoint và chủ volume. Không cho phép tác nhân khác thay cấu hình container hay thay socket khi chạy. Profile này chưa kết nối trực tiếp tới dịch vụ trong Docker bridge, mạng LAN hoặc đích từ Internet. Cần điểm nhận tương thích tại Backend. Không tự chuyển chế độ nếu không đáp ứng.

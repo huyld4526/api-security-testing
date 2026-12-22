@@ -215,6 +215,10 @@ HTTP **200** kèm `result.requests[i].response.statusCode = 504` và `REQUEST_TI
 
 ## Execution API v2
 
+**Target Ingress** dùng nguyên endpoint, header, schema input và output v2. Chỉ nguồn cấp quyền cung cấp `bindings` và `network.ingress`. Các trường này bị cấm trong HTTP body. [Mẫu import Catalog](Newman-Ingress.postman_collection.json) gửi Collection và Environment thật của demo [nhiều container](../README.md#demo-postman-với-target-ingress). Khởi động đúng chế độ `--ingress`. Token của caller và Bearer của Backend có vòng đời riêng. Chỉ Backend của Portal được giữ khóa gọi Engine.
+
+Khi nhận `403 PREFLIGHT_BLOCKED`, kiểm tra revision, nội dung đầu vào và bản duyệt. `422 INPUT_REJECTED` có thể do cú pháp script, GET body hoặc alias không được phép. `503 RUNNER_UNAVAILABLE` có thể do thiếu nguồn bằng chứng hoặc sai cấu hình Ingress. Khi nhận báo cáo, kiểm tra thêm `evidenceStatus`. Luôn đối chiếu trạng thái trước khi quyết định có tạo execution mới hay không.
+
 `POST http://127.0.0.1:3001/api/v2/executions` đồng bộ. Không có query. Cùng quy tắc IPv4 loopback và giới hạn body với v1. Client gửi `Content-Type: application/json` và đúng một `Authorization: Bearer <engineV2Token>`. Đây là khóa riêng của dịch vụ gọi API. Giá trị do Host cấp, không trùng khóa v1 hoặc Bearer của Target. Không sử dụng khóa trong frontend hoặc commit vào Collection.
 
 **Dùng Postman Desktop.** Thực hiện [hướng dẫn khởi động](../README.md#chạy-thử-g12-bằng-postman-desktop). Import [Collection gọi v2](Newman-Engine-v2.postman_collection.json) rồi chọn Environment cục bộ có `engineV2Token`. Chạy từng request riêng. Bản import có hai ví dụ đầy đủ tương ứng với hai bản duyệt cố định của demo. Không chọn Runner chạy lặp toàn bộ Collection. Đặt timeout trên 150 giây.

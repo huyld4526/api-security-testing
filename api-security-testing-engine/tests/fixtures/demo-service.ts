@@ -11,6 +11,7 @@ async function demo() {
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   const expiry = setTimeout(stop, 55 * 60_000);
+  const options = { ingress: process.argv.includes("--ingress") };
   try {
     await withTcpReceiver(false, async plain => withTcpReceiver(true, async secure => {
       const directory = { subjectId: "portal-demo", read: () => [plain.approval, secure.approval] };
@@ -23,7 +24,7 @@ async function demo() {
       await finished;
       process.stdin.pause();
       await new Promise<void>(done => server.close(() => done()));
-    }));
+    }, options), options);
     console.log("V2_DEMO_STOPPED");
   } finally { clearTimeout(expiry); }
 }

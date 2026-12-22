@@ -12,9 +12,11 @@ export function variableName(name: string) {
     !/^(url|url_mail|labBearer|__proto__|prototype|constructor)$/i.test(name);
 }
 
-function checked(source: PostmanVariable[]) {
-  for (const { key, value, enabled, disabled } of source) {
-    requireScenario(variableName(key), "INVALID_VARIABLE");
+export type VariableScope = "collectionVariables" | "environment" | "variables";
+
+function checked(source: PostmanVariable[], secret: string) {
+  for (const { key, value, enabled, disabled, type } of source) {
+    requireScenario(variableName(key) && key.toLowerCase() !== secret && type !== "secret", "INVALID_VARIABLE");
     if (enabled === false || disabled) continue;
     requireScenario(typeof value === "boolean" || typeof value === "string" ||
       (typeof value === "number" && Number.isFinite(value)), "INVALID_VARIABLE");
@@ -24,18 +26,31 @@ function checked(source: PostmanVariable[]) {
 }
 
 // Chỉ lưu trong closure của một execution. Không dùng globals của Newman.
-export function scenarioVariables(collection: PostmanVariable[], environment: PostmanVariable[], baseUrl: string = origin) {
-  const base = buildVariableMap(checked(collection), checked(environment));
-  base.set("url", baseUrl);
-  const local = new Map<string, string>();
+export function scenarioVariables(collection: PostmanVariable[], environment: PostmanVariable[],
+  baseUrl: string = origin, bearerVariable = "labBearer") {
+  const secret = bearerVariable.toLowerCase();
+  const scopes = {
+    collectionVariables: buildVariableMap(checked(collection, secret)),
+    environment: buildVariableMap([], checked(environment, secret)),
+    variables: new Map<string, string>(),
+  };
+  const assigned = new Set<string>();
   let closed = false;
 
-  function set(name: string, value?: string) {
-    requireScenario(!closed && variableName(name), "INVALID_VARIABLE");
-    if (value === undefined) return local.delete(name);
-    requireScenario((local.size < 128 || local.has(name)) && Buffer.byteLength(value) <= MAX_RESOLVED_BYTES &&
+  function get(name: string, scope: VariableScope = "variables") {
+    requireScenario(!closed && variableName(name) && name.toLowerCase() !== secret, "INVALID_VARIABLE");
+    return scope === "variables" ? scopes.variables.get(name) ?? scopes.environment.get(name) ??
+      scopes.collectionVariables.get(name) : scopes[scope].get(name);
+  }
+
+  function set(name: string, value?: string, scope: VariableScope = "variables") {
+    requireScenario(!closed && variableName(name) && name.toLowerCase() !== secret, "INVALID_VARIABLE");
+    const key = scope + ":" + name;
+    if (value === undefined) return scopes[scope].delete(name);
+    requireScenario((assigned.has(key) || assigned.size < 128) && Buffer.byteLength(value) <= MAX_RESOLVED_BYTES &&
       !/[{}]/.test(value), "VARIABLE_LIMIT");
-    local.set(name, value);
+    assigned.add(key);
+    scopes[scope].set(name, value);
   }
 
   function step() {
@@ -52,7 +67,7 @@ export function scenarioVariables(collection: PostmanVariable[], environment: Po
           requireScenario(next !== null, "UNSUPPORTED_DYNAMIC");
           generated.set(key, next);
         }
-        const value = generated.get(key) ?? local.get(key) ?? base.get(key);
+        const value = key === "url" ? baseUrl : generated.get(key) ?? get(key);
         requireScenario(value !== undefined && !/[{}]/.test(value), "UNRESOLVED_VARIABLE");
         if (segment) requireScenario(/^[A-Za-z0-9._~-]+$/.test(value) &&
           value !== "." && value !== "..", "INVALID_SEGMENT");
@@ -64,5 +79,9 @@ export function scenarioVariables(collection: PostmanVariable[], environment: Po
       return result;
     };
   }
-  return { step, set, close() { closed = true; local.clear(); base.clear(); } };
+  return { step, set, get, close() {
+    closed = true;
+    assigned.clear();
+    for (const scope of Object.values(scopes)) scope.clear();
+  } };
 }

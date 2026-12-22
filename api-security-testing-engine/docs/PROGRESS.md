@@ -6,6 +6,55 @@ Nhánh feature/newman-engine · **G12 đạt 439/439 ca tự động** trên Doc
 
 **Đường dẫn hiện hành** · Dùng [lệnh npm của GĐ 9](../README.md#kiểm-thử). Các lệnh và đường dẫn src/scripts, dist/scripts của GĐ 0–8 dưới đây là lịch sử trước khi tách thư mục kiểm thử. Không chạy các lệnh cũ hoặc glob toàn bộ script.
 
+## Baseline Newman Engine Prototype trước refactor
+
+**Đạt 452/452 sau bản sửa vòng đời socket Ingress.** Lượt nghiệm thu ngày 22/12/2026 từ 07:11:22 đến 07:47:32 UTC trên workspace nhánh `feature/newman-engine`, HEAD `eb2735b` cùng các thay đổi chưa commit. Typecheck, Build, Docker Build và Docker Isolation đạt. `npm run test:all` đạt 441/441, gồm 19/19 `target-v2` và 15/15 `execution-v2` với TC-IN-02 HTTPS. `npm run test:suite -- lab-owner` chạy riêng đạt 11/11 trên Windows. Không cộng lặp preflight 49/49, assertion fixture 5/5 hoặc các tiêu chí Gateway. Trước và sau lượt chạy đều có 0 container, 0 volume và 0 mạng thử nghiệm của Engine. Dùng dữ liệu tổng hợp, không thực thi Collection crAPI cá nhân.
+
+## Nghiệm thu Collection và Target Ingress
+
+**Trên nền `eb2735b`** · REST v2 giữ nguyên. Host dùng `ApprovalDirectory` để duyệt riêng digest đầu vào, từng bước, tên biến Bearer, tiền tố cùng origin cho `url_mail` và hai container đã ghim. Không nhận quyền từ Collection. [Hợp đồng mạng](TARGET-CONTRACT.md#target-ingress) và [ma trận tính năng](POSTMAN-FEATURE-MATRIX.md#collection-qua-target-ingress) mô tả giới hạn. Acorn chỉ phân tích cú pháp. Không nạp module hoặc chạy mã tải lên.
+
+- Đã chạy riêng Typecheck, Build, Docker Build, kiểm tra mạng, `postman-scenario` 15/15, `target-v2` 19/19 và 5/5 TC-IN. TC-CP-01–08 kiểm tra tệp import, phạm vi biến, tập lệnh cho phép, metadata, header, GET body, Content-Type, Bearer và alias. Đã sửa cấu hình fixture khởi chạy Ingress bằng entrypoint `node` tường minh sau lỗi HTTP 503 khi đối chiếu tiến trình. Giữ nguyên kiểm tra danh tính.
+- TC-IN-01–02 dùng nguyên body của [mẫu Postman](Newman-Ingress.postman_collection.json) qua REST API v2 trên Docker. HTTP và HTTPS đều trả 200, `COMPLETED`, `MATCH`. Mỗi phiên có 4/4 request đúng thứ tự GET, PUT, GET, DELETE và 5/5 assertion đạt. Receiver ghi nhận đủ bốn lượt. TC-IN-03–04 từ chối volume, Receiver hoặc tên TLS sai. TC-IN-05 trả 422 và Receiver ghi nhận 0 lượt cho cả năm biến thể bị cấm dù đã ghim digest mới.
+- [Demo](../README.md#demo-postman-với-target-ingress) riêng qua HTTPS cũng đạt 4/4 request, 5/5 assertion và `MATCH`. Đã thử bằng HTTP client với body từ tệp import. Chưa thao tác giao diện Postman Desktop. Sau khi dừng demo còn 0 container, 0 volume và 0 mạng thử nghiệm của Engine.
+
+**Hồi quy trước khi sửa socket ngày 22/12/2026** · Mốc 407 qua G11, `target-v2` 19/19, preflight 49/49 và Docker Isolation đều đạt. Bộ cuối `execution-v2` báo lỗi TC-IN-02. `lab-owner` riêng đạt 11/11. Lượt này không đạt và được ghi riêng với [lượt chốt Prototype sau sửa](#baseline-newman-engine-prototype-trước-refactor).
+
+**Chẩn đoán và kiểm tra sau sửa** · Khi chạy theo thứ tự HTTP rồi HTTPS, có lần Receiver chỉ ghi nhận 2/4 lượt HTTPS. Host trả `MISMATCH`, không xác nhận thành công. Lỗi xảy ra gián đoạn, chưa chứng minh được tác nhân duy nhất. Ingress đã được sửa để gửi hết byte còn đợi khi Backend kết thúc luồng, chủ động đóng TCP và giữ chỗ tới khi cả hai socket đóng. Giữ nguyên hạn mức, kiểm tra TLS, số lượt kỳ vọng và điều kiện `MATCH`. Typecheck, Build, Docker Build và kiểm tra mạng đạt. `npm run test:suite -- execution-v2` đạt 15/15 sau sửa. Chạy riêng thêm cặp TC-IN-01 rồi TC-IN-02 đạt 2/2, không cộng lặp. Không chạy lại toàn bộ. Không còn container, volume hoặc mạng thử nghiệm của Engine.
+
+**Giới hạn** · [Catalog](../tests/collections/catalog.postman_collection.json) là Collection v2.1 độc lập, dùng dịch vụ có trạng thái với Ingress và Receiver riêng. Không quy đổi ca Catalog thành ca crAPI. Hai file crAPI gốc vẫn nguyên vẹn, cùng nội dung sau khi bóc lớp ngoài. Kiểm tra tĩnh sau thay đổi nhận diện được 27/58 lời gọi `pm.test` trong các event test xét riêng. Không có bộ event đầy đủ nào trong 49 request biên dịch được. Cả lô kế thừa script can thiệp `X-Forwarded-For`, request 40 có GET body. Chưa chạy 49 request hoặc 58 assertion crAPI. Phân loại chi tiết dưới đây ghi nhận phiên bản trước thay đổi.
+
+## Đối chiếu crAPI với REST v2 tại `eb2735b` · 22/12/2026
+
+**Dừng trước thực thi.** Chưa cấp quyền hoặc gửi request. Chưa có kết quả assertion, HTTP từ crAPI, quyết định Gateway hay biên nhận của phiên. Không dùng kết quả của demo G12 hoặc vé R3 đã tiêu thụ để nghiệm thu Collection này.
+
+- Typecheck, Build và `npm run test:crapi` đạt. Input 13/13, bảo toàn Postman 21/21, preflight tĩnh 49/49 với Environment mẫu. Không chạy lại 439 ca. Không đọc Environment cá nhân hay thực thi script.
+- `crAPI.postman_collection.json` có một lớp bọc `collection`. Giá trị bên trong bằng toàn bộ `crAPI.normalized.json` sau khi parse. Cả hai cho cùng 49 lượt theo thứ tự, gồm 20 GET, 26 POST, 1 PUT, 2 DELETE. Không cộng lặp.
+- Cả 49 item có `uid` và `protocolProfileBehavior` ngoài danh sách v2. Cả 97 event có `script.id` ngoài schema đóng. Trong 58 lời gọi `pm.test`, đối chiếu cú pháp từng lời gọi riêng cho thấy 26 khớp, 32 chưa khớp. Không có nhóm event nguyên bản nào của 49 request biên dịch được. Số liệu tĩnh không phải số assertion PASS/FAIL.
+- Có 47 lượt đặt User-Agent, 4 lượt đặt Authorization trực tiếp và 35 lượt có cấu hình Bearer khác mẫu v2. Các nhóm có thể trùng. Environment mẫu tự khai hai biến dành riêng. Bốn lượt số 5, 8, 42 và 46 dùng `url_mail` với tiền tố path riêng. Không tự bỏ trường hoặc đổi đích.
+- Không thấy cấu hình nguồn quyền, chủ thể hoặc khóa API v2 trong môi trường khởi động đã kiểm tra. Năm container crAPI đều dừng. `crapi-web` thuộc mạng riêng, có hai cấu hình publish cổng và không có ánh xạ ExtraHosts. Không đáp ứng [điều kiện Target TCP](TARGET-CONTRACT.md#g12--target-tcp-đã-duyệt). Chưa xác minh được nguồn biên nhận độc lập. Trước và sau kiểm tra đều có 0 container, 0 volume và 0 network thử nghiệm Engine.
+
+Chỉ thử lại khi có bản tương thích đã đối chiếu ngữ nghĩa, cấu hình Target cô lập và bằng chứng phía nhận được xác minh, cùng bản duyệt độc lập cho chính xác dữ liệu và từng lượt. Theo [hợp đồng Postman v2](API-CONTRACT.md#execution-api-v2), gửi object bên trong lớp bọc hoặc bản normalized tương ứng đúng một lần vào trường `collection`. Không dùng bản duyệt demo hoặc chạy trực tiếp các request con.
+
+### Kết quả đối chiếu ngữ nghĩa trước khi mở rộng v2
+
+**BLOCKED trước REST.** Có thay đổi danh tính nguồn gọi nằm ngoài sáu quyết định đã duyệt. Không sửa Engine, Collection, cấu hình mạng hay hồ sơ quyền. Chưa triển khai hoặc nghiệm thu Target Ingress. Không có quyết định Gateway, response, assertion runtime hoặc bằng chứng độc lập cho lô này.
+
+Cả 48 pre-request event có `require()` dùng `Property.replaceSubstitutions` của `postman-collection`. Sáu bản văn script có cùng thao tác xóa rồi ghi lại `X-Forwarded-For`. Có 45 event đọc biến Collection và tạo giá trị nếu thiếu. Ba event của request 1, 21 và 36 sinh lại giá trị, trong đó request 1 còn tạo dữ liệu thử. Một event ở cấp Collection và 47 ở cấp request. Request 3 và 49 cũng kế thừa event cấp Collection. Đây là kết quả đọc tĩnh, không nạp module theo chỉ dẫn của script.
+
+Header định danh nguồn chỉ thuộc hạ tầng tin cậy. Không chuyển quyền này cho Collection, không bỏ thao tác rồi báo tương thích. Cần chủ kịch bản cung cấp bản đã duyệt không phụ thuộc vào việc thay danh tính nguồn. Request 40 có GET body raw không rỗng và bật `disableBodyPruning`. Request 29 có tùy chọn tắt Content-Type tự sinh. Cần xác nhận ngữ nghĩa dự kiến của cả hai trước khi duyệt bản thay thế. Không tự đổi GET, bỏ body hay header. Nguồn quyền phải gắn đúng digest mới và phê duyệt tường minh cả bốn lượt dùng `url_mail`.
+
+**Bảng đối chiếu toàn lô.** Số thứ tự bắt đầu từ 1 theo tệp, mỗi cặp là `request → lời gọi pm.test`. Đây là số đối chiếu tĩnh, không phải ID do Newman cấp. Tất cả 49 request và 58 lời gọi đều **chưa chạy**. Phân loại cú pháp chỉ dùng nội dung test event riêng để đối chiếu với `compileRules`. Không có bộ event đầy đủ nào qua được bộ biên dịch hiện tại.
+
+| Phân loại | Đối chiếu theo thứ tự |
+|---|---|
+| 26 lời gọi trong event test khớp khi xét riêng | 1→1, 3→4, 6→9, 7→10, 9→13, 10→14, 12→16, 13→17, 17→20, 18→21, 19→22, 22→26, 23→27, 26→30, 27→31, 28→32, 30→34, 31→35, 33→37, 35→39, 38→43, 41→46, 43→49, 45→52, 47→55, 49→58 |
+| 12 lời gọi trong event test đơn chưa tương thích | 11→15, 15→18, 16→19, 20→23, 24→28, 25→29, 29→33, 32→36, 34→38, 37→42, 39→44, 40→45 |
+| 20 lời gọi trong 10 event có hai pm.test chưa tương thích | 2→2–3, 4→5–6, 5→7–8, 8→11–12, 21→24–25, 36→40–41, 42→47–48, 44→50–51, 46→53–54, 48→56–57 |
+| Không có pm.test | Request 14 |
+
+Đã chạy lại Typecheck, Build và `npm run test:crapi` thành công, 34/34 ca và preflight tĩnh 49/49. Docker cục bộ có 5 container crAPI đều dừng, 0 container, 0 volume và 0 network thử nghiệm Engine. Chưa có cấu hình v2 trong các biến môi trường đã kiểm tra. Mốc 439/439 thuộc lần nghiệm thu trước. [Demo Postman hiện có](../README.md#chạy-thử-g12-bằng-postman-desktop) chỉ dùng Backend thử nghiệm và hai body mẫu cố định.
+
 ## Checklist GĐ 10–12
 
 - [x] 10.1 · Phân định Portal, bên phê duyệt, Engine. Mô tả Target, Approved Scope, Execution Policy và vòng đời. Có kiểu TypeScript riêng, ví dụ giả và 24 ca trong kế hoạch.

@@ -27,7 +27,12 @@ export type TcpPin = z.infer<typeof tcpPin>;
 export const tcpTarget = z.strictObject({
   pin: tcpPin, containerId: z.string().regex(/^[a-f0-9]{64}$/),
   evidence: z.enum(["DOCKER_V1", "UNAVAILABLE"]),
-});
+  ingress: z.strictObject({
+    receiverId: z.string().regex(/^[a-f0-9]{64}$/),
+    volume: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,100}$/),
+  }).optional(),
+}).refine(t => !t.ingress || (t.ingress.receiverId !== t.containerId &&
+  t.evidence === "DOCKER_V1" && t.pin.port >= 1024));
 export type TcpTarget = z.infer<typeof tcpTarget>;
 
 export function verifyAnswers(pin: TcpPin, addresses: readonly { address: string; family: number }[]) {
