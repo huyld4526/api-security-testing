@@ -17,6 +17,7 @@
     { "key": "tampered_jwt_alg_none", "value": "", "type": "string" },
     { "key": "own_video_id", "value": "1", "type": "string" },
     { "key": "target_video_id", "value": "2", "type": "string" },
+    { "key": "alg_none_video_id", "value": "3", "type": "string" },
     { "key": "service_request_id", "value": "1", "type": "string" },
     { "key": "report_id", "value": "1", "type": "string" },
     { "key": "order_id", "value": "1", "type": "string" },
@@ -96,13 +97,15 @@
               "pm.test('Login User A (ROLE_USER) thanh cong (200 OK)', function () {",
               "    pm.response.to.have.status(200);",
               "});",
-              "const data = pm.response.json();",
-              "if (data && data.token) {",
-              "    pm.collectionVariables.set('jwt_token', data.token);",
-              "    pm.test('Luu jwt_token cua User A thanh cong', function () {",
-              "        pm.expect(data.token).to.be.a('string').and.not.be.empty;",
-              "    });",
-              "}"
+              "try {",
+              "    const respJson = pm.response.json();",
+              "    if (respJson && respJson.token) {",
+              "        pm.collectionVariables.set('jwt_token', respJson.token);",
+              "        pm.test('Luu jwt_token cua User A thanh cong', function () {",
+              "            pm.expect(respJson.token).to.be.a('string').and.not.be.empty;",
+              "        });",
+              "    }",
+              "} catch (e) {}"
             ]
           }
         }
@@ -134,10 +137,12 @@
               "pm.test('Login User B (ROLE_USER) thanh cong (200 OK)', function () {",
               "    pm.response.to.have.status(200);",
               "});",
-              "const data = pm.response.json();",
-              "if (data && data.token) {",
-              "    pm.collectionVariables.set('user_b_jwt_token', data.token);",
-              "}"
+              "try {",
+              "    const respJson = pm.response.json();",
+              "    if (respJson && respJson.token) {",
+              "        pm.collectionVariables.set('user_b_jwt_token', respJson.token);",
+              "    }",
+              "} catch (e) {}"
             ]
           }
         }
@@ -241,6 +246,36 @@
       ],
       "request": {
         "method": "DELETE",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/identity/api/v2/user/videos/{{own_video_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["identity", "api", "v2", "user", "videos", "{{own_video_id}}"]
+        }
+      }
+    },
+    {
+      "name": "TC-AUTHZ-02C_Method_Tampering_OPTIONS_User_Video",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('[Security Baseline] OPTIONS tren /user/videos/ khong duoc cho phep DELETE hoac ro ri goi y admin', function () {",
+              "    const allowHeader = (pm.response.headers.get('Allow') || '').toUpperCase();",
+              "    pm.expect(allowHeader).to.not.include('DELETE');",
+              "    const txt = pm.response.text().toLowerCase();",
+              "    pm.expect(txt).to.not.include('admin');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "OPTIONS",
         "header": [
           { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
         ],
@@ -377,7 +412,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"status\": \"COMPLETED\"\n}"
+          "raw": "{\n  \"status\": \"completed\"\n}"
         },
         "url": {
           "raw": "{{base_url}}/workshop/api/mechanic/service_request/{{service_request_id}}",
@@ -557,9 +592,9 @@
           { "key": "Authorization", "value": "Bearer {{tampered_jwt_alg_none}}" }
         ],
         "url": {
-          "raw": "{{base_url}}/identity/api/v2/admin/videos/{{target_video_id}}",
+          "raw": "{{base_url}}/identity/api/v2/admin/videos/{{alg_none_video_id}}",
           "host": ["{{base_url}}"],
-          "path": ["identity", "api", "v2", "admin", "videos", "{{target_video_id}}"]
+          "path": ["identity", "api", "v2", "admin", "videos", "{{alg_none_video_id}}"]
         }
       }
     },
@@ -616,14 +651,16 @@
               "pm.test('Dang nhap tai khoan vua tao thanh cong', function () {",
               "    pm.response.to.have.status(200);",
               "});",
-              "const data = pm.response.json();",
-              "if (data && data.token && data.token.split('.').length === 3) {",
-              "    const b64 = data.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');",
-              "    const claims = JSON.parse(CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Base64.parse(b64)));",
-              "    pm.test('[Security Baseline] Claim role phai la user, khong bi leo thang thanh admin', function () {",
-              "        pm.expect(claims.role).to.eql('user');",
-              "    });",
-              "}"
+              "try {",
+              "    const respJson = pm.response.json();",
+              "    if (respJson && respJson.token && respJson.token.split('.').length === 3) {",
+              "        const b64 = respJson.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');",
+              "        const claims = JSON.parse(CryptoJS.enc.Utf8.stringify(CryptoJS.enc.Base64.parse(b64)));",
+              "        pm.test('[Security Baseline] Claim role phai la user, khong bi leo thang thanh admin', function () {",
+              "            pm.expect(claims.role).to.eql('user');",
+              "        });",
+              "    }",
+              "} catch (e) {}"
             ]
           }
         }

@@ -1,0 +1,14 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/config/*.ts
+!src/gateways/*.ts
+!src/runners/newman-runtime.ts
+!src/types/*.ts
+!src/utils/*.ts
+!src/validators/*.ts
+!src/isolation/*.ts
+src/isolation/docker-project.ts
+src/isolation/execution.ts

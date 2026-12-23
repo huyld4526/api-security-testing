@@ -1,0 +1,22 @@
+flowchart LR
+  subgraph Internet[External / Untrusted]
+    M[Mobile Client]
+    S[Scanner: Pair 1 / Pair 2]
+  end
+  subgraph Lab[Trust Boundary: isolated Docker lab network]
+    P[mitmproxy / ZAP]
+    G[API Gateway / FastAPI backend]
+    A[Authentication and JWT validation]
+    D[(In-memory user and order store)]
+    C[crAPI official stack]
+    J[Juice Shop official image]
+  end
+  M -->|HTTP/HTTPS API and JWT| P
+  P -->|captured metadata; secrets redacted| M
+  P -->|forward request| G
+  G -->|credentials / token claims| A
+  A -->|identity and role| G
+  G -->|read/write| D
+  S -->|authorized scan requests| G
+  S -->|web/API tests| C
+  S -->|web/API tests| J

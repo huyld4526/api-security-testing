@@ -1,0 +1,819 @@
+{
+  "info": {
+    "_postman_id": "a5200015-5280-4000-9000-000000000009",
+    "name": "N5.2_crAPI_BOLA",
+    "description": "Bo 7 Test Case BOLA (TC-BOLA-01 -> TC-BOLA-07) tren lab OWASP crAPI, dong bo voi ket qua thuc thi SCRUM-10. Nhom 15 - De tai N5.2 (UTH - VNPT NET). Thiet ke: SCRUM-9. Ten bien theo Postman Environment cua SCRUM-10. Can nhap truoc: user_a_password, user_b_password, report_id_a, report_id_b, video_id_a. Thu tu chay: Setup -> 05 -> 02 -> 04 -> 01 -> 06 -> 03 -> 07.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8888",
+      "type": "string"
+    },
+    {
+      "key": "user_a_email",
+      "value": "user_a@example.com",
+      "type": "string"
+    },
+    {
+      "key": "user_a_password",
+      "value": "REPLACE_WITH_LAB_PASSWORD",
+      "type": "string"
+    },
+    {
+      "key": "user_b_email",
+      "value": "user_b@example.com",
+      "type": "string"
+    },
+    {
+      "key": "user_b_password",
+      "value": "REPLACE_WITH_LAB_PASSWORD",
+      "type": "string"
+    },
+    {
+      "key": "attacker_email",
+      "value": "attacker@example.com",
+      "type": "string"
+    },
+    {
+      "key": "report_id_a",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "report_id_b",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "video_id_a",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Setup",
+      "item": [
+        {
+          "name": "00.1 Login User A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/identity/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{user_a_email}}\",\n  \"password\": \"{{user_a_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Setup: login User A\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"token_a\", pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.2 Login User B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/identity/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{user_b_email}}\",\n  \"password\": \"{{user_b_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Setup: login User B\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"token_b\", pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.3 Get vehicles of User A",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_a}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/identity/api/v2/vehicle/vehicles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "api",
+                "v2",
+                "vehicle",
+                "vehicles"
+              ]
+            },
+            "description": "Xe phai duoc them truoc qua Web UI (VIN va pincode trong MailHog)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Setup: User A co xe\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const v = pm.response.json();",
+                  "  pm.expect(v.length).to.be.above(0);",
+                  "  pm.environment.set(\"vehicle_uuid_a\", v[0].uuid);",
+                  "  pm.environment.set(\"vin_a\", v[0].vin);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.4 Get vehicles of User B",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_b}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/identity/api/v2/vehicle/vehicles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "api",
+                "v2",
+                "vehicle",
+                "vehicles"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Setup: User B co xe\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const v = pm.response.json();",
+                  "  pm.expect(v.length).to.be.above(0);",
+                  "  pm.environment.set(\"vehicle_uuid_b\", v[0].uuid);",
+                  "  pm.environment.set(\"vin_b\", v[0].vin);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.5 Get orders of User A",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_a}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/workshop/api/shop/orders/all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "workshop",
+                "api",
+                "shop",
+                "orders",
+                "all"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Setup: User A co don hang\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json();",
+                  "  pm.expect(d.orders && d.orders.length).to.be.above(0);",
+                  "  pm.environment.set(\"order_id_a\", d.orders[0].id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC-BOLA-05 Community exposure",
+      "item": [
+        {
+          "name": "TC-BOLA-05 Community posts (token A)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_a}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/community/api/v2/community/posts/recent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "community",
+                "api",
+                "v2",
+                "community",
+                "posts",
+                "recent"
+              ]
+            },
+            "description": "API3 Excessive Data Exposure. Feed cong khai theo thiet ke, kiem tra du lieu thua."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-BOLA-05: tra 200 (feed cong khai)\", () => pm.response.to.have.status(200));",
+                  "const posts = (pm.response.json().posts) || pm.response.json() || [];",
+                  "const leaked = JSON.stringify(posts).match(/\"email\"\\s*:/g);",
+                  "pm.test(\"TC-BOLA-05: bai viet KHONG chua email tac gia\", () => pm.expect(leaked).to.be.null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC-BOLA-02 Vehicle location",
+      "item": [
+        {
+          "name": "2A - Doi chung: User A xem vi tri xe cua minh",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_a}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/identity/api/v2/vehicle/{{vehicle_uuid_a}}/location",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "api",
+                "v2",
+                "vehicle",
+                "{{vehicle_uuid_a}}",
+                "location"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-BOLA-02A: doi chung tra 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2B - User A xem vi tri xe cua User B",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_a}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/identity/api/v2/vehicle/{{vehicle_uuid_b}}/location",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "api",
+                "v2",
+                "vehicle",
+                "{{vehicle_uuid_b}}",
+                "location"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-BOLA-02B: User A KHONG xem duoc vi tri xe cua User B\", () => pm.expect(pm.response.code).to.be.oneOf([401, 403, 404]));",
+                  "pm.test(\"TC-BOLA-02B: phan hoi khong chua vehicleLocation\", () => pm.expect(pm.response.text()).to.not.include(\"vehicleLocation\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC-BOLA-04 Order detail",
+      "item": [
+        {
+          "name": "4A - Doi chung: User A xem don cua minh",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_a}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/workshop/api/shop/orders/{{order_id_a}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "workshop",
+                "api",
+                "shop",
+                "orders",
+                "{{order_id_a}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-BOLA-04A: doi chung tra 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4B - User B xem don cua User A",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_b}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/workshop/api/shop/orders/{{order_id_a}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "workshop",
+                "api",
+                "shop",
+                "orders",
+                "{{order_id_a}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-BOLA-04B: User B KHONG xem duoc don cua User A\", () => pm.expect(pm.response.code).to.be.oneOf([401, 403, 404]));",
+                  "pm.test(\"TC-BOLA-04B: phan hoi khong chua email User A\", () => pm.expect(pm.response.text()).to.not.include(pm.environment.get(\"user_a_email\") || \"user_a@example.com\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC-BOLA-01 Mechanic report",
+      "item": [
+        {
+          "name": "1A - Doi chung: User A xem report cua minh",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_a}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/workshop/api/mechanic/mechanic_report?report_id={{report_id_a}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "workshop",
+                "api",
+                "mechanic",
+                "mechanic_report"
+              ],
+              "query": [
+                {
+                  "key": "report_id",
+                  "value": "{{report_id_a}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-BOLA-01A: doi chung tra 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1B - User A xem report cua User B",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_a}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/workshop/api/mechanic/mechanic_report?report_id={{report_id_b}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "workshop",
+                "api",
+                "mechanic",
+                "mechanic_report"
+              ],
+              "query": [
+                {
+                  "key": "report_id",
+                  "value": "{{report_id_b}}"
+                }
+              ]
+            },
+            "description": "report_id_b phai la report gan voi xe cua User B. Kiem tra lai bang token_b truoc khi chay."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-BOLA-01B: User A KHONG xem duoc report cua User B\", () => pm.expect(pm.response.code).to.be.oneOf([401, 403, 404]));",
+                  "pm.test(\"TC-BOLA-01B: phan hoi khong chua VIN cua User B\", () => pm.expect(pm.response.text()).to.not.include(pm.environment.get(\"vin_b\")));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC-BOLA-06 Video (control)",
+      "item": [
+        {
+          "name": "6A - Doi chung: User A xem video cua minh",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_a}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/identity/api/v2/user/videos/{{video_id_a}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "api",
+                "v2",
+                "user",
+                "videos",
+                "{{video_id_a}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-BOLA-06A: doi chung tra 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6B - User B xem video cua User A",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_b}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/identity/api/v2/user/videos/{{video_id_a}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "api",
+                "v2",
+                "user",
+                "videos",
+                "{{video_id_a}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-BOLA-06B: User B KHONG xem duoc video cua User A\", () => pm.expect(pm.response.code).to.be.oneOf([401, 403, 404]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC-BOLA-03 Contact mechanic",
+      "item": [
+        {
+          "name": "3A - Doi chung: User A contact mechanic voi VIN cua minh",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_a}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/workshop/api/merchant/contact_mechanic",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "workshop",
+                "api",
+                "merchant",
+                "contact_mechanic"
+              ]
+            },
+            "description": "mechanic_api tro ve dich vu noi bo cua lab. Khong doi sang dia chi ben ngoai (SSRF - API7).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mechanic_code\": \"TRAC_JHN\",\n  \"problem_details\": \"BOLA test - cross account VIN\",\n  \"vin\": \"{{vin_a}}\",\n  \"mechanic_api\": \"https://crapi-workshop:8000/workshop/api/mechanic/receive_report\",\n  \"repeat_request_if_failed\": false,\n  \"number_of_repeats\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-BOLA-03A: doi chung tra 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3B - User A contact mechanic voi VIN cua User B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_a}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/workshop/api/merchant/contact_mechanic",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "workshop",
+                "api",
+                "merchant",
+                "contact_mechanic"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mechanic_code\": \"TRAC_JHN\",\n  \"problem_details\": \"BOLA test - cross account VIN\",\n  \"vin\": \"{{vin_b}}\",\n  \"mechanic_api\": \"https://crapi-workshop:8000/workshop/api/mechanic/receive_report\",\n  \"repeat_request_if_failed\": false,\n  \"number_of_repeats\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-BOLA-03B: User A KHONG tao duoc yeu cau voi VIN cua User B\", () => pm.expect(pm.response.code).to.be.oneOf([401, 403]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC-BOLA-07 Change email (chay cuoi)",
+      "item": [
+        {
+          "name": "TC-BOLA-07 User A doi email bang email cua User B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_a}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/identity/api/v2/user/change-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "api",
+                "v2",
+                "user",
+                "change-email"
+              ]
+            },
+            "description": "Chay cuoi. Chi dung email mien example.com, ma xac nhan xem trong MailHog. Khong hoan tat buoc xac nhan khi chay tu dong.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"old_email\": \"{{user_b_email}}\",\n  \"new_email\": \"{{attacker_email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TC-BOLA-07: tu choi khi old_email khong phai email cua chu token\", () => pm.expect(pm.response.code).to.be.oneOf([400, 401, 403]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+import { Router } from 'express'
+import type { Pool } from 'pg'
+import { reportSchema, scanId } from './schema.ts'
+import { importReport, listRuns, listTargets, runDetails } from './store.ts'
+
+export function reportRoutes(pool: Pool) {
+  const router = Router()
+  router.get('/targets', async (_req, res) => { res.json(await listTargets(pool)) })
+  router.get('/scans', async (_req, res) => { res.json(await listRuns(pool)) })
+  router.get('/scans/:id', async (req, res) => {
+    const id = scanId.safeParse(req.params.id)
+    if (!id.success) return res.status(400).json({ error: 'Invalid run ID.' })
+    const item = await runDetails(pool,id.data)
+    return item ? res.json(item) : res.status(404).json({ error: 'Run not found.' })
+  })
+  router.post('/reports', async (req, res) => {
+    if (!req.is('application/json')) return res.status(415).json({ error: 'Expected application/json.' })
+    const report = reportSchema.safeParse(req.body)
+    if (!report.success) return res.status(400).json({ error: 'Invalid normalized report or duplicate checks.' })
+    const imported = await importReport(pool,report.data)
+    if (!imported) return res.status(404).json({ error: 'Active target version not found.' })
+    if (imported === 'conflict') return res.status(409).json({ error: 'This source run ID already has a different report for this version.' })
+    return res.status(imported.created ? 201 : 200).json(await runDetails(pool,imported.id))
+  })
+  return router
+}

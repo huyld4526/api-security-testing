@@ -1,0 +1,5 @@
+# LF everywhere: the engine pins SHA-256 of source files, including line endings.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.xlsx binary

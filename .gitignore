@@ -1,22 +1,41 @@
-# Secrets & Environment
+# Secrets and local configuration
 .env
+.env.*
 *.env
+!.env.example
 *secret*
 *token*
 *.pem
 *.key
-
-# Postman local environments containing lab tokens/passwords
 *.postman_environment.json
 !*.postman_environment.example.json
 
-# Reports, Logs & Cache
+# Node
+node_modules/
+dist/
+*.local
+*.tsbuildinfo
+coverage/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.venv-*/
+
+# Test output and captured traffic
 *.log
+*.mitm
+*.flow
 newman/
 allure-results/
 allure-report/
-__pycache__/
-.pytest_cache/
-node_modules/
+targets/mobile-demo/traffic/*
+!targets/mobile-demo/traffic/.gitkeep
+kpi-evaluation/raw-scan-results/run1-v1-vuln.json
+kpi-evaluation/raw-scan-results/run2-v2-patched.json
+
+# Operating system
 .DS_Store
 Thumbs.db

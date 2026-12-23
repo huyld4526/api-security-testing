@@ -1,0 +1,59 @@
+# Lab targets only. Run from the repository root:
+#   docker compose --env-file .env -f infra/lab/compose.yaml up -d
+# crAPI is external on purpose: use its own upstream Compose stack (targets/crapi/README.md),
+# so this file never starts a second copy on port 8888.
+name: cap3-lab
+services:
+  juice-shop:
+    image: ${JUICE_SHOP_IMAGE:-bkimminich/juice-shop:latest}
+    container_name: cap3-juice-shop
+    # Opt-in so `docker compose up` cannot unexpectedly duplicate an existing lab instance.
+    profiles: [juice-shop]
+    ports: ["${LISTEN_IP:-127.0.0.1}:${JUICE_SHOP_PORT:-3000}:3000"]
+    networks: [lab]
+  mobile-v1:
+    build:
+      context: ../../targets/mobile-demo
+      dockerfile: backend-v1-vuln/Dockerfile
+    container_name: cap3-mobile-v1
+    environment:
+      JWT_SECRET: ${MOBILE_V1_JWT_SECRET:-cap3-mobile-v1-insecure-signing-secret}
+      JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-3600}
+      MOBILE_CLIENT_ORIGINS: ${MOBILE_CLIENT_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173}
+    ports: ["127.0.0.1:${MOBILE_V1_PORT:-8001}:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [lab]
+  mobile-v2:
+    build:
+      context: ../../targets/mobile-demo
+      dockerfile: backend-v2-patched/Dockerfile
+    container_name: cap3-mobile-v2
+    environment:
+      JWT_SECRET: ${MOBILE_V2_JWT_SECRET:?Set MOBILE_V2_JWT_SECRET in .env to a unique random secret of at least 32 characters}
+      JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-3600}
+      MOBILE_CLIENT_ORIGINS: ${MOBILE_CLIENT_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173}
+    ports: ["127.0.0.1:${MOBILE_V2_PORT:-8002}:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [lab]
+  mitmproxy:
+    image: mitmproxy/mitmproxy:11.0.2
+    container_name: cap3-mitmproxy
+    profiles: [proxy]
+    command: ["mitmdump", "--mode", "regular", "--listen-host", "0.0.0.0", "--listen-port", "8080", "-s", "/addons/mitmproxy_addon.py"]
+    ports: ["${LISTEN_IP:-127.0.0.1}:${MITMPROXY_PORT:-8080}:8080"]
+    volumes:
+      - ../../targets/mobile-demo/proxy-scripts:/addons:ro
+      - ../../targets/mobile-demo/traffic:/traffic
+    networks: [lab]
+networks:
+  lab:
+    name: cap3-lab-network
+    driver: bridge
