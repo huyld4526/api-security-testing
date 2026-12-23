@@ -1,0 +1,412 @@
+{
+	"info": {
+		"_postman_id": "f4354449-f029-4985-849f-b6de995efc2d",
+		"name": "N5.2 crAPI Authentication",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "03 - Authentication",
+			"item": [
+				{
+					"name": "TC-AUTHN-06",
+					"item": [
+						{
+							"name": "TC_AUTH_006_01_Forget_Password",
+							"event": [
+								{
+									"listen": "test",
+									"script": {
+										"exec": [
+											"pm.test(\"Status code is 200\", function () {\r",
+											"    pm.response.to.have.status(200);\r",
+											"});\r",
+											"\r",
+											"pm.test(\"OTP sent successfully\", function () {\r",
+											"    const data = pm.response.json();\r",
+											"    pm.expect(data.message).to.include(\"OTP Sent\");\r",
+											"});"
+										],
+										"type": "text/javascript",
+										"packages": {},
+										"requests": {}
+									}
+								}
+							],
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json",
+										"type": "text"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"email\": \"{{user_a_email}}\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": "{{base_url}}/identity/api/auth/forget-password"
+							},
+							"response": []
+						},
+						{
+							"name": "TC_AUTH_006_02_Check_OTP_Invalid",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json",
+										"type": "text"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"email\": \"{{user_b_email}}\",\r\n    \"otp\": \"1111\",\r\n    \"password\": \"Wrong-password-0\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": "{{base_url}}/identity/api/auth/v3/check-otp"
+							},
+							"response": []
+						},
+						{
+							"name": "TC_AUTH_006_03_Check_OTP_Invalid_V2",
+							"request": {
+								"method": "POST",
+								"header": [],
+								"url": "{{base_url}}/identity/api/auth/v2/check-otp"
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "TC-AUTHN-07",
+					"item": [
+						{
+							"name": "TC_AUTH_007_01_Access_API_Before_Logout",
+							"request": {
+								"auth": {
+									"type": "bearer",
+									"bearer": [
+										{
+											"key": "token",
+											"value": "{{jwt_valid}}",
+											"type": "string"
+										}
+									]
+								},
+								"method": "GET",
+								"header": [],
+								"url": "{{base_url}}/identity/api/v2/user/dashboard"
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "TC_AUTH_001_Login_Valid_Account",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"// KIỂM TRA STATUS CODE\r",
+									"pm.test(\"Status code is 200\", function () {\r",
+									"    pm.response.to.have.status(200);\r",
+									"});\r",
+									"\r",
+									"// KIỂM TRA MESSAGE\r",
+									"pm.test(\"Login successful\", function () {\r",
+									"    const data = pm.response.json();\r",
+									"    pm.expect(data.message).to.eql(\"Login successful\");\r",
+									"});\r",
+									"\r",
+									"// KIỂM TRA TOKEN\r",
+									"pm.test(\"Token exists\", function () {\r",
+									"    const data = pm.response.json();\r",
+									"    pm.expect(data.token).to.exist;\r",
+									"});\r",
+									"\r",
+									"// KIỂM TRA TOKEN TYPE\r",
+									"pm.test(\"Token type is Bearer\", function () {\r",
+									"    const data = pm.response.json();\r",
+									"    pm.expect(data.type).to.eql(\"Bearer\");\r",
+									"});"
+								],
+								"type": "text/javascript",
+								"packages": {},
+								"requests": {}
+							}
+						}
+					],
+					"request": {
+						"auth": {
+							"type": "noauth"
+						},
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"email\": \"{{user_a_email}}\",\r\n    \"password\": \"{{user_a_password}}\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": "{{base_url}}/identity/api/auth/login"
+					},
+					"response": []
+				},
+				{
+					"name": "TC_AUTH_002_Login_Invalid_Password",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"\r",
+									"// KIỂM TRA STATUS CODE\r",
+									"pm.test(\"Status code is 401\", function () {\r",
+									"    pm.response.to.have.status(401);\r",
+									"});\r",
+									"\r",
+									"// KIỂM TRA THÔNG BÁO LỖI\r",
+									"pm.test(\"Message is Invalid Credentials\", function () {\r",
+									"    const data = pm.response.json();\r",
+									"    pm.expect(data.message).to.eql(\"Invalid Credentials\");\r",
+									"});\r",
+									"\r",
+									"// KIỂM TRA TOKEN\r",
+									"pm.test(\"Token is null\", function () {\r",
+									"    const data = pm.response.json();\r",
+									"    pm.expect(data.token).to.eql(null);\r",
+									"});\r",
+									"\r",
+									"// KIỂM TRA TOKEN TYPE\r",
+									"pm.test(\"Token type is empty\", function () {\r",
+									"    const data = pm.response.json();\r",
+									"    pm.expect(data.type).to.eql(\"\");\r",
+									"});\r",
+									""
+								],
+								"type": "text/javascript",
+								"packages": {},
+								"requests": {}
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"email\": \"{{user_a_email}}\",\r\n    \"password\": \"Wrong-password-0\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": "{{base_url}}/identity/api/auth/login"
+					},
+					"response": []
+				},
+				{
+					"name": "TC-AUTHN-03_Access_API_Without_JWT",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"\r",
+									"const data = pm.response.json();\r",
+									"\r",
+									"// Kiểm tra API không trả về thành công\r",
+									"pm.test(\"Request without JWT is not successful\", function () {\r",
+									"    pm.expect(pm.response.code).to.not.eql(200);\r",
+									"});\r",
+									"\r",
+									"// Kiểm tra không có dữ liệu Dashboard\r",
+									"pm.test(\"Dashboard data is not exposed\", function () {\r",
+									"    pm.expect(data).to.not.have.property(\"email\");\r",
+									"    pm.expect(data).to.not.have.property(\"role\");\r",
+									"});\r",
+									"\r",
+									"// Kiểm tra API trả về thông báo lỗi\r",
+									"pm.test(\"Response contains error message\", function () {\r",
+									"    pm.expect(data).to.have.property(\"message\");\r",
+									"});\r",
+									""
+								],
+								"type": "text/javascript",
+								"packages": {},
+								"requests": {}
+							}
+						}
+					],
+					"request": {
+						"auth": {
+							"type": "noauth"
+						},
+						"method": "GET",
+						"header": [],
+						"url": "{{base_url}}/identity/api/v2/user/dashboard"
+					},
+					"response": []
+				},
+				{
+					"name": "TC-AUTHN-04_Invalid_JWT_Signature",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"const data = pm.response.json();\r",
+									"\r",
+									"pm.test(\"Status code should be 401\", function () {\r",
+									"    pm.response.to.have.status(401);\r",
+									"});\r",
+									"\r",
+									"pm.test(\"Dashboard private data should not be exposed\", function () {\r",
+									"    pm.expect(data).to.not.have.property(\"email\");\r",
+									"});\r",
+									"\r",
+									"pm.test(\"Response should indicate authentication failure\", function () {\r",
+									"    pm.expect(pm.response.code).to.be.oneOf([401, 403]);\r",
+									"});"
+								],
+								"type": "text/javascript",
+								"packages": {},
+								"requests": {}
+							}
+						}
+					],
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{jwt_invalid_signature}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": "{{base_url}}/identity/api/v2/user/dashboard"
+					},
+					"response": []
+				},
+				{
+					"name": "TC_AUTH_005_Verify_Valid_Token",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"token\": \"{{jwt_valid}}\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": "{{base_url}}/identity/api/auth/verify"
+					},
+					"response": []
+				},
+				{
+					"name": "TC_AUTH_005_Get_Vehicles_Expired_Token",
+					"request": {
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{jwt_expired}}",
+									"type": "string"
+								}
+							]
+						},
+						"method": "GET",
+						"header": [],
+						"url": "{{base_url}}/identity/api/v2/vehicle/vehicles"
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "99 - Extra Test Cases",
+			"item": [
+				{
+					"name": "TC_AUTH_EXTRA_001_Login_Unregistered_Email",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"\r",
+									"// KIỂM TRA STATUS CODE\r",
+									"pm.test(\"Status code is 401\", function () {\r",
+									"    pm.response.to.have.status(401);\r",
+									"});\r",
+									"\r",
+									"// KIỂM TRA MESSAGE\r",
+									"pm.test(\"Message indicates email is not registered\", function () {\r",
+									"    const data = pm.response.json();\r",
+									"    pm.expect(data.message.trim()).to.eql(\"Given Email is not registered!\");\r",
+									"});\r",
+									"\r",
+									"// KIỂM TRA TOKEN\r",
+									"pm.test(\"Token is null\", function () {\r",
+									"    const data = pm.response.json();\r",
+									"    pm.expect(data.token).to.eql(null);\r",
+									"});\r",
+									"\r",
+									"// KIỂM TRA TOKEN TYPE\r",
+									"pm.test(\"Token type is empty\", function () {\r",
+									"    const data = pm.response.json();\r",
+									"    pm.expect(data.type).to.eql(\"\");\r",
+									"});\r",
+									""
+								],
+								"type": "text/javascript",
+								"packages": {},
+								"requests": {}
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"email\": \"notregistered@example.com\",\r\n    \"password\": \"Wrong-password-0\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": "{{base_url}}/identity/api/auth/login"
+					},
+					"response": []
+				}
+			]
+		}
+	]
+}

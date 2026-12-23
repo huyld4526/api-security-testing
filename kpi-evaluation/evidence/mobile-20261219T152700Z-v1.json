@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "run_id": "20261219T152700Z-v1",
+  "target": "mobile-demo",
+  "version": "v1",
+  "base_url": "in-process TestClient",
+  "started_at": "2026-12-19T15:27:00.537916+00:00",
+  "duration_seconds": 0.204,
+  "test_exit_status": 0,
+  "tests": [
+    {
+      "test_id": "test_cors_allows_only_the_local_client_origins",
+      "vulnerability_id": null,
+      "control_id": "CTRL-CORS-LOCAL-ORIGIN",
+      "endpoint": "/health",
+      "method": "GET/OPTIONS",
+      "expected_result": "The client’s configured localhost origins receive CORS headers; unlisted origins do not",
+      "actual_result": {
+        "responses": [
+          {
+            "method": "GET",
+            "endpoint": "/health",
+            "request_body": null,
+            "response_status": 200,
+            "response_body": {
+              "status": "ok"
+            }
+          },
+          {
+            "method": "GET",
+            "endpoint": "/health",
+            "request_body": null,
+            "response_status": 200,
+            "response_body": {
+              "status": "ok"
+            }
+          }
+        ]
+      },
+      "pass_fail": "passed",
+      "execution_duration_seconds": 0.014633,
+      "evidence_reference": "kpi-evaluation/evidence/mobile-20261219T152700Z-v1.json#test_cors_allows_only_the_local_client_origins"
+    }
+  ],
+  "redaction": "passwords, JWTs, signing secrets, emails and sensitive headers are omitted or replaced before writing"
+}

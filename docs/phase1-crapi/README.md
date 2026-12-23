@@ -16,3 +16,20 @@
 9. [evidence/request-response-log-scrum8.md](./evidence/request-response-log-scrum8.md) — **(`SCRUM-8`)** Log Request/Response chi tiết của 20 request (đã che toàn bộ JWT/mật khẩu).
 10. [../../postman/N5.2_crAPI_AuthZ_BFLA.postman_collection.json](../../postman/N5.2_crAPI_AuthZ_BFLA.postman_collection.json) — Bộ Postman Collection sẵn sàng import và chạy trên lab Docker crAPI (`http://localhost:8888`).
 11. [../../postman/N5.2_crAPI_Local.postman_environment.example.json](../../postman/N5.2_crAPI_Local.postman_environment.example.json) — Mẫu biến môi trường Postman cho lab cục bộ (không chứa secret thật).
+
+## Kiểm thử BOLA (`SCRUM-9`)
+
+- [09-nghien-cuu-bola-crapi.md](./09-nghien-cuu-bola-crapi.md)
+- [10-bo-test-case-bola-crapi.md](./10-bo-test-case-bola-crapi.md)
+- [11-phan-tich-tu-dong-hoa-bola.md](./11-phan-tich-tu-dong-hoa-bola.md)
+- [12-ban-giao-scrum9-va-bao-cao-sprint.md](./12-ban-giao-scrum9-va-bao-cao-sprint.md)
+- [Collection BOLA](../../postman/N5.2_crAPI_BOLA.postman_collection.json)
+
+## Kiểm thử xác thực (`SCRUM-5`, `SCRUM-6`)
+
+- [01-nghien-cuu-authentication.md](./authentication/01-nghien-cuu-authentication.md)
+- [02-danh-sach-api-authentication.md](./authentication/02-danh-sach-api-authentication.md)
+- [03-test-case-authentication.md](./authentication/03-test-case-authentication.md)
+- [04-phan-tich-tu-dong-hoa.md](./authentication/04-phan-tich-tu-dong-hoa.md)
+- [05-ket-qua-thuc-thi.xlsx](./authentication/05-ket-qua-thuc-thi.xlsx)
+- [Collection xác thực](../../postman/N5.2_crAPI_Authentication.postman_collection.json): tài khoản và JWT lấy từ environment. Điền các biến `jwt_*` bằng token lab của bạn trước khi chạy.
