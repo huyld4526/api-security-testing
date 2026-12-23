@@ -1,0 +1,546 @@
+{
+  "schema_version": "1.0",
+  "run_id": "20261204T155038Z-v2",
+  "target": "mobile-demo",
+  "version": "v2",
+  "base_url": "in-process TestClient",
+  "started_at": "2026-12-04T15:50:36.082827+00:00",
+  "duration_seconds": 2.812,
+  "test_exit_status": 0,
+  "tests": [
+    {
+      "test_id": "test_bola_profile_and_order_access",
+      "vulnerability_id": "MOB-BOLA-001",
+      "control_id": null,
+      "endpoint": "/api/users/{user_id}",
+      "method": "GET",
+      "expected_result": "v1 permits cross-user profile/order reads; v2 denies cross-owner access while allowing the owner",
+      "actual_result": {
+        "responses": [
+          {
+            "method": "POST",
+            "endpoint": "/api/login",
+            "request_body": {
+              "username": "alice",
+              "password": "<redacted>"
+            },
+            "response_status": 200,
+            "response_body": {
+              "access_token": "<redacted>",
+              "token_type": "<redacted>"
+            }
+          },
+          {
+            "method": "GET",
+            "endpoint": "/api/users/2",
+            "request_body": null,
+            "response_status": 403,
+            "response_body": {
+              "detail": "forbidden"
+            }
+          },
+          {
+            "method": "GET",
+            "endpoint": "/api/orders/1002",
+            "request_body": null,
+            "response_status": 403,
+            "response_body": {
+              "detail": "forbidden"
+            }
+          },
+          {
+            "method": "GET",
+            "endpoint": "/api/users/1",
+            "request_body": null,
+            "response_status": 200,
+            "response_body": {
+              "id": 1,
+              "username": "alice",
+              "email": "<redacted>",
+              "role": "user"
+            }
+          },
+          {
+            "method": "GET",
+            "endpoint": "/api/orders/1001",
+            "request_body": null,
+            "response_status": 200,
+            "response_body": {
+              "id": "1001",
+              "item": "phone case",
+              "total": 19.99
+            }
+          }
+        ]
+      },
+      "pass_fail": "passed",
+      "execution_duration_seconds": 0.065656,
+      "evidence_reference": "kpi-evaluation/evidence/mobile-20261204T155038Z-v2.json#test_bola_profile_and_order_access"
+    },
+    {
+      "test_id": "test_broken_authentication_and_jwt_validation",
+      "vulnerability_id": "MOB-AUTH-001",
+      "control_id": null,
+      "endpoint": "/api/login",
+      "method": "POST",
+      "expected_result": "Both versions reject bad signatures; v1 accepts expired JWT and weak registration while v2 rejects both",
+      "actual_result": {
+        "responses": [
+          {
+            "method": "POST",
+            "endpoint": "/api/login",
+            "request_body": {
+              "username": "alice",
+              "password": "<redacted>"
+            },
+            "response_status": 200,
+            "response_body": {
+              "access_token": "<redacted>",
+              "token_type": "<redacted>"
+            }
+          },
+          {
+            "method": "GET",
+            "endpoint": "/api/users/1",
+            "request_body": null,
+            "response_status": 200,
+            "response_body": {
+              "id": 1,
+              "username": "alice",
+              "email": "<redacted>",
+              "role": "user"
+            }
+          },
+          {
+            "method": "POST",
+            "endpoint": "/api/register",
+            "request_body": {
+              "username": "weak_4af854dd34",
+              "password": "<redacted>"
+            },
+            "response_status": 422,
+            "response_body": {
+              "detail": "invalid registration input"
+            }
+          },
+          {
+            "method": "GET",
+            "endpoint": "/api/users/1",
+            "request_body": null,
+            "response_status": 401,
+            "response_body": {
+              "detail": "invalid or expired token"
+            }
+          },
+          {
+            "method": "GET",
+            "endpoint": "/api/users/1",
+            "request_body": null,
+            "response_status": 401,
+            "response_body": {
+              "detail": "invalid or expired token"
+            }
+          }
+        ]
+      },
+      "pass_fail": "passed",
+      "execution_duration_seconds": 0.085581,
+      "evidence_reference": "kpi-evaluation/evidence/mobile-20261204T155038Z-v2.json#test_broken_authentication_and_jwt_validation"
+    },
+    {
+      "test_id": "test_function_level_authorization",
+      "vulnerability_id": "MOB-BFLA-001",
+      "control_id": null,
+      "endpoint": "/api/admin/users",
+      "method": "GET",
+      "expected_result": "A regular user can call the admin function in v1; v2 returns 403; admin is allowed in both",
+      "actual_result": {
+        "responses": [
+          {
+            "method": "POST",
+            "endpoint": "/api/login",
+            "request_body": {
+              "username": "alice",
+              "password": "<redacted>"
+            },
+            "response_status": 200,
+            "response_body": {
+              "access_token": "<redacted>",
+              "token_type": "<redacted>"
+            }
+          },
+          {
+            "method": "GET",
+            "endpoint": "/api/admin/users",
+            "request_body": null,
+            "response_status": 403,
+            "response_body": {
+              "detail": "forbidden"
+            }
+          },
+          {
+            "method": "POST",
+            "endpoint": "/api/login",
+            "request_body": {
+              "username": "admin",
+              "password": "<redacted>"
+            },
+            "response_status": 200,
+            "response_body": {
+              "access_token": "<redacted>",
+              "token_type": "<redacted>"
+            }
+          },
+          {
+            "method": "GET",
+            "endpoint": "/api/admin/users",
+            "request_body": null,
+            "response_status": 200,
+            "response_body": [
+              {
+                "id": 1,
+                "username": "alice",
+                "email": "<redacted>",
+                "role": "user"
+              },
+              {
+                "id": 2,
+                "username": "bob",
+                "email": "<redacted>",
+                "role": "user"
+              },
+              {
+                "id": 3,
+                "username": "admin",
+                "email": "<redacted>",
+                "role": "admin"
+              }
+            ]
+          }
+        ]
+      },
+      "pass_fail": "passed",
+      "execution_duration_seconds": 0.142272,
+      "evidence_reference": "kpi-evaluation/evidence/mobile-20261204T155038Z-v2.json#test_function_level_authorization"
+    },
+    {
+      "test_id": "test_mass_assignment",
+      "vulnerability_id": "MOB-MASS-001",
+      "control_id": null,
+      "endpoint": "/api/users/{user_id}",
+      "method": "PATCH",
+      "expected_result": "v1 accepts role/is_admin assignment; v2 rejects privileged-property changes and preserves user role",
+      "actual_result": {
+        "responses": [
+          {
+            "method": "POST",
+            "endpoint": "/api/login",
+            "request_body": {
+              "username": "bob",
+              "password": "<redacted>"
+            },
+            "response_status": 200,
+            "response_body": {
+              "access_token": "<redacted>",
+              "token_type": "<redacted>"
+            }
+          },
+          {
+            "method": "PATCH",
+            "endpoint": "/api/users/2",
+            "request_body": {
+              "email": "<redacted>",
+              "role": "admin",
+              "is_admin": true
+            },
+            "response_status": 422,
+            "response_body": {
+              "detail": "privileged properties are not writable"
+            }
+          },
+          {
+            "method": "GET",
+            "endpoint": "/api/users/2",
+            "request_body": null,
+            "response_status": 200,
+            "response_body": {
+              "id": 2,
+              "username": "bob",
+              "email": "<redacted>",
+              "role": "user"
+            }
+          }
+        ]
+      },
+      "pass_fail": "passed",
+      "execution_duration_seconds": 0.077843,
+      "evidence_reference": "kpi-evaluation/evidence/mobile-20261204T155038Z-v2.json#test_mass_assignment"
+    },
+    {
+      "test_id": "test_improper_input_validation",
+      "vulnerability_id": "MOB-INPUT-001",
+      "control_id": null,
+      "endpoint": "/api/register",
+      "method": "POST",
+      "expected_result": "v1 accepts weak registration and malformed email; v2 rejects invalid input and accepts valid fixtures",
+      "actual_result": {
+        "responses": [
+          {
+            "method": "POST",
+            "endpoint": "/api/register",
+            "request_body": {
+              "username": "x",
+              "password": "<redacted>"
+            },
+            "response_status": 422,
+            "response_body": {
+              "detail": "invalid registration input"
+            }
+          },
+          {
+            "method": "POST",
+            "endpoint": "/api/register",
+            "request_body": {
+              "username": "xba64a59a",
+              "password": "<redacted>"
+            },
+            "response_status": 201,
+            "response_body": {
+              "id": 4,
+              "username": "xba64a59a"
+            }
+          },
+          {
+            "method": "POST",
+            "endpoint": "/api/login",
+            "request_body": {
+              "username": "alice",
+              "password": "<redacted>"
+            },
+            "response_status": 200,
+            "response_body": {
+              "access_token": "<redacted>",
+              "token_type": "<redacted>"
+            }
+          },
+          {
+            "method": "PATCH",
+            "endpoint": "/api/users/1",
+            "request_body": {
+              "email": "<redacted>"
+            },
+            "response_status": 422,
+            "response_body": {
+              "detail": "invalid email"
+            }
+          },
+          {
+            "method": "PATCH",
+            "endpoint": "/api/users/1",
+            "request_body": {
+              "email": "<redacted>"
+            },
+            "response_status": 200,
+            "response_body": {
+              "id": 1,
+              "username": "alice",
+              "email": "<redacted>",
+              "role": "user"
+            }
+          }
+        ]
+      },
+      "pass_fail": "passed",
+      "execution_duration_seconds": 0.15601,
+      "evidence_reference": "kpi-evaluation/evidence/mobile-20261204T155038Z-v2.json#test_improper_input_validation"
+    },
+    {
+      "test_id": "test_sensitive_property_exposure",
+      "vulnerability_id": "MOB-PROPERTY-001",
+      "control_id": null,
+      "endpoint": "/api/users/{user_id}",
+      "method": "GET",
+      "expected_result": "v1 returns password and is_admin properties; v2 omits sensitive properties from the same response model",
+      "actual_result": {
+        "responses": [
+          {
+            "method": "POST",
+            "endpoint": "/api/login",
+            "request_body": {
+              "username": "alice",
+              "password": "<redacted>"
+            },
+            "response_status": 200,
+            "response_body": {
+              "access_token": "<redacted>",
+              "token_type": "<redacted>"
+            }
+          },
+          {
+            "method": "GET",
+            "endpoint": "/api/users/1",
+            "request_body": null,
+            "response_status": 200,
+            "response_body": {
+              "id": 1,
+              "username": "alice",
+              "email": "<redacted>",
+              "role": "user"
+            }
+          }
+        ]
+      },
+      "pass_fail": "passed",
+      "execution_duration_seconds": 0.062036,
+      "evidence_reference": "kpi-evaluation/evidence/mobile-20261204T155038Z-v2.json#test_sensitive_property_exposure"
+    },
+    {
+      "test_id": "test_debug_configuration_disclosure",
+      "vulnerability_id": "MOB-DEBUG-001",
+      "control_id": null,
+      "endpoint": "/debug/config",
+      "method": "GET",
+      "expected_result": "v1 exposes debug configuration in the isolated lab; v2 does not register the endpoint and returns 404",
+      "actual_result": {
+        "responses": [
+          {
+            "method": "GET",
+            "endpoint": "/debug/config",
+            "request_body": null,
+            "response_status": 404,
+            "response_body": {
+              "detail": "Not Found"
+            }
+          }
+        ]
+      },
+      "pass_fail": "passed",
+      "execution_duration_seconds": 0.003445,
+      "evidence_reference": "kpi-evaluation/evidence/mobile-20261204T155038Z-v2.json#test_debug_configuration_disclosure"
+    },
+    {
+      "test_id": "test_v2_refuses_weak_signing_secret",
+      "vulnerability_id": null,
+      "control_id": "CTRL-V2-SECRET",
+      "endpoint": "application startup",
+      "method": "N/A",
+      "expected_result": "v2 refuses missing, short, placeholder, or known lab signing secrets",
+      "actual_result": {
+        "responses": []
+      },
+      "pass_fail": "passed",
+      "execution_duration_seconds": 0.000195,
+      "evidence_reference": "kpi-evaluation/evidence/mobile-20261204T155038Z-v2.json#test_v2_refuses_weak_signing_secret"
+    },
+    {
+      "test_id": "test_shared_openapi_contract_matches_between_versions",
+      "vulnerability_id": null,
+      "control_id": "CTRL-OPENAPI-CONTRACT",
+      "endpoint": "/openapi.json",
+      "method": "GET",
+      "expected_result": "All functional paths and operation schemas/status codes match; debug route is the only intentional v1-only path",
+      "actual_result": {
+        "responses": []
+      },
+      "pass_fail": "passed",
+      "execution_duration_seconds": 0.240132,
+      "evidence_reference": "kpi-evaluation/evidence/mobile-20261204T155038Z-v2.json#test_shared_openapi_contract_matches_between_versions"
+    },
+    {
+      "test_id": "test_request_logging_excludes_credentials_and_pii",
+      "vulnerability_id": null,
+      "control_id": "CTRL-LOG-REDACTION",
+      "endpoint": "/api/login",
+      "method": "POST",
+      "expected_result": "Application logs contain request route/status/duration only; no credential, JWT, or PII values",
+      "actual_result": {
+        "responses": [
+          {
+            "method": "POST",
+            "endpoint": "/api/login",
+            "request_body": {
+              "username": "alice",
+              "password": "<redacted>"
+            },
+            "response_status": 200,
+            "response_body": {
+              "access_token": "<redacted>",
+              "token_type": "<redacted>"
+            }
+          },
+          {
+            "method": "GET",
+            "endpoint": "/api/users/1",
+            "request_body": null,
+            "response_status": 200,
+            "response_body": {
+              "id": 1,
+              "username": "alice",
+              "email": "<redacted>",
+              "role": "user"
+            }
+          }
+        ]
+      },
+      "pass_fail": "passed",
+      "execution_duration_seconds": 0.090654,
+      "evidence_reference": "kpi-evaluation/evidence/mobile-20261204T155038Z-v2.json#test_request_logging_excludes_credentials_and_pii"
+    },
+    {
+      "test_id": "test_cors_allows_only_the_local_client_origins",
+      "vulnerability_id": null,
+      "control_id": "CTRL-CORS-LOCAL-ORIGIN",
+      "endpoint": "/health",
+      "method": "GET/OPTIONS",
+      "expected_result": "The client’s configured localhost origins receive CORS headers; unlisted origins do not",
+      "actual_result": {
+        "responses": [
+          {
+            "method": "GET",
+            "endpoint": "/health",
+            "request_body": null,
+            "response_status": 200,
+            "response_body": {
+              "status": "ok"
+            }
+          },
+          {
+            "method": "GET",
+            "endpoint": "/health",
+            "request_body": null,
+            "response_status": 200,
+            "response_body": {
+              "status": "ok"
+            }
+          }
+        ]
+      },
+      "pass_fail": "passed",
+      "execution_duration_seconds": 0.015264,
+      "evidence_reference": "kpi-evaluation/evidence/mobile-20261204T155038Z-v2.json#test_cors_allows_only_the_local_client_origins"
+    },
+    {
+      "test_id": "test_cors_preflight_for_login_contract",
+      "vulnerability_id": null,
+      "control_id": "CTRL-CORS-PREFLIGHT",
+      "endpoint": "/api/login",
+      "method": "OPTIONS",
+      "expected_result": "The browser may send JSON login with Authorization and Content-Type from configured local origins",
+      "actual_result": {
+        "responses": [
+          {
+            "method": "OPTIONS",
+            "endpoint": "/api/login",
+            "request_body": null,
+            "response_status": 200,
+            "response_body": "<non-json response omitted>"
+          }
+        ]
+      },
+      "pass_fail": "passed",
+      "execution_duration_seconds": 0.003665,
+      "evidence_reference": "kpi-evaluation/evidence/mobile-20261204T155038Z-v2.json#test_cors_preflight_for_login_contract"
+    }
+  ],
+  "redaction": "passwords, JWTs, signing secrets, emails and sensitive headers are omitted or replaced before writing"
+}

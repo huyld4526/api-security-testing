@@ -1,0 +1,6 @@
+services:
+  juice-shop:
+    image: ${JUICE_SHOP_IMAGE:-bkimminich/juice-shop:latest}
+    container_name: cap3-juice-shop
+    profiles: [juice-shop]
+    ports: ["${LISTEN_IP:-127.0.0.1}:${JUICE_SHOP_PORT:-3000}:3000"]

@@ -1,0 +1,1 @@
+{"schema_version":"1.0","scan":{"run_id":"example-v1","target":"mobile-demo","version":"v1","started_at":"2026-01-01T10:00:00Z","duration_seconds":42.3,"engine":"example"},"findings":[],"notes":"Template only; no scan was performed."}

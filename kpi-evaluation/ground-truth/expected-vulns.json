@@ -1,0 +1,213 @@
+{
+  "schema_version": "2.0",
+  "source": "Verified against the existing FastAPI app variants using the shared suite; evidence references point to redacted, successful v1/v2 runs.",
+  "target": "mobile-demo",
+  "vulnerabilities": [
+    {
+      "vulnerability_id": "MOB-BOLA-001",
+      "endpoint": "/api/users/{user_id}",
+      "related_endpoints": [
+        "/api/orders/{order_id}"
+      ],
+      "method": "GET",
+      "vulnerability_type": "Broken Object Level Authorization (BOLA)",
+      "affected_version": "v1",
+      "expected_result": {
+        "v1": "Cross-owner profile and order reads succeed (200); owner reads succeed (200).",
+        "v2": "Cross-owner reads return 403; owner/admin-authorized reads succeed."
+      },
+      "evidence_reference": [
+        "kpi-evaluation/evidence/mobile-20261204T150030Z-v1.json#test_bola_profile_and_order_access",
+        "kpi-evaluation/evidence/mobile-20261204T150043Z-v2.json#test_bola_profile_and_order_access"
+      ],
+      "severity": "High",
+      "remediation_status": "verified_present_in_v1_patched_in_v2",
+      "verification_status": "verified",
+      "vuln_id": "MOB-BOLA-001",
+      "target": "mobile-demo",
+      "version": "v1",
+      "vulnerability_name": "BOLA profile/order access",
+      "owasp_category": "API1:2023",
+      "expected_status": "present_v1_patched_v2",
+      "description": "The v1 API does not check the authenticated principal's ownership before returning profile or order objects.",
+      "evidence_description": "Sanitized request/response evidence recorded by the shared test suite for both v1 and v2.",
+      "remediation": "Enforce object ownership or administrator authorization at every object read/update.",
+      "related_test_case_id": "test_bola_profile_and_order_access"
+    },
+    {
+      "vulnerability_id": "MOB-AUTH-001",
+      "endpoint": "/api/login",
+      "related_endpoints": [
+        "/api/register",
+        "/api/users/{user_id}"
+      ],
+      "method": "POST",
+      "vulnerability_type": "Broken Authentication",
+      "affected_version": "v1",
+      "expected_result": {
+        "v1": "Weak registration is accepted and expired signed JWTs remain accepted by protected routes; invalid signatures are rejected.",
+        "v2": "Weak registration and expired/bad-signature JWTs are rejected; valid login succeeds."
+      },
+      "evidence_reference": [
+        "kpi-evaluation/evidence/mobile-20261204T150030Z-v1.json#test_broken_authentication_and_jwt_validation",
+        "kpi-evaluation/evidence/mobile-20261204T150043Z-v2.json#test_broken_authentication_and_jwt_validation"
+      ],
+      "severity": "High",
+      "remediation_status": "verified_present_in_v1_patched_in_v2",
+      "verification_status": "verified",
+      "vuln_id": "MOB-AUTH-001",
+      "target": "mobile-demo",
+      "version": "v1",
+      "vulnerability_name": "Weak credential and JWT expiry validation",
+      "owasp_category": "API2:2023",
+      "expected_status": "present_v1_patched_v2",
+      "description": "v1 uses a known lab signing secret by default, accepts weak registration credentials, and disables JWT expiration verification.",
+      "evidence_description": "Sanitized request/response evidence recorded by the shared test suite for both v1 and v2.",
+      "remediation": "Require a unique strong signing secret, enforce registration input policy, and validate signature and expiry.",
+      "related_test_case_id": "test_broken_authentication_and_jwt_validation"
+    },
+    {
+      "vulnerability_id": "MOB-BFLA-001",
+      "endpoint": "/api/admin/users",
+      "method": "GET",
+      "vulnerability_type": "Broken Function Level Authorization (BFLA)",
+      "affected_version": "v1",
+      "expected_result": {
+        "v1": "Any authenticated user can read the admin function (200).",
+        "v2": "Regular users receive 403; admin receives 200."
+      },
+      "evidence_reference": [
+        "kpi-evaluation/evidence/mobile-20261204T150030Z-v1.json#test_function_level_authorization",
+        "kpi-evaluation/evidence/mobile-20261204T150043Z-v2.json#test_function_level_authorization"
+      ],
+      "severity": "High",
+      "remediation_status": "verified_present_in_v1_patched_in_v2",
+      "verification_status": "verified",
+      "vuln_id": "MOB-BFLA-001",
+      "target": "mobile-demo",
+      "version": "v1",
+      "vulnerability_name": "Admin function available to regular user",
+      "owasp_category": "API5:2023",
+      "expected_status": "present_v1_patched_v2",
+      "description": "v1 checks only authentication for the admin user listing and omits role authorization.",
+      "evidence_description": "Sanitized request/response evidence recorded by the shared test suite for both v1 and v2.",
+      "remediation": "Require and verify the administrator role server-side for privileged operations.",
+      "related_test_case_id": "test_function_level_authorization"
+    },
+    {
+      "vulnerability_id": "MOB-MASS-001",
+      "endpoint": "/api/users/{user_id}",
+      "method": "PATCH",
+      "vulnerability_type": "Mass Assignment",
+      "affected_version": "v1",
+      "expected_result": {
+        "v1": "role/is_admin submitted in profile update are persisted.",
+        "v2": "Privileged property updates return 422 and role remains unchanged."
+      },
+      "evidence_reference": [
+        "kpi-evaluation/evidence/mobile-20261204T150030Z-v1.json#test_mass_assignment",
+        "kpi-evaluation/evidence/mobile-20261204T150043Z-v2.json#test_mass_assignment"
+      ],
+      "severity": "High",
+      "remediation_status": "verified_present_in_v1_patched_in_v2",
+      "verification_status": "verified",
+      "vuln_id": "MOB-MASS-001",
+      "target": "mobile-demo",
+      "version": "v1",
+      "vulnerability_name": "Mass assignment of privileged profile properties",
+      "owasp_category": "API3:2023",
+      "expected_status": "present_v1_patched_v2",
+      "description": "v1 applies client-supplied profile properties directly to the user record.",
+      "evidence_description": "Sanitized request/response evidence recorded by the shared test suite for both v1 and v2.",
+      "remediation": "Use an explicit property allowlist and reject privileged fields from self-service updates.",
+      "related_test_case_id": "test_mass_assignment"
+    },
+    {
+      "vulnerability_id": "MOB-INPUT-001",
+      "endpoint": "/api/register",
+      "related_endpoints": [
+        "/api/users/{user_id}"
+      ],
+      "method": "POST",
+      "vulnerability_type": "Improper Input Validation",
+      "affected_version": "v1",
+      "expected_result": {
+        "v1": "Weak registration and malformed profile email are accepted.",
+        "v2": "Invalid registration/email returns 422; valid inputs retain the same success status and response schema."
+      },
+      "evidence_reference": [
+        "kpi-evaluation/evidence/mobile-20261204T150030Z-v1.json#test_improper_input_validation",
+        "kpi-evaluation/evidence/mobile-20261204T150043Z-v2.json#test_improper_input_validation"
+      ],
+      "severity": "Medium",
+      "remediation_status": "verified_present_in_v1_patched_in_v2",
+      "verification_status": "verified",
+      "vuln_id": "MOB-INPUT-001",
+      "target": "mobile-demo",
+      "version": "v1",
+      "vulnerability_name": "Insufficient validation of registration/profile input",
+      "owasp_category": "API8:2023",
+      "expected_status": "present_v1_patched_v2",
+      "description": "v1 does not constrain registration length/format or validate profile email input.",
+      "evidence_description": "Sanitized request/response evidence recorded by the shared test suite for both v1 and v2.",
+      "remediation": "Validate length, allowed characters and email syntax before persisting user input.",
+      "related_test_case_id": "test_improper_input_validation"
+    },
+    {
+      "vulnerability_id": "MOB-PROPERTY-001",
+      "endpoint": "/api/users/{user_id}",
+      "method": "GET",
+      "vulnerability_type": "Sensitive Property Exposure",
+      "affected_version": "v1",
+      "expected_result": {
+        "v1": "Profile response includes password and is_admin properties.",
+        "v2": "Same response model omits password and is_admin values."
+      },
+      "evidence_reference": [
+        "kpi-evaluation/evidence/mobile-20261204T150030Z-v1.json#test_sensitive_property_exposure",
+        "kpi-evaluation/evidence/mobile-20261204T150043Z-v2.json#test_sensitive_property_exposure"
+      ],
+      "severity": "High",
+      "remediation_status": "verified_present_in_v1_patched_in_v2",
+      "verification_status": "verified",
+      "vuln_id": "MOB-PROPERTY-001",
+      "target": "mobile-demo",
+      "version": "v1",
+      "vulnerability_name": "Sensitive profile property exposure",
+      "owasp_category": "API3:2023",
+      "expected_status": "present_v1_patched_v2",
+      "description": "v1 returns stored password and administrative properties in the profile response.",
+      "evidence_description": "Sanitized request/response evidence recorded by the shared test suite for both v1 and v2.",
+      "remediation": "Return only a minimal allowlisted response and store password hashes rather than plaintext.",
+      "related_test_case_id": "test_sensitive_property_exposure"
+    },
+    {
+      "vulnerability_id": "MOB-DEBUG-001",
+      "endpoint": "/debug/config",
+      "method": "GET",
+      "vulnerability_type": "Debug Configuration Disclosure",
+      "affected_version": "v1",
+      "expected_result": {
+        "v1": "Debug route returns configuration and signing secret (200).",
+        "v2": "Route is not registered and returns 404."
+      },
+      "evidence_reference": [
+        "kpi-evaluation/evidence/mobile-20261204T150030Z-v1.json#test_debug_configuration_disclosure",
+        "kpi-evaluation/evidence/mobile-20261204T150043Z-v2.json#test_debug_configuration_disclosure"
+      ],
+      "severity": "High",
+      "remediation_status": "verified_present_in_v1_patched_in_v2",
+      "verification_status": "verified",
+      "vuln_id": "MOB-DEBUG-001",
+      "target": "mobile-demo",
+      "version": "v1",
+      "vulnerability_name": "Debug configuration disclosure",
+      "owasp_category": "API8:2023",
+      "expected_status": "present_v1_patched_v2",
+      "description": "v1 exposes an unauthenticated debug route containing the signing secret.",
+      "evidence_description": "Sanitized request/response evidence recorded by the shared test suite for both v1 and v2.",
+      "remediation": "Remove debug endpoints from the patched application and never expose secrets in responses.",
+      "related_test_case_id": "test_debug_configuration_disclosure"
+    }
+  ]
+}

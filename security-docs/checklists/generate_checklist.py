@@ -1,0 +1,30 @@
+import csv
+from pathlib import Path
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
+OUT=Path(__file__).parent
+heads=["ID","OWASP Category","Vulnerability Name","Description","Testing Objective","Testing Method","Expected Secure Behavior","Target Application","API Endpoint","Related Test Case ID","Test Status","Evidence","Risk Level","Notes"]
+data=[
+["API1:2023","API1:2023 – Broken Object Level Authorization","Broken Object Level Authorization","User-controlled object IDs may expose another user's data.","Verify object ownership on every operation.","Authenticate as Alice; access Bob profile/order IDs.","Cross-owner access returns 403/404; owner and authorized admin succeed.","Mobile Demo v1/v2","GET /api/users/{user_id}; GET /api/orders/{order_id}","TC-MOB-001/002","Not Run","","High","v1 deliberately vulnerable; v2 patched."],
+["API2:2023","API2:2023 – Broken Authentication","Broken Authentication","Weak credential policy or incorrect token validation can enable account takeover.","Verify credential policy, signature, expiry and invalid token handling.","Try short password, wrong credentials, expired/tampered JWT.","Weak passwords rejected; invalid/expired JWT rejected uniformly.","Mobile Demo v1/v2","POST /api/register; POST /api/login; authenticated routes","TC-MOB-003","Not Run","","High",""],
+["API3:2023","API3:2023 – Broken Object Property Level Authorization","Broken Object Property Level Authorization","Excessive properties or mass assignment can expose/change privileged fields.","Check response allowlist and writable properties.","Read profile; submit role/is_admin in PATCH.","Sensitive fields omitted; forbidden fields cannot be modified.","Mobile Demo v1/v2","GET/PATCH /api/users/{user_id}","TC-MOB-005/006","Not Run","","High",""],
+["API4:2023","API4:2023 – Unrestricted Resource Consumption","Unrestricted Resource Consumption","Missing limits can allow costly requests, payloads or bursts.","Check rate, payload and pagination limits.","Send bounded burst and oversized payload in isolated lab.","Limits return 429/413 and resource use remains bounded.","crAPI; Juice Shop; Mobile Demo","Identify list/search/upload endpoints","TC-API4","Not Run","","Medium","Define safe request caps before load tests."],
+["API5:2023","API5:2023 – Broken Function Level Authorization","Broken Function Level Authorization","Role-restricted operations may be callable by ordinary users.","Check server-side role enforcement.","Call admin route with user JWT and without JWT.","User gets 403; unauthenticated gets 401; admin allowed.","Mobile Demo v1/v2","GET /api/admin/users","TC-MOB-004","Not Run","","High",""],
+["API6:2023","API6:2023 – Unrestricted Access to Sensitive Business Flows","Unrestricted Access to Sensitive Business Flows","Automation can abuse sensitive business workflows.","Identify flows vulnerable to scalping, bulk registration, or repeated actions.","Review business flow and execute rate-limited negative tests.","Abuse controls, quotas and anomaly handling constrain automation.","crAPI; Juice Shop","Review checkout, signup, recovery flows","TC-API6","Not Run","","Medium","Avoid production traffic."],
+["API7:2023","API7:2023 – Server Side Request Forgery","Server Side Request Forgery","User-controlled URLs may cause server-side requests to internal destinations.","Check URL fetch/import/webhook inputs.","Use local controlled canary endpoint; deny private/link-local destinations.","Allowlisted destinations only; redirects and DNS rebinding considered.","crAPI; Juice Shop; Mobile Demo","Search URL-consuming operations","TC-API7","Not Run","","High","No external or cloud metadata probes."],
+["API8:2023","API8:2023 – Security Misconfiguration","Security Misconfiguration","Debug interfaces, permissive CORS, verbose errors, or insecure headers expose risk.","Inspect headers, errors, docs and debug routes.","Probe unknown paths, malformed input, CORS and /debug routes.","No secrets in errors; production debug disabled; restrictive policy.","Mobile Demo v1/v2; crAPI; Juice Shop","GET /debug/config; all API roots","TC-MOB-007","Not Run","","High",""],
+["API9:2023","API9:2023 – Improper Inventory Management","Improper Inventory Management","Undocumented/obsolete API versions may remain exposed.","Compare deployed endpoints and versions to inventory/spec.","Enumerate routes and compare against published OpenAPI and deployment map.","Only supported documented versions are exposed and retired routes removed.","All targets","/openapi.json; /api-docs; runtime routes","TC-API9","Not Run","","Medium",""],
+["API10:2023","API10:2023 – Unsafe Consumption of APIs","Unsafe Consumption of APIs","Backend reliance on upstream APIs without validation creates injection/data trust risks.","Review third-party response validation and transport policy.","Inspect integrations; test malformed upstream data in a mock/local harness.","Validate schema, TLS/certificates, timeouts and safe error handling.","crAPI; Juice Shop","Document integration endpoints after inventory","TC-API10","Not Run","","Medium","No outbound testing without explicit scope."]]
+with (OUT/"owasp-api-top10-checklist.csv").open("w",newline="",encoding="utf-8-sig") as f:
+ w=csv.writer(f);w.writerow(heads);w.writerows(data)
+wb=Workbook();ws=wb.active;ws.title="Checklist";ws.append(heads)
+for row in data:ws.append(row)
+for c in ws[1]:c.font=Font(bold=True,color="FFFFFF");c.fill=PatternFill("solid",fgColor="17365D")
+ws.freeze_panes="A2";ws.auto_filter.ref=ws.dimensions
+for i,h in enumerate(heads,1):ws.column_dimensions[get_column_letter(i)].width=min(max(len(h)+2,16),42)
+for col in (4,5,6,7,8,9,14):ws.column_dimensions[get_column_letter(heads.index(heads[col-1])+1)].width=40
+summary=wb.create_sheet("Summary");summary.append(["Test Status","Count"])
+for i,s in enumerate(["Not Run","Pass","Fail","Blocked"],2):summary.append([s,f'=COUNTIF(Checklist!K:K,A{i})'])
+summary.freeze_panes="A2";summary.column_dimensions["A"].width=24
+wb.save(OUT/"owasp-api-top10-checklist.xlsx")
