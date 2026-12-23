@@ -1,0 +1,55 @@
+name: n52-kiwi
+
+services:
+  db:
+    image: docker.io/library/mariadb@sha256:b7738e01f283ab4d79d96777a587bb8dc2ad057554a11231e7c8d363a5892e6d
+    command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci]
+    environment:
+      MARIADB_DATABASE: kiwi
+      MARIADB_USER: kiwi
+      MARIADB_PASSWORD_FILE: /run/secrets/db_password
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - db_data:/var/lib/mysql
+    secrets:
+      - db_password
+      - db_root_password
+
+  web:
+    image: n52-kiwi:local
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    cap_drop: [ALL]
+    environment:
+      KIWI_DB_HOST: db
+      KIWI_DB_PORT: '3306'
+      KIWI_DB_NAME: kiwi
+      KIWI_DB_USER: kiwi
+      KIWI_DB_PASSWORD: /run/secrets/db_password
+      KIWI_SECRET_KEY: /run/secrets/django_secret_key
+    ports:
+      - '127.0.0.1:19443:8443'
+    volumes:
+      - uploads:/Kiwi/uploads:Z
+    secrets:
+      - db_password
+      - django_secret_key
+
+secrets:
+  db_password:
+    environment: KIWI_DB_PASSWORD
+  db_root_password:
+    environment: KIWI_DB_ROOT_PASSWORD
+  django_secret_key:
+    environment: KIWI_SECRET_KEY
+
+volumes:
+  db_data:
+  uploads:

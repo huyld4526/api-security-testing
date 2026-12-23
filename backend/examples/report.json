@@ -1,0 +1,20 @@
+{
+  "target_version_id": "20000000-0000-0000-0000-000000000004",
+  "run": {
+    "source_run_id": "example:mobile-v2:101",
+    "started_at": "2026-12-10T08:00:00Z",
+    "finished_at": "2026-12-10T08:01:00Z"
+  },
+  "checks": [
+    {
+      "rule_id": "response-header-policy",
+      "method": "GET",
+      "endpoint": "/sample/records/{id}",
+      "category": "SECURITY_HEADERS",
+      "severity": "LOW",
+      "result": "PASS",
+      "status_code": 200,
+      "evidence": { "actor": "SYSTEM", "expected": "PRESENT", "observed": "PRESENT" }
+    }
+  ]
+}

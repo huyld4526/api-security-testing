@@ -1,10 +1,12 @@
 # CSDL N5.2 — PostgreSQL
 
-Schema dành cho backend tương lai; frontend hiện không kết nối trực tiếp database. Yêu cầu PostgreSQL 13+ và `psql`. Chạy migration **một lần trên database trống** (không tự động xóa dữ liệu). Sao lưu trước khi áp dụng lên môi trường đã có dữ liệu; dùng tài khoản migration riêng với quyền phù hợp.
+Schema dành cho API TypeScript; frontend không kết nối trực tiếp database. Yêu cầu PostgreSQL 13+ và `psql`. Sao lưu trước khi nâng cấp; dùng tài khoản migration chạy các file còn thiếu theo thứ tự, mỗi file đúng một lần. Nếu đã có `002`, chỉ chạy `003`.
 
 ```bash
 createdb n52_security
 psql -X -v ON_ERROR_STOP=1 -d n52_security -f database/migrations/001_initial.sql
+psql -X -v ON_ERROR_STOP=1 -d n52_security -f database/migrations/002_report_portal.sql
+psql -X -v ON_ERROR_STOP=1 -d n52_security -f database/migrations/003_report_provenance.sql
 # Chỉ dùng cho môi trường phát triển:
 psql -X -v ON_ERROR_STOP=1 -d n52_security -f database/seed.sql
 ```
@@ -19,7 +21,7 @@ Bảng dùng UUID; thời điểm là `timestamptz`. Trạng thái và loại đ
 
 ## Bảo mật
 
-Không lưu credential trong bất kỳ bảng nào, kể cả `config_snapshot`, `metadata`, URL, lỗi hay audit log. Backend phải sanitize URL, file HAR, request/response và mọi nội dung trước khi lưu; các cột `*_sanitized` là hợp đồng, không phải cơ chế tự động che. Dùng secret manager và storage được kiểm soát cho credential/file, giới hạn quyền database, mã hóa và thời hạn lưu theo chính sách triển khai. Migration này không tạo đăng nhập, phân quyền ứng dụng, API, worker hay tích hợp Kiwi.
+Không lưu credential trong bất kỳ bảng nào, kể cả `config_snapshot`, `metadata`, URL, lỗi hay audit log. API nhập báo cáo chỉ chấp nhận metadata kết quả theo hợp đồng; không nhận request/response gốc. Nếu hệ thống khác ghi bằng chứng theo schema, bên ghi phải che dữ liệu trước khi lưu: các cột `*_sanitized` không tự động che. CSDL không cung cấp đăng nhập hay phân quyền người dùng cho Portal.
 
 ## Truy vấn màn hình
 
