@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import type { Pool } from 'pg'
+import { currentUser, requireRole } from '../auth/session.ts'
 import { reportSchema, scanId } from './schema.ts'
 import { importReport, listRuns, listTargets, runDetails } from './store.ts'
 
@@ -13,11 +14,10 @@ export function reportRoutes(pool: Pool) {
     const item = await runDetails(pool,id.data)
     return item ? res.json(item) : res.status(404).json({ error: 'Run not found.' })
   })
-  router.post('/reports', async (req, res) => {
-    if (!req.is('application/json')) return res.status(415).json({ error: 'Expected application/json.' })
+  router.post('/reports', requireRole('ANALYST'), async (req, res) => {
     const report = reportSchema.safeParse(req.body)
     if (!report.success) return res.status(400).json({ error: 'Invalid normalized report or duplicate checks.' })
-    const imported = await importReport(pool,report.data)
+    const imported = await importReport(pool,report.data,currentUser(res).id)
     if (!imported) return res.status(404).json({ error: 'Active target version not found.' })
     if (imported === 'conflict') return res.status(409).json({ error: 'This source run ID already has a different report for this version.' })
     return res.status(imported.created ? 201 : 200).json(await runDetails(pool,imported.id))

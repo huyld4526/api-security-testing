@@ -42,9 +42,9 @@ const formatters = {
   vi: new Intl.DateTimeFormat('vi', { dateStyle: 'medium', timeStyle: 'medium' }),
 };
 
-export function reportDate(report: ReportSummary, lang: Language) {
-  return formatters[lang].format(new Date(report.finished_at ?? report.created_at));
-}
+export const formatDate = (value: string, lang: Language) => formatters[lang].format(new Date(value));
+
+export const reportDate = (report: ReportSummary, lang: Language) => formatDate(report.finished_at ?? report.created_at, lang);
 
 export function reportLabel(report: ReportSummary, lang: Language) {
   return `${report.target_name} · ${report.version_label} · ${reportDate(report, lang)} · ${report.id.slice(0, 8)}`;

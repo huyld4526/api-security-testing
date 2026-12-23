@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
 import type { z } from 'zod'
+import { audit } from '../audit.ts'
 import { fingerprint, guidance, type reportSchema } from './schema.ts'
 
-export async function importReport(pool: Pool, report: z.infer<typeof reportSchema>) {
+export async function importReport(pool: Pool, report: z.infer<typeof reportSchema>, actor: string | null) {
   const db = await pool.connect()
   try {
     await db.query('BEGIN')
@@ -18,10 +19,10 @@ export async function importReport(pool: Pool, report: z.infer<typeof reportSche
     const { run } = report
     const digest = run && createHash('sha256').update(JSON.stringify([run, report.checks])).digest('hex')
     const inserted = await db.query<{ id: string }>(`INSERT INTO scan_runs
-      (target_version_id,input_source_id,status,started_at,finished_at,source_run_id,report_digest)
-      VALUES ($1,$2,'COMPLETED',$3,$4,$5,$6)
+      (target_version_id,input_source_id,status,started_at,finished_at,source_run_id,report_digest,requested_by)
+      VALUES ($1,$2,'COMPLETED',$3,$4,$5,$6,$7)
       ON CONFLICT (target_version_id,source_run_id) DO NOTHING RETURNING id`,
-      [report.target_version_id,source.id,run?.started_at,run?.finished_at,run?.source_run_id,digest])
+      [report.target_version_id,source.id,run?.started_at,run?.finished_at,run?.source_run_id,digest,actor])
     if (!inserted.rowCount) {
       const [existing] = (await db.query<{ id: string; report_digest: string }>(
         'SELECT id,report_digest FROM scan_runs WHERE target_version_id=$1 AND source_run_id=$2',
@@ -65,6 +66,7 @@ export async function importReport(pool: Pool, report: z.infer<typeof reportSche
       ) INSERT INTO finding_evidence(finding_id,actor,request_sanitized,response_sanitized)
       SELECT r.id,p.actor,'',p.summary FROM results r JOIN prepared p ON p.case_id=r.test_case_id
       WHERE p.summary <> ''`, [report.target_version_id,source.id,id,JSON.stringify(findings)])
+    await audit(db, actor, 'report.imported', 'SCAN_RUN', id, { checks: report.checks.length })
     await db.query('COMMIT')
     return { id, created: true }
   } catch (error) {
@@ -77,7 +79,7 @@ export async function importReport(pool: Pool, report: z.infer<typeof reportSche
 
 export async function listTargets(pool: Pool) {
   return (await pool.query(`SELECT t.id,t.name,t.application_type,coalesce(jsonb_agg(
-    jsonb_build_object('id',v.id,'version_label',v.version_label,'environment',v.environment)
+    jsonb_build_object('id',v.id,'version_label',v.version_label,'environment',v.environment,'base_url',v.base_url)
     ORDER BY v.version_label,v.environment) FILTER (WHERE v.id IS NOT NULL),'[]'::jsonb) AS versions
     FROM targets t LEFT JOIN target_versions v ON v.target_id=t.id WHERE t.is_active GROUP BY t.id ORDER BY t.name`)).rows
 }

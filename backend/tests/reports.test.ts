@@ -32,11 +32,11 @@ test('PostgreSQL persists and returns historical reports with stable fingerprint
   const pool = new pg.Pool({ connectionString })
   try {
     assert.equal((await listTargets(pool)).length, 3)
-    assert.equal(await importReport(pool, reportSchema.parse({ ...sample, target_version_id: '20000000-0000-0000-0000-000000000099' })), null)
-    const before = await importReport(pool, reportSchema.parse(sample))
+    assert.equal(await importReport(pool, reportSchema.parse({ ...sample, target_version_id: '20000000-0000-0000-0000-000000000099' }), null), null)
+    const before = await importReport(pool, reportSchema.parse(sample), null)
     const after = await importReport(pool, reportSchema.parse({ ...sample, target_version_id: v2,
       checks: [{ ...sample.checks[0], endpoint: '/fixtures/{other}', result: 'PASS', status_code: 204 },
-        { ...sample.checks[0], rule_id: 'not-tested', result: 'SKIPPED', status_code: undefined }] }))
+        { ...sample.checks[0], rule_id: 'not-tested', result: 'SKIPPED', status_code: undefined }] }), null)
     assert.ok(before && before !== 'conflict' && after && after !== 'conflict')
     const baseline = await runDetails(pool,before.id)
     const comparison = await runDetails(pool,after.id)
@@ -55,7 +55,7 @@ test('PostgreSQL persists and returns historical reports with stable fingerprint
     const input = reportSchema.parse({ ...sample, run, checks: ['TLS','CORS','INPUT_VALIDATION','ERROR_HANDLING','LOGGING'].map(category => ({
       ...sample.checks[0], category, evidence: { actor: 'USER_A', expected: 'PRESENT', observed: 'ABSENT' },
     })) })
-    const imports = await Promise.all([importReport(pool,input), importReport(pool,input)])
+    const imports = await Promise.all([importReport(pool,input, null), importReport(pool,input, null)])
     const [first, retry] = imports
     assert.ok(first && first !== 'conflict' && retry && retry !== 'conflict')
     assert.equal(first.id,retry.id)
@@ -66,8 +66,8 @@ test('PostgreSQL persists and returns historical reports with stable fingerprint
     assert.equal(stored?.findings.length,5)
     assert.equal(stored?.findings[0].rule_id,'response-header-policy')
     assert.deepEqual(stored?.findings[0].evidence,[{ actor: 'USER_A', request: '', response: 'HTTP 200 · ABSENT' }])
-    assert.equal(await importReport(pool,{ ...input, checks: input.checks.slice(1) }), 'conflict')
-    const other = await importReport(pool,{ ...input, target_version_id: v2 })
+    assert.equal(await importReport(pool,{ ...input, checks: input.checks.slice(1) }, null), 'conflict')
+    const other = await importReport(pool,{ ...input, target_version_id: v2 }, null)
     assert.ok(other && other !== 'conflict' && other.id !== first.id)
     assert.equal(await runDetails(pool,'20000000-0000-0000-0000-000000000099'), null)
   } finally {

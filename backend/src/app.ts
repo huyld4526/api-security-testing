@@ -1,7 +1,12 @@
 import express, { type ErrorRequestHandler } from 'express'
 import type { Pool } from 'pg'
+import { listAudit } from './audit.ts'
+import { authRoutes } from './auth/routes.ts'
+import { authenticate, requireRole } from './auth/session.ts'
 import { kiwiRoutes } from './kiwi/routes.ts'
 import { reportRoutes } from './reports/routes.ts'
+import { scopeRoutes } from './scopes/routes.ts'
+import { userRoutes } from './users/routes.ts'
 
 const onError: ErrorRequestHandler = (error, _req, res, _next) => {
   if (error.status === 400 || error.status === 413) {
@@ -20,17 +25,31 @@ export function createApp(pool: Pool) {
       res.status(403).json({ error: 'Only local Portal API requests are accepted.' })
       return
     }
+    if (!['GET','HEAD','OPTIONS'].includes(req.method)) {
+      // SameSite cookies ignore the port, and the vulnerable lab runs on this host too.
+      const origin = req.get('Origin')
+      if ((origin && URL.parse(origin)?.host !== req.get('Host')) || req.get('Sec-Fetch-Site') === 'same-site') {
+        res.status(403).json({ error: 'Changes are only accepted from the Portal itself.' })
+        return
+      }
+      if (!req.is('application/json')) { res.status(415).json({ error: 'Expected application/json.' }); return }
+    }
     next()
   })
   app.use('/api', express.json({ limit: '512kb' }))
   app.get('/api/health', async (_req, res) => {
     try {
-      await pool.query('SELECT s.source_run_id,c.rule_id FROM scan_runs s,test_cases c,kiwi_execution_snapshots LIMIT 0')
+      await pool.query('SELECT s.scope_id,c.rule_id FROM scan_runs s,test_cases c,kiwi_execution_snapshots,sessions LIMIT 0')
       res.json({ ok: true })
     } catch {
       res.status(503).json({ error: 'PostgreSQL or the required migrations are unavailable.' })
     }
   })
+  app.use('/api/auth', authRoutes(pool))
+  app.use('/api', authenticate(pool))
+  app.use('/api/scopes', scopeRoutes(pool))
+  app.use('/api/users', requireRole('ADMIN'), userRoutes(pool))
+  app.get('/api/audit', requireRole('ADMIN'), async (_req, res) => { res.json(await listAudit(pool)) })
   app.use('/api', reportRoutes(pool))
   app.use('/api/kiwi', kiwiRoutes(pool))
   app.use('/api', (_req, res) => { res.status(404).json({ error: 'API route not found.' }) })

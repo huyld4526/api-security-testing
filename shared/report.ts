@@ -6,14 +6,15 @@ export const severities = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const
 export const results = ['PASS', 'FAIL', 'ERROR', 'SKIPPED'] as const
 export const observations = ['ALLOWED', 'DENIED', 'PRESENT', 'ABSENT', 'REDACTED', 'EXPOSED', 'VALID', 'INVALID', 'RATE_LIMITED', 'NOT_RATE_LIMITED', 'LOGGED', 'NOT_LOGGED'] as const
 
-const instant = z.iso.datetime({ offset: true }).refine(value => Number.isFinite(Date.parse(value)))
+export const instant = z.iso.datetime({ offset: true }).refine(value => Number.isFinite(Date.parse(value)))
 const segment = /^(?:[A-Za-z0-9._~-]+|\{[A-Za-z_][A-Za-z0-9_]*\})$/
+export const endpointTemplate = z.string().max(200).refine(path => path === '/' || (
+  path.startsWith('/') && path.slice(1).split('/').every(part => segment.test(part) && part !== '.' && part !== '..')
+))
 const check = z.strictObject({
   rule_id: z.string().max(64).regex(/^[a-z][a-z0-9_-]*$/),
   method: z.enum(methods),
-  endpoint: z.string().max(200).refine(path => path === '/' || (
-    path.startsWith('/') && path.slice(1).split('/').every(part => segment.test(part) && part !== '.' && part !== '..')
-  )),
+  endpoint: endpointTemplate,
   category: z.enum(categories), severity: z.enum(severities), result: z.enum(results),
   status_code: z.int().min(100).max(599).optional(),
   evidence: z.strictObject({

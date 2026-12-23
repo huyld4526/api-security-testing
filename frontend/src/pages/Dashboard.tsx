@@ -1,5 +1,6 @@
 import { ArrowRight, CheckCircle2, ClipboardList, FileUp, ShieldAlert } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
+import { useCan } from '../lib/session';
 import { EmptyState, PageHeading, reportDate, ResourceView, SourceBadge, type ReportHistory } from '../components/ReportUI';
 
 export function Dashboard({ state, reload, onImport, onOpenReport }: ReportHistory & {
@@ -7,11 +8,12 @@ export function Dashboard({ state, reload, onImport, onOpenReport }: ReportHisto
   onOpenReport: (id: string) => void;
 }) {
   const { lang, t } = useLanguage();
+  const canImport = useCan('ANALYST');
   return <div className="flow-page">
     <PageHeading section={t('OVERVIEW', 'TỔNG QUAN')}
       title={t('Security report overview', 'Tổng quan báo cáo bảo mật')}
       description={t('Review completed security checks, compare reports and sync them to Kiwi TCMS.', 'Xem các kiểm tra bảo mật đã hoàn tất, so sánh báo cáo và đồng bộ với Kiwi TCMS.')}
-      action={<button className="report-button report-button-primary" onClick={onImport}><FileUp size={16} />{t('Import report', 'Nhập báo cáo')}</button>} />
+      action={canImport && <button className="report-button report-button-primary" onClick={onImport}><FileUp size={16} />{t('Import report', 'Nhập báo cáo')}</button>} />
     <ResourceView state={state} reload={reload}>{reports => {
       if (!reports.length) return <section className="flow-card"><EmptyState>{t('No saved reports yet. Import a completed report to build your history.', 'Chưa có báo cáo đã lưu. Hãy nhập một báo cáo đã hoàn tất để tạo lịch sử.')}</EmptyState></section>;
       let passed = 0;

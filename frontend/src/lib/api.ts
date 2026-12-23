@@ -1,7 +1,9 @@
-const API_BASE = '/api';
-
+import type { NewUser, Role, ScopeRequest, UserChange } from '../../../shared/access.ts';
 import type { categories, severities, results, ReportInput } from '../../../shared/report.ts';
 export { methods, categories, severities, results, observations } from '../../../shared/report.ts';
+export { hasRole, maxScopeDays, roles, scopeRequestSchema, type Role } from '../../../shared/access.ts';
+
+const API_BASE = '/api';
 
 export type Severity = typeof severities[number];
 export type Result = typeof results[number];
@@ -10,7 +12,7 @@ export type Target = {
   id: string;
   name: string;
   application_type: string;
-  versions: { id: string; version_label: string; environment: string }[];
+  versions: { id: string; version_label: string; environment: string; base_url: string }[];
 };
 
 export type ReportSummary = {
@@ -56,20 +58,68 @@ export type KiwiSnapshot = {
   cases: { id: string; status: string; case_id: string }[];
 };
 
+export type User = { id: string; email: string; display_name: string; role: Role };
+export type Account = User & { is_active: boolean; created_at: string };
+export type AuditEntry = {
+  id: string;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  actor: string | null;
+  created_at: string;
+};
+export type Scope = Omit<ScopeRequest, 'routes'> & {
+  id: string;
+  target_name: string;
+  version_label: string;
+  environment: string;
+  base_url: string;
+  routes: { method: string; path: string }[];
+  state: 'PENDING' | 'SCHEDULED' | 'ACTIVE' | 'OUTDATED' | 'EXPIRED' | 'REJECTED' | 'REVOKED';
+  requested_by: string;
+  requested_by_name: string;
+  decided_by_name: string | null;
+  revoked_by_name: string | null;
+  decision_note: string | null;
+};
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly detail: string | null) {
     super(detail ?? `HTTP ${status}`);
   }
 }
 
+// Fired when the server no longer accepts the session, so the app can ask to sign in again.
+export const signedOutEvent = 'n52:signed-out';
+
 async function request<T>(path: string, init: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, init);
   if (!response.ok) {
+    if (response.status === 401) window.dispatchEvent(new Event(signedOutEvent));
     const body = await response.json().catch(() => null);
     throw new ApiError(response.status, typeof body?.error === 'string' ? body.error : null);
   }
   return response.json();
 }
+
+const send = <T>(path: string, body: unknown, method = 'POST') => request<T>(path, {
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+export const signIn = (email: string, password: string) => send<User>('/auth/login', { email, password });
+export const signOut = () => send<{ ok: true }>('/auth/logout', {});
+export const fetchMe = (signal: AbortSignal) => request<User>('/auth/me', { signal });
+export const changePassword = (current: string, password: string) => send<{ ok: true }>('/auth/password', { current, password });
+export const fetchUsers = (signal: AbortSignal) => request<Account[]>('/users', { signal });
+export const createUser = (user: NewUser) => send<Account>('/users', user);
+export const changeUser = (id: string, change: UserChange) => send<Account>(`/users/${encodeURIComponent(id)}`, change, 'PATCH');
+export const fetchAudit = (signal: AbortSignal) => request<AuditEntry[]>('/audit', { signal });
+export const fetchScopes = (signal: AbortSignal) => request<Scope[]>('/scopes', { signal });
+export const requestScope = (scope: ScopeRequest) => send<Scope>('/scopes', scope);
+export const decideScope = (id: string, decision: 'approve' | 'reject' | 'revoke') =>
+  send<Scope>(`/scopes/${encodeURIComponent(id)}/${decision}`, {});
 
 export async function fetchHealth(signal: AbortSignal): Promise<void> {
   const data = await request<{ ok: true }>('/health', { signal });
@@ -79,17 +129,9 @@ export async function fetchHealth(signal: AbortSignal): Promise<void> {
 export const fetchTargets = (signal: AbortSignal) => request<Target[]>('/targets', { signal });
 export const fetchReports = (signal: AbortSignal) => request<ReportSummary[]>('/scans', { signal });
 export const fetchReport = (id: string, signal: AbortSignal) => request<Report>(`/scans/${encodeURIComponent(id)}`, { signal });
-export const createReport = (target_version_id: string, input: ReportInput) => request<Report>('/reports', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ ...input, target_version_id }),
-});
+export const createReport = (target_version_id: string, input: ReportInput) => send<Report>('/reports', { ...input, target_version_id });
 
 export const fetchKiwi = (id: string, signal: AbortSignal) => request<KiwiSnapshot>(`/kiwi/${encodeURIComponent(id)}`, { signal });
 export const fetchKiwiCaseMapping = (id: string, signal: AbortSignal) =>
   request<{ id: string; endpoint: string; method: string; summary: string }[]>(`/kiwi/${encodeURIComponent(id)}/case-mapping`, { signal });
-export const updateKiwi = (id: string, action: 'push' | 'pull') => request<KiwiSnapshot>(`/kiwi/${encodeURIComponent(id)}/${action}`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: '{}',
-});
+export const updateKiwi = (id: string, action: 'push' | 'pull') => send<KiwiSnapshot>(`/kiwi/${encodeURIComponent(id)}/${action}`, {});

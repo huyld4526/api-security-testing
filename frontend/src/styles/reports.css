@@ -179,3 +179,81 @@
 @media (max-width: 620px) {
   .report-section { padding: 14px; }
 }
+
+.sign-in {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 100vh;
+  padding: 20px;
+}
+
+.sign-in form {
+  width: min(100%, 380px);
+}
+
+.sign-in-brand, .scope-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sign-in h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.scope-title {
+  flex-wrap: wrap;
+}
+
+.scope-title h3, .scope-list p, .password-form h2 {
+  margin: 0;
+}
+
+.password-form h2 {
+  font-size: 16px;
+}
+
+.scope-list > article + article {
+  border-top: 1px solid var(--border);
+}
+
+.scope-form, .password-form {
+  margin-bottom: 20px;
+}
+
+.scope-form > summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.scope-form[open] > summary {
+  margin-bottom: 16px;
+}
+
+.flow-table select {
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  color: var(--text);
+}
+
+.account-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.app-shell .sidebar {
+  overflow-y: auto;
+}
+
+.app-shell .sidebar .brand, .app-shell .sidebar-footer .theme-toggle {
+  flex: none;
+}
+
+@media (max-height: 820px) {
+  .sidebar-callout p { display: none; }
+}

@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { ArrowDownToLine, ArrowUpFromLine, ExternalLink } from 'lucide-react';
 import { fetchKiwi, fetchKiwiCaseMapping, updateKiwi } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
+import { useCan } from '../lib/session';
 import { EmptyState, PageHeading, RequestError, ResourceView, SelectedReport, useResource, type ReportSelection } from '../components/ReportUI';
 
 function safeRunLink(runUrl: string | null) {
@@ -24,6 +25,7 @@ export function Kiwi(props: ReportSelection) {
 
 function KiwiReport({ id }: { id: string }) {
   const { t } = useLanguage();
+  const canSync = useCan('ANALYST');
   const load = useCallback((signal: AbortSignal) => fetchKiwi(id, signal), [id]);
   const { state, setState, reload } = useResource(load);
   const [busy, setBusy] = useState<'push' | 'pull' | null>(null);
@@ -57,10 +59,10 @@ function KiwiReport({ id }: { id: string }) {
           <dt>{t('Last sync job', 'Tác vụ đồng bộ gần nhất')}</dt><dd>{snapshot.job_status ?? t('No job recorded', 'Chưa ghi nhận tác vụ')}</dd>
         </dl>
         <div className="report-actions">
-          <button type="button" className="report-button report-button-primary" disabled={!snapshot.configured || busy !== null} onClick={() => void sync('push')}>
+          <button type="button" className="report-button report-button-primary" disabled={!canSync || !snapshot.configured || busy !== null} onClick={() => void sync('push')}>
             <ArrowUpFromLine size={16} />{t('Push report to Kiwi', 'Gửi báo cáo lên Kiwi')}
           </button>
-          <button type="button" className="report-button" disabled={!snapshot.configured || snapshot.run_id == null || busy !== null} onClick={() => void sync('pull')}>
+          <button type="button" className="report-button" disabled={!canSync || !snapshot.configured || snapshot.run_id == null || busy !== null} onClick={() => void sync('pull')}>
             <ArrowDownToLine size={16} />{t('Read back from Kiwi', 'Đọc lại kết quả từ Kiwi')}
           </button>
           <button type="button" className="report-button" disabled={busy !== null} onClick={() => { setProblem(null); reload(); }}>
