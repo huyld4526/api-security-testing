@@ -1,10 +1,41 @@
-node_modules
-dist
-*.local
-.DS_Store
+# Secrets and local configuration
 .env
 .env.*
+*.env
 !.env.example
+*secret*
+*token*
+*.pem
+*.key
+*.postman_environment.json
+!*.postman_environment.example.json
+
+# Node
+node_modules/
+dist/
+*.local
 *.tsbuildinfo
 coverage/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.venv-*/
+
+# Test output and captured traffic
 *.log
+*.mitm
+*.flow
+newman/
+allure-results/
+allure-report/
+targets/mobile-demo/traffic/*
+!targets/mobile-demo/traffic/.gitkeep
+kpi-evaluation/raw-scan-results/run1-v1-vuln.json
+kpi-evaluation/raw-scan-results/run2-v2-patched.json
+
+# Operating system
+.DS_Store
+Thumbs.db
