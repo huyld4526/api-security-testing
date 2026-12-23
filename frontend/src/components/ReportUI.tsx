@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { ApiError, type ReportSummary, type Result, type Severity } from './api';
-import { useLanguage, type Language } from './i18n';
-import './flows.css';
-import './reports.css';
+import { ApiError, type ReportSummary, type Result, type Severity } from '../lib/api';
+import { useLanguage, type Language } from '../lib/i18n';
+import '../styles/flows.css';
+import '../styles/reports.css';
 
 export type Resource<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error'; error: unknown };
 

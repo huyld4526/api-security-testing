@@ -15,7 +15,7 @@ v1 cố ý cho phép BOLA, yếu authentication/expiry validation, BFLA, mass as
 
 ## Secret cho v2
 
-v2 không có secret mặc định. Tạo `.env` từ `.env.example`, sau đó đặt `MOBILE_V2_JWT_SECRET` thành giá trị ngẫu nhiên riêng ít nhất 32 ký tự. Compose sẽ từ chối cấu hình nếu biến bị thiếu; app cũng từ chối placeholder hoặc known lab secret khi startup. v1 vẫn dùng secret yếu cố ý để minh họa lỗi authentication.
+v2 không có secret mặc định. Tạo `.env` ở thư mục gốc repository từ `.env.example`, sau đó đặt `MOBILE_V2_JWT_SECRET` thành giá trị ngẫu nhiên riêng ít nhất 32 ký tự. Compose sẽ từ chối cấu hình nếu biến bị thiếu; app cũng từ chối placeholder hoặc known lab secret khi startup. v1 vẫn dùng secret yếu cố ý để minh họa lỗi authentication.
 
 ## Shared tests và evidence
 
@@ -36,7 +36,7 @@ Generate spec từ ứng dụng FastAPI thực tế: `python scripts/export_open
 
 ## Docker (chưa tự khởi chạy)
 
-Root Compose bind v1 tới `127.0.0.1:8001:8000`, v2 tới `127.0.0.1:8002:8000`, trên bridge `cap3-lab-network`. Không xung đột Juice Shop 3000 hoặc crAPI 8888. Trước khi tạo/chạy container, báo cáo cấu hình/port cho người vận hành; không expose v1 ra mạng ngoài.
+`infra/lab/compose.yaml` (chạy `npm run lab:up` từ thư mục gốc) bind v1 tới `127.0.0.1:8001:8000`, v2 tới `127.0.0.1:8002:8000`, trên bridge `cap3-lab-network`. Không xung đột Juice Shop 3000 hoặc crAPI 8888. Trước khi tạo/chạy container, báo cáo cấu hình/port cho người vận hành; không expose v1 ra mạng ngoài.
 
 Build contexts dùng source chung một lần và entrypoint variant tương ứng. v2 cần secret trong `.env`; v1 có key insecure cố ý chỉ cho lab.
 

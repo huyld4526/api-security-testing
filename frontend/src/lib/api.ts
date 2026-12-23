@@ -1,7 +1,7 @@
 const API_BASE = '/api';
 
-import type { categories, severities, results, ReportInput } from '../../shared/report.ts';
-export { methods, categories, severities, results, observations } from '../../shared/report.ts';
+import type { categories, severities, results, ReportInput } from '../../../shared/report.ts';
+export { methods, categories, severities, results, observations } from '../../../shared/report.ts';
 
 export type Severity = typeof severities[number];
 export type Result = typeof results[number];

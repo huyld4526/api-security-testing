@@ -26,7 +26,7 @@ py -m venv $proxyEnv
 Chạy addon từ thư mục proxy:
 
 ```powershell
-Set-Location D:\cap3-target-and-evaluation\targets\mobile-demo\proxy-scripts
+Set-Location targets\mobile-demo\proxy-scripts
 $env:TRAFFIC_OUT = "..\traffic\traffic.jsonl"
 $env:API_FILTER = "/api/|/health"
 & "$proxyEnv\Scripts\mitmdump.exe" --listen-host 127.0.0.1 --listen-port 8080 -s .\mitmproxy_addon.py
@@ -57,7 +57,7 @@ HTTP loopback hiện tại không cần CA. Nếu lab chuyển sang HTTPS, chỉ
 5. Trong terminal thứ hai, export:
 
 ```powershell
-Set-Location D:\cap3-target-and-evaluation\targets\mobile-demo\proxy-scripts
+Set-Location targets\mobile-demo\proxy-scripts
 & "$proxyEnv\Scripts\python.exe" .\export_traffic.py ..\traffic\traffic.jsonl ..\traffic\traffic-export.json
 ```
 

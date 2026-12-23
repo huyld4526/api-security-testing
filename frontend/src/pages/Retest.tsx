@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
-import { fetchReport, type Finding, type Report, type ReportSummary, type Result } from './api';
-import { useLanguage } from './i18n';
-import { EmptyState, PageHeading, ReportPicker, ResourceView, ResultBadge, useResource, type ReportHistory } from './ReportUI';
+import { fetchReport, type Finding, type Report, type ReportSummary, type Result } from '../lib/api';
+import { useLanguage } from '../lib/i18n';
+import { EmptyState, PageHeading, ReportPicker, ResourceView, ResultBadge, useResource, type ReportHistory } from '../components/ReportUI';
 
 type Change = 'fixed' | 'vulnerable' | 'regression' | 'secure' | 'unknown';
 

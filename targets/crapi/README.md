@@ -1,6 +1,6 @@
 # OWASP crAPI 1.1.5 — tham chiếu instance cài sẵn
 
-Module này dùng checkout hiện có tại `C:\Users\huy91\crAPI`; không clone, cài thêm hoặc sửa source/Compose upstream. Cấu hình chạy upstream duy nhất là `C:\Users\huy91\crAPI\deploy\docker\docker-compose.yml`. `targets/crapi/docker-compose.yml` chỉ là metadata tham chiếu, không khai báo service và không dùng để khởi chạy. Root Compose cũng đánh dấu crAPI là external nên `docker compose up -d` của Cặp 3 không tạo instance crAPI thứ hai.
+crAPI chạy bằng Compose upstream trong checkout riêng của từng máy, không sửa source upstream. Đặt `CRAPI_COMPOSE_FILE` trỏ tới `deploy/docker/docker-compose.yml` trong checkout đó. `infra/lab/compose.yaml` không khai báo crAPI nên không tạo instance thứ hai.
 
 ## Trạng thái đã khảo sát
 
@@ -12,12 +12,13 @@ Module này dùng checkout hiện có tại `C:\Users\huy91\crAPI`; không clone
 
 ## Chạy và quản lý instance hiện có
 
-Sau khi Docker Desktop hoạt động, dùng đúng Compose hiện hữu (không dùng Compose pointer trong Cặp 3):
+Sau khi Docker Desktop hoạt động, dùng đúng Compose hiện hữu:
 
 ```powershell
-docker compose -f C:\Users\huy91\crAPI\deploy\docker\docker-compose.yml up -d
-docker compose -f C:\Users\huy91\crAPI\deploy\docker\docker-compose.yml ps
-docker compose -f C:\Users\huy91\crAPI\deploy\docker\docker-compose.yml down
+$env:CRAPI_COMPOSE_FILE = "<thư mục crAPI>\deploy\docker\docker-compose.yml"
+docker compose -f $env:CRAPI_COMPOSE_FILE up -d
+docker compose -f $env:CRAPI_COMPOSE_FILE ps
+docker compose -f $env:CRAPI_COMPOSE_FILE down
 ```
 
 `down` chỉ chạy khi bạn chủ động muốn dừng stack hiện hữu. Không cần chạy `up` nếu stack đã chạy. Kiểm tra runtime an toàn, chỉ đọc:

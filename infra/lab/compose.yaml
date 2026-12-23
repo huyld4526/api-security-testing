@@ -1,12 +1,8 @@
+# Lab targets only. Run from the repository root:
+#   docker compose --env-file .env -f infra/lab/compose.yaml up -d
+# crAPI is external on purpose: use its own upstream Compose stack (targets/crapi/README.md),
+# so this file never starts a second copy on port 8888.
 name: cap3-lab
-# crAPI is intentionally external: its upstream stack at C:/Users/huy91/crAPI is
-# operated independently. Do not add an embedded crAPI service here; this avoids
-# launching a second copy and conflicting on host ports (especially 8888).
-x-crapi-upstream-reference:
-  source: C:/Users/huy91/crAPI
-  compose_file: C:/Users/huy91/crAPI/deploy/docker/docker-compose.yml
-  version: "1.1.5"
-  base_url: http://localhost:8888
 services:
   juice-shop:
     image: ${JUICE_SHOP_IMAGE:-bkimminich/juice-shop:latest}
@@ -17,7 +13,7 @@ services:
     networks: [lab]
   mobile-v1:
     build:
-      context: ./targets/mobile-demo
+      context: ../../targets/mobile-demo
       dockerfile: backend-v1-vuln/Dockerfile
     container_name: cap3-mobile-v1
     environment:
@@ -33,7 +29,7 @@ services:
     networks: [lab]
   mobile-v2:
     build:
-      context: ./targets/mobile-demo
+      context: ../../targets/mobile-demo
       dockerfile: backend-v2-patched/Dockerfile
     container_name: cap3-mobile-v2
     environment:
@@ -54,8 +50,8 @@ services:
     command: ["mitmdump", "--mode", "regular", "--listen-host", "0.0.0.0", "--listen-port", "8080", "-s", "/addons/mitmproxy_addon.py"]
     ports: ["${LISTEN_IP:-127.0.0.1}:${MITMPROXY_PORT:-8080}:8080"]
     volumes:
-      - ./targets/mobile-demo/proxy-scripts:/addons:ro
-      - ./targets/mobile-demo/traffic:/traffic
+      - ../../targets/mobile-demo/proxy-scripts:/addons:ro
+      - ../../targets/mobile-demo/traffic:/traffic
     networks: [lab]
 networks:
   lab:

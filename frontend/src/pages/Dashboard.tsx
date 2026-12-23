@@ -1,6 +1,6 @@
 import { ArrowRight, CheckCircle2, ClipboardList, FileUp, ShieldAlert } from 'lucide-react';
-import { useLanguage } from './i18n';
-import { EmptyState, PageHeading, reportDate, ResourceView, SourceBadge, type ReportHistory } from './ReportUI';
+import { useLanguage } from '../lib/i18n';
+import { EmptyState, PageHeading, reportDate, ResourceView, SourceBadge, type ReportHistory } from '../components/ReportUI';
 
 export function Dashboard({ state, reload, onImport, onOpenReport }: ReportHistory & {
   onImport: () => void;

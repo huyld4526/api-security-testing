@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Activity, ArrowDownLeft, CircleHelp, Database, LayoutDashboard, Menu, Moon, PanelLeftClose, ScanLine, ShieldCheck, Sun, Target } from 'lucide-react';
-import { Dashboard } from './Dashboard';
-import { Findings } from './Findings';
-import { Retest } from './Retest';
-import { Kiwi } from './Kiwi';
-import { ReportImport } from './ReportImport';
-import { useResource } from './ReportUI';
-import { LanguageContext, type Language } from './i18n';
-import { fetchHealth, fetchReports } from './api';
+import { Dashboard } from './pages/Dashboard';
+import { Findings } from './pages/Findings';
+import { Retest } from './pages/Retest';
+import { Kiwi } from './pages/Kiwi';
+import { ReportImport } from './pages/ReportImport';
+import { useResource } from './components/ReportUI';
+import { LanguageContext, type Language } from './lib/i18n';
+import { fetchHealth, fetchReports } from './lib/api';
 
 type Screen = 'dashboard' | 'targets' | 'findings' | 'retest' | 'kiwi';
 

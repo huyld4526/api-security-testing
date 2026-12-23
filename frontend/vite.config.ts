@@ -9,7 +9,8 @@ export default defineConfig(({ mode }) => {
   const proxy = { '/api': `http://127.0.0.1:${N52_API_PORT}` }
   return {
     plugins: [react()],
-    server: { proxy },
+    // 5173 belongs to the mobile lab client: the lab backends allow that origin only.
+    server: { port: 5176, proxy },
     preview: { proxy },
   }
 })

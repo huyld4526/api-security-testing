@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import pg from 'pg'
-import { importReport, listRuns, listTargets, reportSchema, runDetails } from '../src/reports.ts'
+import { reportSchema } from '../src/reports/schema.ts'
+import { importReport, listRuns, listTargets, runDetails } from '../src/reports/store.ts'
 
 const v1 = '20000000-0000-0000-0000-000000000003'
 const v2 = '20000000-0000-0000-0000-000000000004'

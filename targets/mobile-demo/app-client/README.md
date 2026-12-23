@@ -6,10 +6,10 @@ Web client responsive mobile-first, phục vụ thao tác API của backend Mobi
 
 Giao diện dùng HTML, CSS và JavaScript ES modules thuần, không tải thư viện/font từ CDN và không cần npm install/build. Node.js chỉ cần nếu chạy unit test API client.
 
-Mở PowerShell tại workspace:
+Mở PowerShell tại thư mục gốc repository:
 
 ```powershell
-Set-Location D:\cap3-target-and-evaluation\targets\mobile-demo\app-client
+Set-Location targets\mobile-demo\app-client
 py -m http.server 5173 --bind 127.0.0.1
 ```
 
@@ -41,7 +41,7 @@ Backend cho phép mặc định chính xác hai frontend origins: `http://127.0.
 Unit tests API client dùng Node built-in test runner, không cần dependency:
 
 ```powershell
-Set-Location D:\cap3-target-and-evaluation\targets\mobile-demo\app-client
+Set-Location targets\mobile-demo\app-client
 npm test
 ```
 

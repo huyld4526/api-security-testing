@@ -2,11 +2,11 @@
 
 ## Khảo sát máy hiện tại
 
-- Chưa thấy source trong workspace hoặc các thư mục phổ biến dưới `C:\Users\huy91` / `D:\` đã kiểm tra.
+- Chưa thấy source trong workspace hoặc các thư mục phổ biến đã kiểm tra.
 - Chưa xác minh được Docker image hoặc container: Docker Desktop Engine không kết nối được. Không thể kết luận image chưa có.
 - Không thấy host listener trên port 3000 ở lần khảo sát.
 - Version chạy thực tế: **chưa xác định**. Compose hiện cấu hình image chính thức `bkimminich/juice-shop:latest`, nhưng image chưa được inspect/pull trong lượt này.
-- Root Compose service chạy trong profile `juice-shop`, nên `docker compose up` mặc định không tạo thêm instance ngoài ý muốn.
+- Service trong `infra/lab/compose.yaml` chạy ở profile `juice-shop`, nên lệnh `up` mặc định không tạo thêm instance ngoài ý muốn.
 
 ## API specification đã xác minh từ upstream
 
@@ -30,16 +30,16 @@ Nếu container Juice Shop hiện có đang phục vụ port 3000, dùng URL đ�
 
 ## Khởi chạy service Compose của Cặp 3
 
-Service opt-in để mặc định không chạy cùng root `docker compose up`. Chỉ bật sau khi xác minh không có instance khác chiếm port:
+Service opt-in, mặc định không chạy cùng `npm run lab:up`. Chạy từ thư mục gốc repository. Chỉ bật sau khi xác minh không có instance khác chiếm port:
 
 ```powershell
-docker compose --profile juice-shop up -d juice-shop
-docker compose ps juice-shop
+docker compose --env-file .env -f infra/lab/compose.yaml --profile juice-shop up -d juice-shop
+docker compose --env-file .env -f infra/lab/compose.yaml ps juice-shop
 ```
 
 Port bind loopback mặc định `127.0.0.1:3000`, chỉnh bằng `JUICE_SHOP_PORT`; image đặt qua `JUICE_SHOP_IMAGE`. Compose hiện để `latest`; để benchmark lặp lại, thay bằng tag/version đã xác minh. Chưa pull hoặc chạy image trong lượt khảo sát này.
 
-Truy cập UI `http://127.0.0.1:3000`; Swagger UI B2B dự kiến tại `http://127.0.0.1:3000/api-docs`. Có thể dừng riêng service này bằng `docker compose --profile juice-shop stop juice-shop` nếu đó là instance do Compose Cặp 3 tạo.
+Truy cập UI `http://127.0.0.1:3000`; Swagger UI B2B dự kiến tại `http://127.0.0.1:3000/api-docs`. Có thể dừng riêng service này bằng `docker compose --env-file .env -f infra/lab/compose.yaml --profile juice-shop stop juice-shop` nếu đó là instance do Compose Cặp 3 tạo.
 
 ## Import cho Cặp 1 / Cặp 2
 

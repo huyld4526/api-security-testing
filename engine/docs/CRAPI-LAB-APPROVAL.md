@@ -87,7 +87,7 @@ Chỉ chủ lab thao tác phần này sau khi đọc [mã công cụ](../tools/a
 **1. Chuẩn bị trước khi cấp.** Chỉ lưu để đối chiếu lần chuyển R2 → R3 đã hoàn tất. Kiểm tra Docker Linux cục bộ sẵn sàng, `node dist/local-lab.js config` đạt `LAB_CONFIG_VALID` và cả `lab-owner` lẫn `local-lab` đạt. Không khởi động stack crAPI. Dừng nếu cấu hình lỗi. Kiểm tra UTC, tài khoản, phạm vi và mã nguồn trước khi biên dịch.
 
 ```powershell
-Set-Location -LiteralPath 'D:\Học Kì Doanh Nghiệp\api-security-testing\api-security-testing-engine'
+Set-Location -LiteralPath '<thư mục repository>\engine'
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath '.\tools\approve-local-lab.cs').Path
 $expected = '6251DCD6AE5211BD795A48DC60E630377B427371ED5C10B7402AAF870029B383'

@@ -1,28 +1,54 @@
 # api-security-testing
 Automated API Security Testing System for Mobile Applications – VNPT Enterprise Semester, Group 15, Topic N5.2.
 
-## Cấu trúc repository
+## Kiến trúc
+
+```mermaid
+flowchart LR
+  T[targets<br/>Mobile v1 và v2, crAPI, Juice Shop] --> E[engine<br/>Newman và Scope Gateway]
+  T --> P[pytest<br/>targets/mobile-demo/tests]
+  E -. chưa nối .-> R[Báo cáo chuẩn hóa<br/>shared/report.ts]
+  P -- chuyển đổi thủ công --> R
+  R -- nhập thủ công --> A[backend]
+  F[frontend] --> A
+  A --> D[(PostgreSQL)]
+  A <--> K[Kiwi TCMS]
+```
+
+Nét đứt là phần **chưa triển khai**: kết quả của `engine` dùng định dạng riêng, chưa nhập thẳng được vào Portal.
 
 | Đường dẫn | Vai trò |
 | --- | --- |
-| `frontend/` | React, Vite, UI và client `/api` |
-| `backend/src/` | API TypeScript, lưu báo cáo PostgreSQL và kết nối Kiwi XML-RPC |
-| `backend/tests/`, `backend/examples/` | Kiểm thử backend và JSON mẫu |
+| `frontend/` | Portal React/Vite: `pages/`, `components/`, `lib/` (client API, ngôn ngữ), `styles/` |
+| `backend/` | API TypeScript: `src/reports/` (nhập và đọc báo cáo), `src/kiwi/` (XML-RPC và đồng bộ) |
+| `shared/` | Hợp đồng báo cáo dùng chung cho Portal và API |
 | `database/` | Migration, seed và hướng dẫn PostgreSQL |
-| `infra/kiwi/` | Dockerfile và Compose của Kiwi TCMS |
+| `engine/` | Newman Engine và Scope Gateway. Gói npm độc lập, xem [README](engine/README.md) |
+| `targets/` | Ứng dụng lab để kiểm thử, xem [README](targets/README.md) |
+| `kpi-evaluation/` | Ground truth, bằng chứng đã che và script tính KPI |
+| `postman/` | Collection crAPI và environment mẫu |
+| `docs/` | [Nghiên cứu crAPI](docs/phase1-crapi/README.md), `docs/security/` (threat model, checklist) |
+| `infra/` | `kiwi/` (Kiwi TCMS) và `lab/` (Compose cho Mobile, Juice Shop, mitmproxy) |
 
-Frontend và backend là hai npm workspace, dùng chung `package-lock.json`. Chạy lệnh từ thư mục gốc.
+`frontend` và `backend` là hai npm workspace dùng chung `package-lock.json`. `engine` cố ý nằm ngoài workspace: Docker image của nó build từ lockfile riêng và dùng phiên bản TypeScript khác. Chạy các lệnh dưới đây từ thư mục gốc.
+
+| Lệnh | Tác dụng |
+| --- | --- |
+| `npm run dev`, `npm run dev:api` | Chạy Portal (`5176`) và API (`8000`) |
+| `npm run build`, `npm run check:api`, `npm run test:api` | Kiểm tra Portal và API |
+| `npm run engine:install`, `engine:check`, `engine:test` | Cài đặt, typecheck và kiểm thử cục bộ của engine |
+| `npm run lab:up`, `npm run lab:down` | Bật, tắt Mobile v1/v2 |
 
 ## Chạy Portal local
 
-Yêu cầu Node.js 24 và PostgreSQL 13+ (có thể chạy bằng Docker). Chuẩn bị database theo [hướng dẫn CSDL](database/README.md); nếu đã có `002` chỉ áp dụng `003`. Thư mục `shared/` chứa định dạng báo cáo dùng chung cho Portal và API.
+Yêu cầu Node.js 24 và PostgreSQL 13+ (có thể chạy bằng Docker). Chuẩn bị database theo [hướng dẫn CSDL](database/README.md); nếu đã có `002` chỉ áp dụng `003`.
 
 ```powershell
 npm ci
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Điền `DATABASE_URL` trong `.env` gốc bằng tài khoản PostgreSQL của ứng dụng. Chạy `npm run dev:api` và `npm run dev` ở hai terminal, mở địa chỉ Vite in ra. API chỉ lắng nghe ở `127.0.0.1:8000`; Vite chuyển tiếp `/api` cùng origin. Nếu cổng này đã được dùng, đặt `N52_API_PORT` trong `.env` gốc và khởi động lại cả hai tiến trình. Không đưa dịch vụ local này ra Internet: chưa có đăng nhập hay phân quyền Portal cho triển khai công khai.
+Điền `DATABASE_URL` trong `.env` gốc bằng tài khoản PostgreSQL của ứng dụng. Chạy `npm run dev:api` và `npm run dev` ở hai terminal, mở <http://127.0.0.1:5176>. API chỉ lắng nghe ở `127.0.0.1:8000`; Vite chuyển tiếp `/api` cùng origin. Nếu cổng này đã được dùng, đặt `N52_API_PORT` trong `.env` gốc và khởi động lại cả hai tiến trình. Không đưa dịch vụ local này ra Internet: chưa có đăng nhập hay phân quyền Portal cho triển khai công khai.
 
 ## Nhập và re-test
 
@@ -51,6 +77,8 @@ Chứng chỉ đi kèm image có thể không khớp `localhost`. Dùng Compose 
 Trong màn **Kiwi TCMS sync**, chọn báo cáo và mở bảng **Ánh xạ ca kiểm thử**. Sao chép tiêu đề tương ứng với mỗi endpoint và dùng cho ca **CONFIRMED** trong Test Plan đã cấu hình. Bảng này đọc từ PostgreSQL và dùng được ngay cả khi chưa kết nối Kiwi; không cần truy vấn SQL thủ công.
 
 **Push** tạo hoặc dùng lại Test Run dưới plan/build đã cấu hình và ghi kết quả vào ca đã xác nhận. **Pull** đọc lại trạng thái thực thi từ Kiwi và lưu riêng trong `kiwi_execution_snapshots`; không ghi đè kết quả báo cáo gốc. Nếu sửa trạng thái trực tiếp trên Kiwi và chỉ muốn đọc lại, dùng Pull, không dùng Push.
+
+## Kiểm tra
 
 ```powershell
 npm run build

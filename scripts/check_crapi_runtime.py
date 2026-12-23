@@ -1,5 +1,6 @@
 """Read-only check of the existing upstream crAPI Compose stack and local URL."""
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -8,7 +9,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-COMPOSE = Path(r"C:\Users\huy91\crAPI\deploy\docker\docker-compose.yml")
+COMPOSE = os.environ.get("CRAPI_COMPOSE_FILE", "")
 SPEC = ROOT / "targets" / "crapi" / "openapi-spec.json"
 
 
@@ -17,12 +18,12 @@ def main() -> int:
     base_url = spec.get("servers", [{}])[0].get("url", "http://localhost:8888")
     print(f"Base URL from spec: {base_url}")
     compose_ok = False
-    if not COMPOSE.is_file():
-        print(f"UPSTREAM COMPOSE: not found at {COMPOSE}")
+    if not COMPOSE or not Path(COMPOSE).is_file():
+        print(f"UPSTREAM COMPOSE: not found; set CRAPI_COMPOSE_FILE (current: {COMPOSE or 'unset'})")
     else:
         try:
             result = subprocess.run(
-                ["docker", "compose", "-f", str(COMPOSE), "ps", "--format", "json"],
+                ["docker", "compose", "-f", COMPOSE, "ps", "--format", "json"],
                 capture_output=True,
                 text=True,
                 timeout=15,

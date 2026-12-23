@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
 import { ArrowDownToLine, ArrowUpFromLine, ExternalLink } from 'lucide-react';
-import { fetchKiwi, fetchKiwiCaseMapping, updateKiwi } from './api';
-import { useLanguage } from './i18n';
-import { EmptyState, PageHeading, RequestError, ResourceView, SelectedReport, useResource, type ReportSelection } from './ReportUI';
+import { fetchKiwi, fetchKiwiCaseMapping, updateKiwi } from '../lib/api';
+import { useLanguage } from '../lib/i18n';
+import { EmptyState, PageHeading, RequestError, ResourceView, SelectedReport, useResource, type ReportSelection } from '../components/ReportUI';
 
 function safeRunLink(runUrl: string | null) {
   if (!runUrl) return null;

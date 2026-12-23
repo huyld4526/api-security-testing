@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useState } from 'react';
-import { categories, fetchReport, results, severities, type Finding, type Report } from './api';
-import { useLanguage } from './i18n';
-import { EmptyState, PageHeading, reportDate, ResourceView, ResultBadge, SelectedReport, SeverityBadge, SourceBadge, useResource, type ReportSelection } from './ReportUI';
+import { categories, fetchReport, results, severities, type Finding, type Report } from '../lib/api';
+import { useLanguage } from '../lib/i18n';
+import { EmptyState, PageHeading, reportDate, ResourceView, ResultBadge, SelectedReport, SeverityBadge, SourceBadge, useResource, type ReportSelection } from '../components/ReportUI';
 
 function exportFindings(findings: Finding[], format: 'json' | 'csv') {
   const rows = findings.map(({ id, rule_id, title, method, endpoint, category, severity, result, expected_result, actual_result, remediation }) => ({

@@ -11,6 +11,11 @@
     "check:api": "npm run check --workspace @n52/backend",
     "test:api": "npm test --workspace @n52/backend",
     "build": "npm run build --workspace @n52/frontend",
+    "engine:install": "npm ci --prefix engine --ignore-scripts",
+    "engine:check": "npm run typecheck --prefix engine",
+    "engine:test": "npm test --prefix engine",
+    "lab:up": "docker compose --env-file .env -f infra/lab/compose.yaml up -d --build",
+    "lab:down": "docker compose --env-file .env -f infra/lab/compose.yaml down",
     "preview": "npm run preview --workspace @n52/frontend --"
   },
   "devDependencies": {

@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { FileUp } from 'lucide-react';
-import { importSchema, type ReportInput } from '../../shared/report.ts';
-import { categories, createReport, fetchTargets, methods, observations, results, severities } from './api';
-import { useLanguage, type LanguageContextValue } from './i18n';
-import { EmptyState, PageHeading, RequestError, ResourceView, useResource } from './ReportUI';
+import { importSchema, type ReportInput } from '../../../shared/report.ts';
+import { categories, createReport, fetchTargets, methods, observations, results, severities } from '../lib/api';
+import { useLanguage, type LanguageContextValue } from '../lib/i18n';
+import { EmptyState, PageHeading, RequestError, ResourceView, useResource } from '../components/ReportUI';
 
 const maxInputSize = 512 * 1024;
 const example = `{
