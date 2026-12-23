@@ -11,6 +11,8 @@
     "check:api": "npm run check --workspace @n52/backend",
     "test:api": "npm test --workspace @n52/backend",
     "build": "npm run build --workspace @n52/frontend",
+    "db:migrate": "node --env-file-if-exists=.env database/migrate.mjs",
+    "user:set": "npm run user:set --workspace @n52/backend --",
     "engine:install": "npm ci --prefix engine --ignore-scripts",
     "engine:check": "npm run typecheck --prefix engine",
     "engine:test": "npm test --prefix engine",
