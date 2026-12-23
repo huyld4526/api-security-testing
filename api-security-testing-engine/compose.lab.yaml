@@ -1,0 +1,51 @@
+# Override tạm thời trong project Engine mới. Kế thừa network_mode none,
+# user 1000, cap_drop ALL, rootfs chỉ đọc và hai volume riêng của compose.yaml.
+services:
+  backend:
+    image: crapi/crapi-web@sha256:b27d246c646bd33898e7d1d2095b6e7576c0993a7b81a73aa7386929493d7151
+    pull_policy: never
+    command: []
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        set -eu
+        umask 077
+        cd /tmp
+        mkdir logs
+        template=/etc/nginx/conf.d/default.conf.template
+        echo "0dd8c52da0ce6306b9ac69ec4913b7bdad267f877210ea6d769a018801dccf8d  $$template" | sha256sum -c - >/dev/null
+        test ! -e /ipc/backend/lab.sock
+        cat > lab.conf <<'CONFIG'
+        daemon off;
+        master_process off;
+        pid /tmp/web.pid;
+        error_log stderr crit;
+        events { worker_connections 64; }
+        http {
+          client_body_temp_path /tmp/body;
+          proxy_temp_path /tmp/proxy;
+          fastcgi_temp_path /tmp/fastcgi;
+          uwsgi_temp_path /tmp/uwsgi;
+          scgi_temp_path /tmp/scgi;
+          log_format receiver '$$msec $$connection $$connection_requests $$status $$accepted';
+          access_log /tmp/receiver.log receiver;
+          keepalive_timeout 0;
+          server {
+            listen unix:/ipc/backend/lab.sock;
+            set $$accepted 0;
+            if ($$request != "GET /health HTTP/1.1") { return 403; }
+            if ($$http_host != "crapi-web") { return 403; }
+            if ($$http_content_length != "") { return 403; }
+            if ($$http_transfer_encoding != "") { return 403; }
+            set $$accepted 1;
+        CONFIG
+        # Giữ nguyên block /health của server port 80 trong chính image đã ghim.
+        sed -n '232,235p' "$$template" >> lab.conf
+        echo '  } }' >> lab.conf
+        exec nginx -p /tmp/ -c /tmp/lab.conf -e stderr
+    healthcheck:
+      test: ["CMD-SHELL", "test -S /ipc/backend/lab.sock && test -f /tmp/receiver.log"]
+      interval: 2s
+      timeout: 3s
+      retries: 8
