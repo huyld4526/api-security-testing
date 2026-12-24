@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Activity, ArrowDownLeft, CircleHelp, Database, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Menu, Moon, PanelLeftClose, ScanLine, ShieldCheck, Sun, Target, Users } from 'lucide-react';
+import { Activity, ArrowDownLeft, CircleHelp, Database, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Menu, Moon, PanelLeftClose, Play, ScanLine, ShieldCheck, Sun, Target, Users } from 'lucide-react';
 import { Dashboard } from './pages/Dashboard';
 import { Findings } from './pages/Findings';
 import { Retest } from './pages/Retest';
@@ -7,13 +7,14 @@ import { Kiwi } from './pages/Kiwi';
 import { ReportImport } from './pages/ReportImport';
 import { Login } from './pages/Login';
 import { Scopes } from './pages/Scopes';
+import { Runs } from './pages/Runs';
 import { Admin } from './pages/Admin';
 import { RequestError, useResource } from './components/ReportUI';
 import { LanguageContext, useLanguage, type Language } from './lib/i18n';
 import { UserContext } from './lib/session';
 import { ApiError, changePassword, fetchHealth, fetchMe, fetchReports, hasRole, signedOutEvent, signOut, type User } from './lib/api';
 
-type Screen = 'dashboard' | 'targets' | 'findings' | 'retest' | 'kiwi' | 'scopes' | 'admin';
+type Screen = 'dashboard' | 'targets' | 'findings' | 'retest' | 'kiwi' | 'scopes' | 'runs' | 'admin';
 
 type Theme = 'dark' | 'light';
 
@@ -108,7 +109,8 @@ function Workspace({ user, theme, toggleTheme, onSignOut }: { user: User; theme:
     { id: 'retest', label: t('Re-test comparison', 'So sánh kiểm thử lại'), icon: Activity, number: '04' },
     { id: 'kiwi', label: t('Kiwi TCMS sync', 'Đồng bộ Kiwi TCMS'), icon: ArrowDownLeft, number: '05' },
     { id: 'scopes', label: t('Scan scopes', 'Phạm vi quét'), icon: LockKeyhole, number: '06' },
-    { id: 'admin', label: t('Accounts & activity', 'Tài khoản và nhật ký'), icon: Users, number: '07', role: 'ADMIN' },
+    { id: 'runs', label: t('Test runs', 'Chạy kiểm thử'), icon: Play, number: '07' },
+    { id: 'admin', label: t('Accounts & activity', 'Tài khoản và nhật ký'), icon: Users, number: '08', role: 'ADMIN' },
   ] as const satisfies { id: Screen; role?: User['role']; [key: string]: unknown }[];
   const visible = navigation.filter(item => !('role' in item) || hasRole(user.role, item.role));
 
@@ -123,7 +125,7 @@ function Workspace({ user, theme, toggleTheme, onSignOut }: { user: User; theme:
     navigate('findings');
   }
 
-  function reportImported(id: string) {
+  function openNewReport(id: string) {
     reload();
     openReport(id);
   }
@@ -151,7 +153,7 @@ function Workspace({ user, theme, toggleTheme, onSignOut }: { user: User; theme:
         <div className="sidebar-bottom">
           <div className="sidebar-callout">
             <div className="callout-icon"><Database size={17} /></div><strong>{t('Saved reports', 'Báo cáo đã lưu')}</strong>
-            <p>{t('Review results from completed runs. The portal does not run tests against targets.', 'Xem kết quả từ các lần kiểm thử đã hoàn tất. Cổng thông tin không trực tiếp kiểm thử mục tiêu.')}</p>
+            <p>{t('Results from imported reports and from test runs inside approved scopes.', 'Kết quả từ báo cáo đã nhập và từ các lượt kiểm thử trong phạm vi được duyệt.')}</p>
             {health.state.status === 'error' && <button className="report-button" onClick={() => { health.reload(); reload(); }}>{t('Reconnect to API', 'Kết nối lại API')}</button>}
           </div>
           <div className="sidebar-footer"><div className="avatar">{initials}</div><div className="account-name"><strong>{user.display_name}</strong><span>{user.role}</span></div>
@@ -178,11 +180,12 @@ function Workspace({ user, theme, toggleTheme, onSignOut }: { user: User; theme:
         <div className="content-wrap">
           {passwordOpen && <PasswordForm onDone={() => setPasswordOpen(false)} />}
           {screen === 'dashboard' && <Dashboard state={state} reload={reload} onImport={() => navigate('targets')} onOpenReport={openReport} />}
-          {screen === 'targets' && <ReportImport onImported={reportImported} />}
+          {screen === 'targets' && <ReportImport onImported={openNewReport} />}
           {screen === 'findings' && <Findings {...selection} />}
           {screen === 'retest' && <Retest state={state} reload={reload} selectedId={selectedId} />}
           {screen === 'kiwi' && <Kiwi {...selection} />}
           {screen === 'scopes' && <Scopes />}
+          {screen === 'runs' && <Runs onOpenReport={openNewReport} onFinished={reload} />}
           {screen === 'admin' && <Admin />}
           <footer className="app-footer"><span>© 2026 N5.2 Security (UTH - Group 15)</span><span>{t('COMPLETED REPORTS', 'BÁO CÁO ĐÃ HOÀN TẤT')}</span></footer>
         </div>

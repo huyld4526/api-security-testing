@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const categories = ['API1_BOLA', 'API5_BFLA', 'AUTHN', 'API4_RATE_LIMITING', 'SECURITY_HEADERS', 'INPUT_VALIDATION', 'ERROR_HANDLING', 'TLS', 'CORS', 'LOGGING'] as const
+export const categories = ['API1_BOLA', 'API3_BOPLA', 'API5_BFLA', 'AUTHN', 'API4_RATE_LIMITING', 'API8_MISCONFIGURATION', 'SECURITY_HEADERS', 'INPUT_VALIDATION', 'ERROR_HANDLING', 'TLS', 'CORS', 'LOGGING'] as const
 export const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'TRACE'] as const
 export const severities = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const
 export const results = ['PASS', 'FAIL', 'ERROR', 'SKIPPED'] as const

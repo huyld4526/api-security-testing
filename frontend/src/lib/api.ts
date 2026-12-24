@@ -28,7 +28,7 @@ export type ReportSummary = {
   passed: number;
   failed: number;
   total: number;
-  source: 'seed' | 'imported';
+  source: 'seed' | 'imported' | 'executed';
 };
 
 export type Finding = {
@@ -70,6 +70,7 @@ export type AuditEntry = {
 };
 export type Scope = Omit<ScopeRequest, 'routes'> & {
   id: string;
+  target_id: string;
   target_name: string;
   version_label: string;
   environment: string;
@@ -81,6 +82,21 @@ export type Scope = Omit<ScopeRequest, 'routes'> & {
   decided_by_name: string | null;
   revoked_by_name: string | null;
   decision_note: string | null;
+};
+
+export type TestRun = {
+  id: string;
+  status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  error_message: string | null;
+  created_at: string;
+  requested_by: string | null;
+  requested_by_name: string | null;
+  target_name: string;
+  version_label: string;
+  purpose: string;
+  total: number;
+  passed: number;
+  failed: number;
 };
 
 export class ApiError extends Error {
@@ -120,6 +136,10 @@ export const fetchScopes = (signal: AbortSignal) => request<Scope[]>('/scopes', 
 export const requestScope = (scope: ScopeRequest) => send<Scope>('/scopes', scope);
 export const decideScope = (id: string, decision: 'approve' | 'reject' | 'revoke') =>
   send<Scope>(`/scopes/${encodeURIComponent(id)}/${decision}`, {});
+
+export const fetchRuns = (signal: AbortSignal) => request<{ runner_online: boolean; runs: TestRun[] }>('/runs', { signal });
+export const requestRun = (scope_id: string) => send<TestRun>('/runs', { scope_id });
+export const cancelRun = (id: string) => send<TestRun>(`/runs/${encodeURIComponent(id)}/cancel`, {});
 
 export async function fetchHealth(signal: AbortSignal): Promise<void> {
   const data = await request<{ ok: true }>('/health', { signal });

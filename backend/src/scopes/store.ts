@@ -4,7 +4,7 @@ import { audit, transaction } from '../audit.ts'
 
 export type Decision = 'approve' | 'reject' | 'revoke'
 
-const scopesQuery = `SELECT s.id,s.target_version_id,t.name AS target_name,v.version_label,v.environment,s.base_url,
+const scopesQuery = `SELECT s.id,s.target_version_id,t.id AS target_id,t.name AS target_name,v.version_label,v.environment,s.base_url,
   s.purpose,s.routes,s.accounts,s.max_requests,s.valid_from,s.expires_at,s.requested_at,s.decided_at,s.decision_note,s.revoked_at,
   s.requested_by,r.display_name AS requested_by_name,d.display_name AS decided_by_name,k.display_name AS revoked_by_name,
   CASE WHEN s.status IN ('PENDING','APPROVED') AND s.expires_at<=now() THEN 'EXPIRED'

@@ -1,8 +1,48 @@
 import { createHash } from 'node:crypto'
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import type { z } from 'zod'
+import type { ReportCheck } from '../../../shared/report.ts'
 import { audit } from '../audit.ts'
 import { fingerprint, guidance, type reportSchema } from './schema.ts'
+
+// Stores the checks of one run together with their endpoints, cases and evidence.
+export async function saveChecks(db: PoolClient, run: { id: string; target_version_id: string; input_source_id: string },
+  checks: ReportCheck[], description: string) {
+  const findings = checks.map(item => {
+    const [title, remediation] = guidance[item.category]
+    const expected = item.evidence ? `${title}: ${item.evidence.expected}` : title
+    const actual = item.evidence?.observed ?? item.result
+    const summary = [item.status_code && `HTTP ${item.status_code}`, item.evidence?.observed].filter(Boolean).join(' · ')
+    return { ...item, fingerprint: fingerprint(item), title, expected, actual, remediation, summary, actor: item.evidence?.actor ?? 'SYSTEM' }
+  })
+  await db.query(`WITH incoming AS (
+      SELECT * FROM jsonb_to_recordset($4::jsonb) AS i(method text, endpoint text, category text, severity text,
+        result text, fingerprint text, title text, expected text, actual text, remediation text,
+        rule_id text, actor text, summary text)
+    ), routes AS (
+      INSERT INTO endpoints(target_version_id,method,path_template)
+      SELECT DISTINCT $1::uuid, method, endpoint FROM incoming ORDER BY method, endpoint
+      ON CONFLICT (target_version_id,method,path_template) DO UPDATE SET path_template=excluded.path_template
+      RETURNING id,method,path_template
+    ), links AS (
+      INSERT INTO input_source_endpoints(input_source_id,endpoint_id,target_version_id)
+      SELECT $2,id,$1 FROM routes
+    ), prepared AS MATERIALIZED (
+      SELECT gen_random_uuid() AS case_id, r.id AS endpoint_id, i.* FROM incoming i
+      JOIN routes r ON (i.method,i.endpoint)=(r.method,r.path_template)
+    ), cases AS (
+      INSERT INTO test_cases(id,scan_run_id,target_version_id,endpoint_id,suite,title,expected_result,status,rule_id)
+      SELECT case_id,$3,$1,endpoint_id,category,title,expected,result,rule_id FROM prepared RETURNING id
+    ), results AS (
+      INSERT INTO findings(scan_run_id,test_case_id,endpoint_id,fingerprint,category,severity,result,title,description,
+                           expected_result,actual_result,remediation)
+      SELECT $3,case_id,endpoint_id,fingerprint,category,severity,result,title,$5,
+             expected,actual,p.remediation FROM prepared p JOIN cases c ON c.id=p.case_id
+      RETURNING id,test_case_id
+    ) INSERT INTO finding_evidence(finding_id,actor,request_sanitized,response_sanitized)
+    SELECT r.id,p.actor,'',p.summary FROM results r JOIN prepared p ON p.case_id=r.test_case_id
+    WHERE p.summary <> ''`, [run.target_version_id,run.input_source_id,run.id,JSON.stringify(findings),description])
+}
 
 export async function importReport(pool: Pool, report: z.infer<typeof reportSchema>, actor: string | null) {
   const db = await pool.connect()
@@ -32,40 +72,7 @@ export async function importReport(pool: Pool, report: z.infer<typeof reportSche
       return existing.report_digest === digest ? { id: existing.id, created: false } : 'conflict'
     }
     const { id } = inserted.rows[0]
-    const findings = report.checks.map(item => {
-      const [title, remediation] = guidance[item.category]
-      const expected = item.evidence ? `${title}: ${item.evidence.expected}` : title
-      const actual = item.evidence?.observed ?? item.result
-      const summary = [item.status_code && `HTTP ${item.status_code}`, item.evidence?.observed].filter(Boolean).join(' · ')
-      return { ...item, fingerprint: fingerprint(item), title, expected, actual, remediation, summary, actor: item.evidence?.actor ?? 'SYSTEM' }
-    })
-    await db.query(`WITH incoming AS (
-        SELECT * FROM jsonb_to_recordset($4::jsonb) AS i(method text, endpoint text, category text, severity text,
-          result text, fingerprint text, title text, expected text, actual text, remediation text,
-          rule_id text, actor text, summary text)
-      ), routes AS (
-        INSERT INTO endpoints(target_version_id,method,path_template)
-        SELECT DISTINCT $1::uuid, method, endpoint FROM incoming ORDER BY method, endpoint
-        ON CONFLICT (target_version_id,method,path_template) DO UPDATE SET path_template=excluded.path_template
-        RETURNING id,method,path_template
-      ), links AS (
-        INSERT INTO input_source_endpoints(input_source_id,endpoint_id,target_version_id)
-        SELECT $2,id,$1 FROM routes
-      ), prepared AS MATERIALIZED (
-        SELECT gen_random_uuid() AS case_id, r.id AS endpoint_id, i.* FROM incoming i
-        JOIN routes r ON (i.method,i.endpoint)=(r.method,r.path_template)
-      ), cases AS (
-        INSERT INTO test_cases(id,scan_run_id,target_version_id,endpoint_id,suite,title,expected_result,status,rule_id)
-        SELECT case_id,$3,$1,endpoint_id,category,title,expected,result,rule_id FROM prepared RETURNING id
-      ), results AS (
-        INSERT INTO findings(scan_run_id,test_case_id,endpoint_id,fingerprint,category,severity,result,title,description,
-                             expected_result,actual_result,remediation)
-        SELECT $3,case_id,endpoint_id,fingerprint,category,severity,result,title,'Imported check outcome',
-               expected,actual,p.remediation FROM prepared p JOIN cases c ON c.id=p.case_id
-        RETURNING id,test_case_id
-      ) INSERT INTO finding_evidence(finding_id,actor,request_sanitized,response_sanitized)
-      SELECT r.id,p.actor,'',p.summary FROM results r JOIN prepared p ON p.case_id=r.test_case_id
-      WHERE p.summary <> ''`, [report.target_version_id,source.id,id,JSON.stringify(findings)])
+    await saveChecks(db, { id, target_version_id: report.target_version_id, input_source_id: source.id }, report.checks, 'Imported check outcome')
     await audit(db, actor, 'report.imported', 'SCAN_RUN', id, { checks: report.checks.length })
     await db.query('COMMIT')
     return { id, created: true }
@@ -87,7 +94,7 @@ export async function listTargets(pool: Pool) {
 type RunRow = {
   id: string; target_id: string; target_name: string; application_type: string; version_label: string;
   source_run_id: string | null; started_at: Date | null; finished_at: Date | null;
-  created_at: Date; total: number; passed: number; failed: number; source: 'imported' | 'seed'
+  created_at: Date; total: number; passed: number; failed: number; source: 'imported' | 'executed' | 'seed'
 }
 type FindingRow = {
   id: string; fingerprint: string; method: string; endpoint: string; category: string; severity: string;
@@ -100,15 +107,16 @@ const runsQuery = `SELECT s.id,t.id AS target_id,t.name AS target_name,t.applica
   s.source_run_id,s.started_at,s.finished_at,
   count(f.id)::int AS total, count(*) FILTER (WHERE f.result='PASS')::int AS passed,
   count(*) FILTER (WHERE f.result='FAIL')::int AS failed,
-  CASE WHEN i.source_type='REPORT' THEN 'imported' ELSE 'seed' END AS source
+  CASE i.source_type WHEN 'REPORT' THEN 'imported' WHEN 'SUITE' THEN 'executed' ELSE 'seed' END AS source
   FROM scan_runs s JOIN target_versions v ON v.id=s.target_version_id JOIN targets t ON t.id=v.target_id
-  JOIN input_sources i ON i.id=s.input_source_id LEFT JOIN findings f ON f.scan_run_id=s.id`
+  JOIN input_sources i ON i.id=s.input_source_id LEFT JOIN findings f ON f.scan_run_id=s.id
+  WHERE s.status='COMPLETED'`
 export async function listRuns(pool: Pool) {
   return (await pool.query<RunRow>(`${runsQuery} GROUP BY s.id,t.id,v.version_label,i.source_type ORDER BY coalesce(s.finished_at,s.created_at) DESC,s.id`)).rows
 }
 
 export async function runDetails(pool: Pool, id: string) {
-  const [run] = (await pool.query<RunRow>(`${runsQuery} WHERE s.id=$1 GROUP BY s.id,t.id,v.version_label,i.source_type`, [id])).rows
+  const [run] = (await pool.query<RunRow>(`${runsQuery} AND s.id=$1 GROUP BY s.id,t.id,v.version_label,i.source_type`, [id])).rows
   if (!run) return null
   const { rows: findings } = await pool.query<FindingRow>(`SELECT f.id,c.rule_id,f.fingerprint,e.method,e.path_template AS endpoint,
     f.category,f.severity,f.result,f.title,f.description,f.expected_result,f.actual_result,f.remediation,

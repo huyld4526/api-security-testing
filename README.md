@@ -9,6 +9,9 @@ flowchart LR
   T --> P[pytest<br/>targets/mobile-demo/tests]
   E -. chưa nối .-> R[Báo cáo chuẩn hóa<br/>shared/report.ts]
   P -- chuyển đổi thủ công --> R
+  F -- lượt chạy trong phạm vi được duyệt --> Q[runner]
+  Q -- qua cổng phạm vi --> T
+  Q -- kết luận từ phản hồi --> D
   R -- nhập thủ công --> A[backend]
   F[frontend] --> A
   A --> D[(PostgreSQL)]
@@ -20,8 +23,8 @@ Nét đứt là phần **chưa triển khai**: kết quả của `engine` dùng 
 | Đường dẫn | Vai trò |
 | --- | --- |
 | `frontend/` | Portal React/Vite: `pages/`, `components/`, `lib/` (client API, ngôn ngữ), `styles/` |
-| `backend/` | API TypeScript: `src/reports/` (nhập và đọc báo cáo), `src/kiwi/` (XML-RPC và đồng bộ), `src/auth/`, `src/users/`, `src/scopes/` (đăng nhập, tài khoản, phạm vi quét) |
-| `shared/` | Hợp đồng báo cáo, vai trò và phạm vi quét dùng chung cho Portal và API |
+| `backend/` | API TypeScript: `src/reports/` (nhập và đọc báo cáo), `src/kiwi/` (XML-RPC và đồng bộ), `src/auth/`, `src/users/`, `src/scopes/` (đăng nhập, tài khoản, phạm vi quét), `src/runs/` (hàng đợi), `src/runner/` (tiến trình chạy kiểm thử) |
+| `shared/` | Hợp đồng báo cáo, vai trò, phạm vi quét và danh mục bộ kiểm thử dùng chung cho Portal và API |
 | `database/` | Migration, seed và hướng dẫn PostgreSQL |
 | `engine/` | Newman Engine và Scope Gateway. Gói npm độc lập, xem [README](engine/README.md) |
 | `targets/` | Ứng dụng lab để kiểm thử, xem [README](targets/README.md) |
@@ -37,6 +40,7 @@ Nét đứt là phần **chưa triển khai**: kết quả của `engine` dùng 
 | `npm run dev`, `npm run dev:api` | Chạy Portal (`5176`) và API (`8000`) |
 | `npm run build`, `npm run check:api`, `npm run test:api` | Kiểm tra Portal và API |
 | `npm run db:migrate`, `npm run user:set` | Cập nhật schema, tạo hoặc đặt lại tài khoản |
+| `npm run runner:install`, `npm run runner` | Cài pytest vào `.venv` và chạy tiến trình thực thi kiểm thử |
 | `npm run engine:install`, `engine:check`, `engine:test` | Cài đặt, typecheck và kiểm thử cục bộ của engine |
 | `npm run lab:up`, `npm run lab:down` | Bật, tắt Mobile v1/v2 |
 
@@ -74,17 +78,32 @@ API chỉ lắng nghe ở `127.0.0.1:8000`; Vite chuyển tiếp `/api` cùng or
 - Phiên đăng nhập kéo dài 8 giờ. Khóa tài khoản hoặc đặt lại mật khẩu sẽ kết thúc mọi phiên của người đó; đổi vai trò có hiệu lực ngay.
 - Phạm vi quét ghi rõ phiên bản mục tiêu, địa chỉ, endpoint, tài khoản lab, giới hạn request và thời hạn (tối đa 30 ngày). **Người yêu cầu không được tự duyệt**, kể cả ADMIN, nên nhóm cần ít nhất hai tài khoản.
 - Nội dung đã gửi duyệt không sửa được; muốn thay đổi phải tạo yêu cầu mới. Đổi địa chỉ mục tiêu làm phạm vi cũ mất hiệu lực.
-- PostgreSQL từ chối mọi lượt chạy không có phạm vi còn hiệu lực, kể cả khi API có lỗi. Portal hiện **chưa có chức năng khởi chạy kiểm thử**; đây là lớp chặn chuẩn bị cho chức năng đó. Báo cáo nhập từ ngoài không cần phạm vi.
+- PostgreSQL từ chối mọi lượt chạy không có phạm vi còn hiệu lực, kể cả khi API có lỗi. Báo cáo nhập từ ngoài không cần phạm vi.
 - Chỉ ghi tên tài khoản lab. Không nhập mật khẩu hay token của lab vào Portal.
+
+## Chạy kiểm thử từ Portal
+
+Hiện hỗ trợ bộ test Mobile (`targets/mobile-demo/tests`) với hai bản lab v1 và v2. Cần Python 3.12 và Docker.
+
+1. Đặt `MOBILE_V2_JWT_SECRET` trong `.env`, rồi chạy `npm run lab:up` và `npm run runner:install` (một lần).
+2. Mở thêm terminal, chạy `npm run runner`. Mỗi database chỉ có một runner; các lượt chạy lần lượt.
+3. ANALYST vào **Phạm vi quét**, bấm **Điền theo bộ kiểm thử Mobile** rồi gửi duyệt. Một ADMIN khác duyệt.
+4. Vào **Chạy kiểm thử**, chọn phạm vi và bấm chạy. Lượt hoàn tất xuất hiện như một báo cáo, dùng được cho re-test và Kiwi.
+
+- API không gọi tới mục tiêu. Runner gửi mọi request qua một cổng chỉ cho đi method và endpoint đã duyệt, đếm giới hạn request, và kiểm tra lại phạm vi **trước từng request**: thu hồi hoặc hủy là dừng ngay, kết quả dở dang bị bỏ.
+- Runner chỉ kiểm thử địa chỉ `http` trên chính máy này (`127.0.0.1`, `localhost`).
+- **Kết luận lấy từ phản hồi của mục tiêu, không lấy từ trạng thái của pytest.** Trên v1, pytest `passed` nghĩa là lỗi cài sẵn vẫn còn, nên Portal ghi `FAIL`.
+- `PASS` chỉ được ghi khi request hợp lệ đối chứng cũng thành công. Mục tiêu hỏng hoặc runner dùng sai khóa JWT cho ra `ERROR`. Test cần endpoint hay tài khoản ngoài phạm vi được ghi `SKIPPED`.
+- Các test dùng chung lab đang chạy và để lại dữ liệu trong bộ nhớ của nó; khởi động lại lab để về trạng thái ban đầu.
 
 ## Nhập và re-test
 
-Portal chỉ nhận kết quả kiểm thử đã có, không gọi các target hay cấp lệnh chạy công cụ. Trong màn **Targets & reports**, chọn ứng dụng và phiên bản rồi nhập JSON theo [file minh họa](backend/examples/report.json). Đây là ví dụ hợp đồng, không phải kết quả kiểm thử thật. Các run seed được đánh dấu riêng và không đại diện cho một lần chạy thật.
+Có thể nhập kết quả từ công cụ khác. Trong màn **Targets & reports**, chọn ứng dụng và phiên bản rồi nhập JSON theo [file minh họa](backend/examples/report.json). Đây là ví dụ hợp đồng, không phải kết quả kiểm thử thật. Các run seed được đánh dấu riêng và không đại diện cho một lần chạy thật.
 
 - `GET /api/targets`, `GET /api/scans` và `GET /api/scans/:id`: đọc dữ liệu từ PostgreSQL.
 - `POST /api/reports`: nhận JSON `{ target_version_id, checks }`. Mỗi check gồm `rule_id` ổn định, HTTP `method`, `endpoint` chuẩn hóa (chỉ path template, không query/fragment), `category`, `severity`, `result` và `status_code` tùy chọn. Tối đa 1.000 check. Không gửi request/response gốc, token, cookie, credentials hay dữ liệu người dùng.
 - `run` tùy chọn gồm `source_run_id` (mã duy nhất trong từng phiên bản, nên kèm tên nguồn, ví dụ `newman:build-42`), `started_at` và `finished_at` theo ISO 8601 kèm múi giờ. Lần đầu trả 201, gửi lại cùng báo cáo theo đúng thứ tự trả 200 với cùng ID. Đổi nội dung mà dùng lại mã trả 409. Thiếu `run` thì mỗi lần nhập tạo báo cáo mới và không ghi thời gian chạy giả.
-- Mỗi ca có thể thêm `evidence` gồm `actor` (`SYSTEM`, `USER_A`, `USER_B`), `expected` và `observed` là mã trong [danh mục dùng chung](shared/report.ts), không phải văn bản tự do. Xem ví dụ trong màn nhập. Các nhóm mới: `INPUT_VALIDATION`, `ERROR_HANDLING`, `TLS`, `CORS`, `LOGGING`. Việc nhận kết quả không có nghĩa đã chạy những kiểm thử đó.
+- Mỗi ca có thể thêm `evidence` gồm `actor` (`SYSTEM`, `USER_A`, `USER_B`), `expected` và `observed` là mã trong [danh mục dùng chung](shared/report.ts), không phải văn bản tự do. Xem ví dụ trong màn nhập. Ngoài các nhóm OWASP còn có `INPUT_VALIDATION`, `ERROR_HANDLING`, `TLS`, `CORS`, `LOGGING`. Việc nhận kết quả không có nghĩa đã chạy những kiểm thử đó.
 - Giữ nguyên `rule_id`, method, template và category giữa các phiên bản để so sánh đúng. `ERROR`, `SKIPPED` và check thiếu một phía không được tính là đã sửa.
 - `GET /api/kiwi/:id`, `POST /api/kiwi/:id/push`, `POST /api/kiwi/:id/pull`: trạng thái, gửi kết quả và đọc lại trạng thái thực thi trên Kiwi. Mọi thao tác ghi dùng `Content-Type: application/json`, cần phiên đăng nhập và phải đến từ chính Portal.
 

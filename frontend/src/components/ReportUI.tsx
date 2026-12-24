@@ -86,7 +86,7 @@ export function SeverityBadge({ severity }: { severity: Severity }) {
 
 export function SourceBadge({ source }: Pick<ReportSummary, 'source'>) {
   const { t } = useLanguage();
-  return <span className="flow-tag">{source === 'seed' ? t('Seed data', 'Dữ liệu khởi tạo') : t('Imported', 'Đã nhập')}</span>;
+  return <span className="flow-tag">{{ seed: t('Seed data', 'Dữ liệu khởi tạo'), imported: t('Imported', 'Đã nhập'), executed: t('Portal run', 'Portal chạy') }[source]}</span>;
 }
 
 export function RequestError({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
@@ -127,7 +127,7 @@ export function ReportPicker({ label, reports, selectedId, onSelect, disabled }:
 export function SelectedReport({ state, reload, selectedId, onSelect, children }: ReportSelection & { children: (report: ReportSummary) => ReactNode }) {
   const { t } = useLanguage();
   return <ResourceView state={state} reload={reload}>{reports => {
-    if (!reports.length) return <EmptyState>{t('No saved reports. Import a completed report to get started.', 'Chưa có báo cáo đã lưu. Hãy nhập một báo cáo đã hoàn tất để bắt đầu.')}</EmptyState>;
+    if (!reports.length) return <EmptyState>{t('No saved reports. Run the tests or import a completed report to get started.', 'Chưa có báo cáo đã lưu. Hãy chạy kiểm thử hoặc nhập một báo cáo đã hoàn tất để bắt đầu.')}</EmptyState>;
     const selected = reports.find(report => report.id === selectedId);
     return <>
       <section className="flow-card report-section">

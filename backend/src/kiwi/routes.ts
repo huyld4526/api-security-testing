@@ -10,7 +10,7 @@ export function kiwiRoutes(pool: Pool) {
     return async (req, res) => {
       const id = scanId.safeParse(req.params.id)
       if (!id.success) { res.status(400).json({ error: 'Invalid run ID.' }); return }
-      if (!(await pool.query('SELECT 1 FROM scan_runs WHERE id=$1', [id.data])).rowCount) {
+      if (!(await pool.query("SELECT 1 FROM scan_runs WHERE id=$1 AND status='COMPLETED'", [id.data])).rowCount) {
         res.status(404).json({ error: 'Run not found.' }); return
       }
       try {

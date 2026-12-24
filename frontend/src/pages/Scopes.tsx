@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { decideScope, fetchScopes, fetchTargets, maxScopeDays, methods, requestScope, scopeRequestSchema, type Scope } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
 import { useCan, useUser } from '../lib/session';
 import { EmptyState, formatDate, PageHeading, RequestError, ResourceView, useResource } from '../components/ReportUI';
+import { suiteScope } from '../../../shared/suite.ts';
 
 const stateClass: Record<Scope['state'], string> = {
   ACTIVE: 'result-pass', PENDING: 'severity-medium', SCHEDULED: 'severity-low',
@@ -86,6 +87,7 @@ function localTime(offsetHours: number) {
 function ScopeForm({ onRequested }: { onRequested: () => void }) {
   const { t } = useLanguage();
   const targets = useResource(fetchTargets);
+  const form = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
   const [invalid, setInvalid] = useState('');
   const [problem, setProblem] = useState<{ error: unknown } | null>(null);
@@ -129,9 +131,17 @@ function ScopeForm({ onRequested }: { onRequested: () => void }) {
     }
   }
 
+  // Only the parts the suite needs; the target, purpose and dates stay a human decision.
+  function fillFromSuite() {
+    const fields = form.current!.elements as HTMLFormControlsCollection & Record<string, HTMLInputElement>;
+    fields.routes.value = suiteScope.routes.join('\n');
+    fields.accounts.value = suiteScope.accounts.join(', ');
+    fields.max_requests.value = String(suiteScope.max_requests);
+  }
+
   return <details className="flow-card report-section scope-form">
     <summary>{t('Request a scope', 'Yêu cầu phạm vi mới')}</summary>
-    <ResourceView state={targets.state} reload={targets.reload}>{data => <form className="report-stack" onSubmit={submit}>
+    <ResourceView state={targets.state} reload={targets.reload}>{data => <form ref={form} className="report-stack" onSubmit={submit}>
       <label className="report-field"><span className="flow-label">{t('Target version', 'Phiên bản mục tiêu')}</span>
         <select name="version" required defaultValue=""><option value="">{t('Choose a target version', 'Chọn phiên bản mục tiêu')}</option>
           {data.filter(target => target.versions.length).map(target => <optgroup key={target.id} label={target.name}>
@@ -140,7 +150,8 @@ function ScopeForm({ onRequested }: { onRequested: () => void }) {
       <label className="report-field"><span className="flow-label">{t('Purpose', 'Mục đích')}</span><input name="purpose" required minLength={10} maxLength={500} /></label>
       <label className="report-field"><span className="flow-label">{t('Endpoints, one per line', 'Endpoint, mỗi dòng một mục')}</span>
         <textarea name="routes" required rows={4} spellCheck={false} placeholder={'GET /api/users/{user_id}\nGET /api/orders/{order_id}'} /></label>
-      <p className="report-note">{t('Methods', 'Phương thức')}: {methods.join(', ')}</p>
+      <div className="report-actions"><button type="button" className="report-button" onClick={fillFromSuite}>{t('Fill in what the Mobile suite needs', 'Điền theo bộ kiểm thử Mobile')}</button>
+        <span className="report-note">{t('Methods', 'Phương thức')}: {methods.join(', ')}</span></div>
       <label className="report-field"><span className="flow-label">{t('Lab account names, separated by commas (no passwords)', 'Tên tài khoản lab, cách nhau bằng dấu phẩy (không nhập mật khẩu)')}</span>
         <input name="accounts" placeholder="alice, bob" autoComplete="off" /></label>
       <div className="report-grid">

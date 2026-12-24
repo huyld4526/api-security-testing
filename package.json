@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "npm run dev --workspace @n52/frontend --",
     "dev:api": "npm run dev --workspace @n52/backend",
+    "runner": "npm run runner --workspace @n52/backend",
+    "runner:install": "python -m venv .venv && python -m pip --python .venv install -r targets/mobile-demo/requirements-test.txt",
     "check:api": "npm run check --workspace @n52/backend",
     "test:api": "npm test --workspace @n52/backend",
     "build": "npm run build --workspace @n52/frontend",
