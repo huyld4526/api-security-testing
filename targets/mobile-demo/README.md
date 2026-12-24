@@ -34,6 +34,10 @@ Mỗi run ghi file timestamp riêng trong `kpi-evaluation/evidence/` (đổi b�
 
 Generate spec từ ứng dụng FastAPI thực tế: `python scripts/export_openapi.py`. Script tạo OpenAPI JSON cho hai app; server URLs mặc định loopback 8001/8002. Contract tests kiểm tra các path/schema/status chung; v1-only debug route là ngoại lệ được ghi rõ.
 
+## Mục tiêu cho engine Newman
+
+`common/engine_target.py` bọc app gốc để ghi biên nhận `DOCKER_V1` mà [engine](../../engine/docs/TARGET-CONTRACT.md#bằng-chứng-phía-nhận) yêu cầu. Chỉ runner của Portal dùng module này, trong container tạm không có mạng; lab thường vẫn chạy `app.main`. Collection ở `postman/mobile-access.postman_collection.json` ghi hành vi **an toàn** làm kỳ vọng, nên v1 trượt và v2 đạt. Khi thêm hoặc bớt request, sửa cả `shared/suite.ts`.
+
 ## Docker (chưa tự khởi chạy)
 
 `infra/lab/compose.yaml` (chạy `npm run lab:up` từ thư mục gốc) bind v1 tới `127.0.0.1:8001:8000`, v2 tới `127.0.0.1:8002:8000`, trên bridge `cap3-lab-network`. Không xung đột Juice Shop 3000 hoặc crAPI 8888. Trước khi tạo/chạy container, báo cáo cấu hình/port cho người vận hành; không expose v1 ra mạng ngoài.
