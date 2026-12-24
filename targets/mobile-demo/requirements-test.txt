@@ -1,0 +1,4 @@
+# Used by "npm run runner:install" and for running the suite by hand.
+-r backend-v1-vuln/requirements.txt
+httpx==0.28.1
+pytest==8.4.2

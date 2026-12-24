@@ -28,9 +28,9 @@ $env:VERSION = "v2"
 python -m pytest -q tests
 ```
 
-Suite chung dùng `VERSION` chọn variant và mặc định chạy FastAPI TestClient trong process. Có thể đặt `BASE_URL=http://127.0.0.1:8001` hoặc `:8002` để chạy qua HTTP tới service đã được operator khởi chạy. Không có test nào tự khởi tạo container.
+Cài thư viện bằng `python -m pip install -r requirements-test.txt` (hoặc `npm run runner:install` ở thư mục gốc). Suite chung dùng `VERSION` chọn variant và mặc định chạy FastAPI TestClient trong process. Có thể đặt `BASE_URL=http://127.0.0.1:8001` hoặc `:8002` để chạy qua HTTP tới service đã được operator khởi chạy. Không có test nào tự khởi tạo container.
 
-Mỗi run ghi file timestamp riêng trong `kpi-evaluation/evidence/`; body/header fields có password, JWT, signing secret/email được redact trước khi lưu. Mỗi case ghi vulnerability/control ID, endpoint, method, expected/actual result, pass/fail, duration và evidence reference. Evidence được ghi riêng cho v1/v2.
+Mỗi run ghi file timestamp riêng trong `kpi-evaluation/evidence/` (đổi bằng `EVIDENCE_DIR`); body/header fields có password, JWT, signing secret/email được redact trước khi lưu. Mỗi case ghi vulnerability/control ID, endpoint, method, expected/actual result, pass/fail, duration và evidence reference. Evidence được ghi riêng cho v1/v2.
 
 Generate spec từ ứng dụng FastAPI thực tế: `python scripts/export_openapi.py`. Script tạo OpenAPI JSON cho hai app; server URLs mặc định loopback 8001/8002. Contract tests kiểm tra các path/schema/status chung; v1-only debug route là ngoại lệ được ghi rõ.
 

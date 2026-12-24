@@ -84,6 +84,7 @@ class ObservedClient:
                 "endpoint": _safe_url(path),
                 "request_body": redact(json_body) if json_body is not None else None,
                 "response_status": response.status_code,
+                "allow_origin": response.headers.get("access-control-allow-origin"),
                 "response_body": redact(response_body),
             }
         )
@@ -137,14 +138,15 @@ def pytest_sessionfinish(session, exitstatus):
         return
     now = datetime.now(timezone.utc)
     run_id = now.strftime("%Y%m%dT%H%M%SZ") + f"-{VERSION}"
-    evidence_dir = PROJECT_ROOT / "kpi-evaluation" / "evidence"
+    evidence_dir = Path(os.getenv("EVIDENCE_DIR") or PROJECT_ROOT / "kpi-evaluation" / "evidence").resolve()
     evidence_dir.mkdir(parents=True, exist_ok=True)
     evidence_path = evidence_dir / f"mobile-{run_id}.json"
     suffix = 1
     while evidence_path.exists():
         evidence_path = evidence_dir / f"mobile-{run_id}-{suffix}.json"
         suffix += 1
-    relative_ref = evidence_path.relative_to(PROJECT_ROOT).as_posix()
+    inside_repo = evidence_path.is_relative_to(PROJECT_ROOT)
+    relative_ref = evidence_path.relative_to(PROJECT_ROOT).as_posix() if inside_repo else evidence_path.name
     for record in EVIDENCE_RECORDS:
         record["evidence_reference"] = f"{relative_ref}#{record['test_id']}"
     payload = {

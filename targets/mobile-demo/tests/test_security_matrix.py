@@ -62,6 +62,9 @@ def test_broken_authentication_and_jwt_validation(api, version):
     assert weak_registration.status_code == (201 if version == "v1" else 422)
 
     now = int(time.time())
+    # Without this control a wrong JWT_SECRET would look like correct expiry handling.
+    fresh = jwt.encode({"sub": "1", "iat": now, "exp": now + 60}, JWT_SECRET, algorithm="HS256")
+    assert api.request("GET", "/api/users/1", headers=bearer(fresh)).status_code == 200
     expired = jwt.encode({"sub": "1", "iat": now - 7200, "exp": now - 3600}, JWT_SECRET, algorithm="HS256")
     expired_response = api.request("GET", "/api/users/1", headers=bearer(expired))
     assert expired_response.status_code == (200 if version == "v1" else 401)
@@ -114,7 +117,10 @@ def test_mass_assignment(api, version):
 )
 def test_improper_input_validation(api, version):
     weak_user = f"x{uuid.uuid4().hex[:8]}"
-    weak = api.request("POST", "/api/register", json_body={"username": "x", "password": "x"})
+    # Unique, so the suite can run again against a target that keeps its state.
+    weak = api.request(
+        "POST", "/api/register", json_body={"username": f"!{uuid.uuid4().hex[:8]}", "password": "x"}
+    )
     assert weak.status_code == (201 if version == "v1" else 422)
     valid = api.request(
         "POST", "/api/register", json_body={"username": weak_user, "password": "long-lab-password"}
