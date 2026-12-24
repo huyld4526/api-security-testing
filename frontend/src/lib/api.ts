@@ -86,6 +86,7 @@ export type Scope = Omit<ScopeRequest, 'routes'> & {
 
 export type TestRun = {
   id: string;
+  suite: string;
   status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
   error_message: string | null;
   created_at: string;
@@ -138,7 +139,7 @@ export const decideScope = (id: string, decision: 'approve' | 'reject' | 'revoke
   send<Scope>(`/scopes/${encodeURIComponent(id)}/${decision}`, {});
 
 export const fetchRuns = (signal: AbortSignal) => request<{ runner_online: boolean; runs: TestRun[] }>('/runs', { signal });
-export const requestRun = (scope_id: string) => send<TestRun>('/runs', { scope_id });
+export const requestRun = (scope_id: string, suite: string) => send<TestRun>('/runs', { scope_id, suite });
 export const cancelRun = (id: string) => send<TestRun>(`/runs/${encodeURIComponent(id)}/cancel`, {});
 
 export async function fetchHealth(signal: AbortSignal): Promise<void> {

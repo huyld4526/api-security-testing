@@ -16,6 +16,7 @@
     "db:migrate": "node --env-file-if-exists=.env database/migrate.mjs",
     "user:set": "npm run user:set --workspace @n52/backend --",
     "engine:install": "npm ci --prefix engine --ignore-scripts",
+    "engine:setup": "npm run engine:install && npm run build --prefix engine && npm run docker:build --prefix engine",
     "engine:check": "npm run typecheck --prefix engine",
     "engine:test": "npm test --prefix engine",
     "lab:up": "docker compose --env-file .env -f infra/lab/compose.yaml up -d --build",

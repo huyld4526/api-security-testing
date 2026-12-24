@@ -4,15 +4,17 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, before, test } from 'node:test'
 import pg from 'pg'
-import { mobileSuite, suiteScope } from '../../shared/suite.ts'
+import { readFile } from 'node:fs/promises'
+import { findSuite, suites, suiteScope } from '../../shared/suite.ts'
 import type { Role } from '../../shared/access.ts'
 import { createApp } from '../src/app.ts'
-import { labAddress, openGateway } from '../src/runner/gateway.ts'
+import { labAddress, openGateway, routeMatcher, throughGateway } from '../src/runner/gateway.ts'
 import { judgeSuite } from '../src/runner/judge.ts'
-import { failAbandonedRuns, runNext, type SuiteRunner } from '../src/runner/run.ts'
+import { failAbandonedRuns, runNext, type Evidence } from '../src/runner/run.ts'
 import { createUser } from '../src/users/store.ts'
 
-type Evidence = Parameters<typeof judgeSuite>[0]
+const pytestSuite = findSuite('mobile-security-matrix')!
+const newmanSuite = findSuite('mobile-newman-access')!
 const call = (method: string, endpoint: string, response_status: number, response_body: unknown = {}, allow_origin: string | null = null) =>
   ({ method, endpoint, response_status, response_body, allow_origin })
 const evidence = (tests: Record<string, ReturnType<typeof call>[]>): Evidence =>
@@ -38,8 +40,8 @@ function lab(vulnerable: boolean) {
     test_cors_preflight_for_login_contract: [call('OPTIONS', '/api/login', 200, null, 'http://localhost:5173')],
   }
 }
-const outcome = (tests: Record<string, ReturnType<typeof call>[]>, executed: { name: string }[] = [...mobileSuite.tests]) =>
-  judgeSuite(evidence(tests), executed).map(check => check.result)
+const outcome = (tests: Record<string, ReturnType<typeof call>[]>, executed: { name: string }[] = [...pytestSuite.tests]) =>
+  judgeSuite(pytestSuite, evidence(tests), executed).map(check => check.result)
 const cors = ['PASS', 'PASS']
 
 test('verdicts follow what the target answered, not whether pytest passed', () => {
@@ -62,6 +64,30 @@ test('a target that is broken or misconfigured never passes', () => {
   assert.deepEqual(one('test_mass_assignment', [call('PATCH', '/api/users/2', 500), call('GET', '/api/users/2', 200, { role: 'user' })]), ['ERROR'])
   assert.deepEqual(one('test_improper_input_validation', [call('POST', '/api/register', 409)]), ['ERROR', 'ERROR'])
   assert.deepEqual(one('test_cors_allows_only_the_local_client_origins', [call('GET', '/health', 200, {}, '*')]), ['FAIL'])
+})
+
+test('Newman runs reach the same verdicts from status codes alone', () => {
+  const answers = (denied: number, rejected: number, debug: number) => evidence({
+    'object-access': [call('GET', '/api/users/1', 200, null), call('GET', '/api/users/2', denied, null), call('GET', '/api/orders/1001', 200, null), call('GET', '/api/orders/1002', denied, null)],
+    'function-access': [call('GET', '/api/users/1', 200, null), call('GET', '/api/admin/users', denied, null)],
+    'input-validation': [call('POST', '/api/register', rejected, null), call('POST', '/api/register', 201, null), call('PATCH', '/api/users/1', rejected, null), call('PATCH', '/api/users/1', 200, null)],
+    'debug-configuration': [call('GET', '/debug/config', debug, null)],
+  })
+  const outcomes = (tests: Evidence) => judgeSuite(newmanSuite, tests, [...newmanSuite.tests]).map(check => check.result)
+  assert.deepEqual(outcomes(answers(200, 200, 200)), Array(6).fill('FAIL'))
+  assert.deepEqual(outcomes(answers(403, 422, 404)), Array(6).fill('PASS'))
+  // An expired session is refused everywhere, which says nothing about access control.
+  assert.deepEqual(outcomes(answers(401, 422, 404)).slice(0, 3), Array(3).fill('ERROR'))
+})
+
+test('the Postman collection stays inside what the Portal shows and approves', async () => {
+  const { item } = JSON.parse(await readFile(new URL('../../targets/mobile-demo/postman/mobile-access.postman_collection.json', import.meta.url), 'utf8'))
+  assert.deepEqual(item.map((folder: { name: string }) => folder.name), newmanSuite.tests.map(suite => suite.name))
+  for (const [index, suite] of newmanSuite.tests.entries()) {
+    const inScope = routeMatcher(suite.routes)
+    assert.equal(item[index].item.length, suite.requests)
+    for (const { request } of item[index].item) assert.ok(inScope(request.method, request.url.replace('{{url}}', '')), request.url)
+  }
 })
 
 async function listen(handler: Parameters<typeof createServer>[1]) {
@@ -143,27 +169,28 @@ async function scope(analyst: Account, admin: Account, change = {}) {
   assert.equal((await admin.send(`/scopes/${id}/approve`, {})).status, 200)
   return id
 }
-const queue = async (who: Account, scope_id: string) => {
-  const response = await who.send('/runs', { scope_id })
+const queue = async (who: Account, scope_id: string, suite = pytestSuite.id) => {
+  const response = await who.send('/runs', { scope_id, suite })
   assert.equal(response.status, 201)
   return (await response.json() as { id: string }).id
 }
 const state = async (id: string) => (await pool.query(`SELECT status,error_message,
   (SELECT count(*)::int FROM findings WHERE scan_run_id=$1) AS findings FROM scan_runs WHERE id=$1`, [id])).rows[0]
 const signal = new AbortController().signal
-const suite = (vulnerable: boolean, during = async () => {}): SuiteRunner => async ({ url, tests }) => {
+const suite = (vulnerable: boolean, during = async () => {}) => throughGateway(async ({ url, tests }) => {
   assert.equal((await fetch(`${url}/health`)).status, 200)
   await during()
   const answers = lab(vulnerable)
   return evidence(Object.fromEntries(tests.map(({ name }) => [name, answers[name as keyof typeof answers]])))
-}
+})
 
 test('a queued run is executed inside its scope and becomes a report', options, async () => {
   const [viewer, analyst, admin] = [await account('VIEWER'), await account('ANALYST'), await account('ADMIN')]
   const scopeId = await scope(analyst, admin)
-  assert.equal((await viewer.send('/runs', { scope_id: scopeId })).status, 403)
+  assert.equal((await viewer.send('/runs', { scope_id: scopeId, suite: pytestSuite.id })).status, 403)
   const id = await queue(analyst, scopeId)
-  assert.equal((await analyst.send('/runs', { scope_id: scopeId })).status, 409)
+  assert.equal((await analyst.send('/runs', { scope_id: scopeId, suite: newmanSuite.id })).status, 409, 'one run per target version')
+  assert.equal((await analyst.send('/runs', { scope_id: scopeId, suite: 'unknown' })).status, 400)
   assert.equal((await analyst.send(`/scans/${id}`)).status, 404, 'an unfinished run is not a report')
   assert.equal(await runNext(pool, suite(true), signal), id)
   const report = await (await viewer.send(`/scans/${id}`)).json() as { source: string; total: number; failed: number; findings: { rule_id: string; result: string }[] }
@@ -183,12 +210,13 @@ test('a queued run is executed inside its scope and becomes a report', options, 
 
 test('unsuitable scopes are refused before anything is queued', options, async () => {
   const [analyst, admin] = [await account('ANALYST'), await account('ADMIN')]
-  const status = async (scope_id: string) => (await analyst.send('/runs', { scope_id })).status
+  const status = async (scope_id: string, suite = pytestSuite.id) => (await analyst.send('/runs', { scope_id, suite })).status
   assert.equal(await status(await scope(analyst, admin, { routes: [{ method: 'GET', path: '/other' }] })), 422)
   assert.equal(await status(await scope(analyst, admin, { max_requests: suiteScope.max_requests - 1 })), 422)
   assert.equal(await status(await scope(analyst, admin, { target_version_id: '20000000-0000-0000-0000-000000000001' })), 422)
   assert.equal(await status(v1), 404)
   assert.equal(await status('x'), 400)
+  for (const { id } of suites) assert.equal(await status(await scope(analyst, admin, { max_requests: 1 }), id), 422, id)
   const revoked = await scope(analyst, admin)
   await admin.send(`/scopes/${revoked}/revoke`, {})
   assert.equal(await status(revoked), 409)
@@ -212,15 +240,15 @@ test('revoking, cancelling or losing the target never leaves a report', options,
   const lasting = await scope(analyst, admin)
   const cancelled = await queue(analyst, lasting)
   assert.equal((await other.send(`/runs/${cancelled}/cancel`, {})).status, 403)
-  await runNext(pool, async input => {
+  await runNext(pool, throughGateway(async input => {
     assert.equal((await analyst.send(`/runs/${cancelled}/cancel`, {})).status, 200)
     await assert.rejects(fetch(`${input.url}/health`), TypeError)
     return evidence(lab(false))
-  }, signal)
+  }), signal)
   assert.deepEqual(await state(cancelled), { status: 'CANCELLED', error_message: null, findings: 0 })
 
   const silent = await queue(analyst, lasting)
-  await runNext(pool, async () => evidence({}), signal)
+  await runNext(pool, throughGateway(async () => evidence({})), signal)
   assert.match((await state(silent)).error_message, /did not answer/)
 
   const crashed = await queue(analyst, lasting)

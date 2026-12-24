@@ -22,7 +22,7 @@ const preflight: Route = { method: 'OPTIONS', path: '/api/login' }
 // The tests of targets/mobile-demo/tests/test_security_matrix.py that talk to a running target.
 // Rule names follow the IDs in kpi-evaluation/ground-truth. Changing a rule, route or
 // category changes the fingerprint and breaks comparison with earlier runs.
-const tests = [
+const pytestTests = [
   { name: 'test_bola_profile_and_order_access', routes: [login, profile, order], accounts: ['alice'], requests: 5, checks: [
     { id: 'bola-profile', rule: 'mob-bola-001', ...profile, category: 'API1_BOLA', severity: 'HIGH' },
     { id: 'bola-order', rule: 'mob-bola-001', ...order, category: 'API1_BOLA', severity: 'HIGH' }] },
@@ -45,27 +45,49 @@ const tests = [
     { id: 'cors-preflight', rule: 'ctrl-cors-preflight', ...preflight, category: 'CORS', severity: 'LOW' }] },
 ] as const satisfies SuiteTest[]
 
-export type CheckId = typeof tests[number]['checks'][number]['id']
-export const mobileSuite = {
-  id: 'mobile-security-matrix',
-  // The Mobile Backend target from database/seed.sql.
-  target_id: '10000000-0000-0000-0000-000000000003',
-  versions: ['v1', 'v2'],
-  tests: tests as readonly SuiteTest<Omit<Check, 'id'> & { id: CheckId }>[],
+// The folders of targets/mobile-demo/postman/mobile-access.postman_collection.json. One session
+// means one signed-in account here, so the checks that need bob or an administrator stay in pytest.
+const newmanTests = [
+  { name: 'object-access', routes: [profile, order], accounts: ['alice'], requests: 4, checks: [
+    { id: 'bola-profile', rule: 'mob-bola-001', ...profile, category: 'API1_BOLA', severity: 'HIGH' },
+    { id: 'bola-order', rule: 'mob-bola-001', ...order, category: 'API1_BOLA', severity: 'HIGH' }] },
+  { name: 'function-access', routes: [profile, adminUsers], accounts: ['alice'], requests: 2, checks: [
+    { id: 'bfla-session', rule: 'mob-bfla-001', ...adminUsers, category: 'API5_BFLA', severity: 'HIGH' }] },
+  { name: 'input-validation', routes: [register, updateProfile], accounts: ['alice'], requests: 4, checks: [
+    { id: 'input-register', rule: 'mob-input-001', ...register, category: 'INPUT_VALIDATION', severity: 'MEDIUM' },
+    { id: 'input-email', rule: 'mob-input-001', ...updateProfile, category: 'INPUT_VALIDATION', severity: 'MEDIUM' }] },
+  { name: 'debug-configuration', routes: [debug], accounts: [], requests: 1, checks: [
+    { id: 'debug-config', rule: 'mob-debug-001', ...debug, category: 'API8_MISCONFIGURATION', severity: 'HIGH' }] },
+] as const satisfies SuiteTest[]
+
+export type CheckId = (typeof pytestTests | typeof newmanTests)[number]['checks'][number]['id']
+export type Suite = {
+  id: string; tool: 'pytest' | 'newman'; target_id: string; versions: string[]
+  tests: readonly SuiteTest<Omit<Check, 'id'> & { id: CheckId }>[]
 }
+// The Mobile Backend target from database/seed.sql.
+const mobile = { target_id: '10000000-0000-0000-0000-000000000003', versions: ['v1', 'v2'] }
+export const suites: readonly Suite[] = [
+  { id: 'mobile-security-matrix', tool: 'pytest', ...mobile, tests: pytestTests },
+  { id: 'mobile-newman-access', tool: 'newman', ...mobile, tests: newmanTests },
+]
+export const findSuite = (id: string | null) => suites.find(suite => suite.id === id)
+export const suitesFor = (scope: { target_id: string; version_label: string }) =>
+  suites.filter(suite => suite.target_id === scope.target_id && suite.versions.includes(scope.version_label))
 
 const routeKey = ({ method, path }: { method: string; path: string }) => `${method} ${path.replace(/\{[^}]+\}/g, '{}')}`
 
-export function coveredTests(scope: { routes: { method: string; path: string }[]; accounts: string[] }) {
+export function coveredTests(suite: Suite, scope: { routes: { method: string; path: string }[]; accounts: string[] }) {
   const allowed = new Set(scope.routes.map(routeKey))
-  return mobileSuite.tests.filter(test =>
+  return suite.tests.filter(test =>
     test.routes.every(route => allowed.has(routeKey(route))) && test.accounts.every(name => scope.accounts.includes(name)))
 }
 export const requestsNeeded = (tests: readonly { requests: number }[]) => tests.reduce((sum, test) => sum + test.requests, 0)
 
-// What a scope must contain to run the whole suite.
+// What a scope must contain to run every Mobile suite completely.
+const allTests = suites.flatMap(suite => suite.tests)
 export const suiteScope = {
-  routes: [...new Set(mobileSuite.tests.flatMap(test => test.routes.map(route => `${route.method} ${route.path}`)))],
-  accounts: [...new Set(mobileSuite.tests.flatMap(test => test.accounts))],
-  max_requests: requestsNeeded(tests),
+  routes: [...new Set(allTests.flatMap(test => test.routes.map(route => `${route.method} ${route.path}`)))],
+  accounts: [...new Set(allTests.flatMap(test => test.accounts))],
+  max_requests: Math.max(...suites.map(suite => requestsNeeded(suite.tests))),
 }

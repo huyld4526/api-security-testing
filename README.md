@@ -5,12 +5,14 @@ Automated API Security Testing System for Mobile Applications – VNPT Enterpris
 
 ```mermaid
 flowchart LR
-  T[targets<br/>Mobile v1 và v2, crAPI, Juice Shop] --> E[engine<br/>Newman và Scope Gateway]
+  T[targets<br/>Mobile v1 và v2, crAPI, Juice Shop]
   T --> P[pytest<br/>targets/mobile-demo/tests]
-  E -. chưa nối .-> R[Báo cáo chuẩn hóa<br/>shared/report.ts]
+  R[Báo cáo chuẩn hóa<br/>shared/report.ts]
   P -- chuyển đổi thủ công --> R
   F -- lượt chạy trong phạm vi được duyệt --> Q[runner]
-  Q -- qua cổng phạm vi --> T
+  Q -- pytest qua cổng phạm vi --> T
+  Q -- REST v2 --> E[engine<br/>Newman và Scope Gateway]
+  E -- bản sao Mobile không có mạng --> T
   Q -- kết luận từ phản hồi --> D
   R -- nhập thủ công --> A[backend]
   F[frontend] --> A
@@ -18,7 +20,7 @@ flowchart LR
   A <--> K[Kiwi TCMS]
 ```
 
-Nét đứt là phần **chưa triển khai**: kết quả của `engine` dùng định dạng riêng, chưa nhập thẳng được vào Portal.
+Collection crAPI trong `postman/` và mục tiêu crAPI, Juice Shop chưa chạy được từ Portal.
 
 | Đường dẫn | Vai trò |
 | --- | --- |
@@ -41,7 +43,8 @@ Nét đứt là phần **chưa triển khai**: kết quả của `engine` dùng 
 | `npm run build`, `npm run check:api`, `npm run test:api` | Kiểm tra Portal và API |
 | `npm run db:migrate`, `npm run user:set` | Cập nhật schema, tạo hoặc đặt lại tài khoản |
 | `npm run runner:install`, `npm run runner` | Cài pytest vào `.venv` và chạy tiến trình thực thi kiểm thử |
-| `npm run engine:install`, `engine:check`, `engine:test` | Cài đặt, typecheck và kiểm thử cục bộ của engine |
+| `npm run engine:setup` | Cài, build engine và Docker image của nó để chạy Newman từ Portal |
+| `npm run engine:check`, `engine:test` | Typecheck và kiểm thử cục bộ của engine |
 | `npm run lab:up`, `npm run lab:down` | Bật, tắt Mobile v1/v2 |
 
 ## Chạy Portal local
@@ -83,18 +86,26 @@ API chỉ lắng nghe ở `127.0.0.1:8000`; Vite chuyển tiếp `/api` cùng or
 
 ## Chạy kiểm thử từ Portal
 
-Hiện hỗ trợ bộ test Mobile (`targets/mobile-demo/tests`) với hai bản lab v1 và v2. Cần Python 3.12 và Docker.
+Hiện có hai bộ kiểm thử cho Mobile v1 và v2:
 
-1. Đặt `MOBILE_V2_JWT_SECRET` trong `.env`, rồi chạy `npm run lab:up` và `npm run runner:install` (một lần).
+| Bộ | Chạy ở đâu | Phạm vi |
+| --- | --- | --- |
+| **pytest** (`targets/mobile-demo/tests`) | Lab đang chạy ở `127.0.0.1:8001`, `8002` | 11 mục, cần alice, bob và admin; vài giây |
+| **Newman** (`targets/mobile-demo/postman`, qua `engine/`) | Bản sao tạm của cùng image, không có mạng, xóa sau khi chạy | 6 mục, chỉ dùng alice; khoảng 1 phút |
+
+Hai bộ dùng chung mã luật, nên cùng một mục kiểm tra so sánh được giữa hai công cụ. Cần Python 3.12 và Docker.
+
+1. Đặt `MOBILE_V2_JWT_SECRET` trong `.env`, rồi chạy `npm run lab:up` và `npm run runner:install` (một lần). Muốn dùng Newman thì chạy thêm `npm run engine:setup`.
 2. Mở thêm terminal, chạy `npm run runner`. Mỗi database chỉ có một runner; các lượt chạy lần lượt.
 3. ANALYST vào **Phạm vi quét**, bấm **Điền theo bộ kiểm thử Mobile** rồi gửi duyệt. Một ADMIN khác duyệt.
-4. Vào **Chạy kiểm thử**, chọn phạm vi và bấm chạy. Lượt hoàn tất xuất hiện như một báo cáo, dùng được cho re-test và Kiwi.
+4. Vào **Chạy kiểm thử**, chọn phạm vi, bộ kiểm thử và bấm chạy. Lượt hoàn tất xuất hiện như một báo cáo, dùng được cho re-test và Kiwi.
 
-- API không gọi tới mục tiêu. Runner gửi mọi request qua một cổng chỉ cho đi method và endpoint đã duyệt, đếm giới hạn request, và kiểm tra lại phạm vi **trước từng request**: thu hồi hoặc hủy là dừng ngay, kết quả dở dang bị bỏ.
-- Runner chỉ kiểm thử địa chỉ `http` trên chính máy này (`127.0.0.1`, `localhost`).
+- API không gọi tới mục tiêu. Với pytest, runner gửi mọi request qua một cổng chỉ cho đi method và endpoint đã duyệt, đếm giới hạn request, và kiểm tra lại phạm vi **trước từng request**: thu hồi hoặc hủy là dừng ngay, kết quả dở dang bị bỏ.
+- Với Newman, runner cấp cho engine bản duyệt lập từ phạm vi trong Portal và rút lại khi phạm vi bị thu hồi. Engine đọc lại bản duyệt trước từng request. Kết quả chỉ được lưu khi engine báo `COMPLETED` và `MATCH`, tức là chính mục tiêu đã ghi nhận đúng các request đó.
+- pytest chỉ kiểm thử địa chỉ `http` trên chính máy này (`127.0.0.1`, `localhost`).
 - **Kết luận lấy từ phản hồi của mục tiêu, không lấy từ trạng thái của pytest.** Trên v1, pytest `passed` nghĩa là lỗi cài sẵn vẫn còn, nên Portal ghi `FAIL`.
 - `PASS` chỉ được ghi khi request hợp lệ đối chứng cũng thành công. Mục tiêu hỏng hoặc runner dùng sai khóa JWT cho ra `ERROR`. Test cần endpoint hay tài khoản ngoài phạm vi được ghi `SKIPPED`.
-- Các test dùng chung lab đang chạy và để lại dữ liệu trong bộ nhớ của nó; khởi động lại lab để về trạng thái ban đầu.
+- pytest dùng chung lab đang chạy và để lại dữ liệu trong bộ nhớ của nó; khởi động lại lab để về trạng thái ban đầu.
 
 ## Nhập và re-test
 

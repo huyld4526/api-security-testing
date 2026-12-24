@@ -4,8 +4,9 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { Tool } from './gateway.ts'
 import { evidenceSchema } from './judge.ts'
-import { RunError, type SuiteRunner } from './run.ts'
+import { RunError } from './run.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const suiteDirectory = join(root, 'targets/mobile-demo')
@@ -19,7 +20,7 @@ function signingKey(version: string) {
   return key
 }
 
-export const runPytest: SuiteRunner = async ({ version, url, tests, signal }) => {
+export const runPytest: Tool = async ({ version, url, tests, signal }) => {
   const jwtSecret = signingKey(version)
   const directory = await mkdtemp(join(tmpdir(), 'n52-run-'))
   try {

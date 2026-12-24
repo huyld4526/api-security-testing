@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { mobileSuite, type CheckId } from '../../../shared/suite.ts'
+import type { CheckId, Suite } from '../../../shared/suite.ts'
 import type { observations, ReportCheck } from '../../../shared/report.ts'
 
 // The part of targets/mobile-demo/tests/conftest.py's evidence file that verdicts depend on.
@@ -52,6 +52,9 @@ const judges: Record<CheckId, Judge> = {
     const [user, admin] = find(calls, 'GET', '/api/admin/users')
     return mustDeny(user, [403, 404], ok(admin))
   } },
+  // One session has one account, so the control is that account's own profile.
+  'bfla-session': { actor: 'USER_A', expected: 'DENIED', verdict: calls =>
+    mustDeny(find(calls, 'GET', '/api/admin/users')[0], [403], ok(find(calls, 'GET', '/api/users/1')[0])) },
   'mass-assignment': { actor: 'USER_B', expected: 'DENIED', verdict: calls => {
     const [change] = find(calls, 'PATCH', '/api/users/2')
     const [after] = find(calls, 'GET', '/api/users/2')
@@ -91,9 +94,9 @@ const judges: Record<CheckId, Judge> = {
   } },
 }
 
-export function judgeSuite(evidence: z.infer<typeof evidenceSchema>, executed: { name: string }[]): ReportCheck[] {
+export function judgeSuite(suite: Suite, evidence: z.infer<typeof evidenceSchema>, executed: { name: string }[]): ReportCheck[] {
   const names = new Set(executed.map(test => test.name))
-  return mobileSuite.tests.flatMap(test => {
+  return suite.tests.flatMap(test => {
     const calls = evidence.tests.find(item => item.test_id === test.name)?.actual_result.responses ?? []
     return test.checks.map(({ id, rule, method, path, category, severity }): ReportCheck => {
       const check = { rule_id: rule, method, endpoint: path, category, severity }

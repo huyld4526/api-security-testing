@@ -1,5 +1,5 @@
 import pg, { type Pool } from 'pg'
-import { coveredTests, mobileSuite, requestsNeeded } from '../../../shared/suite.ts'
+import { coveredTests, requestsNeeded, suitesFor } from '../../../shared/suite.ts'
 import { audit, transaction } from '../audit.ts'
 
 // The runner holds this session lock while it is alive, so there is one runner per
@@ -7,7 +7,7 @@ import { audit, transaction } from '../audit.ts'
 export const runnerLock = [52, 1]
 export const isCheckViolation = (error: unknown) => error instanceof pg.DatabaseError && error.code === '23514'
 
-const runsQuery = `SELECT s.id,s.status,s.error_message,s.created_at,s.started_at,s.finished_at,s.requested_by,
+const runsQuery = `SELECT s.id,s.suite,s.status,s.error_message,s.created_at,s.started_at,s.finished_at,s.requested_by,
   u.display_name AS requested_by_name,t.name AS target_name,v.version_label,c.purpose,
   count(f.id)::int AS total,count(*) FILTER (WHERE f.result='PASS')::int AS passed,
   count(*) FILTER (WHERE f.result='FAIL')::int AS failed
@@ -26,7 +26,7 @@ export async function listTestRuns(pool: Pool) {
   return { runner_online: runner.online, runs }
 }
 
-export async function requestRun(pool: Pool, actor: string, scopeId: string) {
+export async function requestRun(pool: Pool, actor: string, scopeId: string, suiteId: string) {
   try {
     const outcome = await transaction(pool, async db => {
       const [scope] = (await db.query<{ target_version_id: string; target_id: string; version_label: string;
@@ -34,14 +34,15 @@ export async function requestRun(pool: Pool, actor: string, scopeId: string) {
         v.target_id,v.version_label,s.routes,s.accounts,s.max_requests
         FROM scan_scopes s JOIN target_versions v ON v.id=s.target_version_id WHERE s.id=$1`, [scopeId])).rows
       if (!scope) return 'missing'
-      if (scope.target_id !== mobileSuite.target_id || !mobileSuite.versions.includes(scope.version_label)) return 'unsupported'
-      const tests = coveredTests(scope)
+      const suite = suitesFor(scope).find(item => item.id === suiteId)
+      if (!suite) return 'unsupported'
+      const tests = coveredTests(suite, scope)
       if (!tests.length) return 'uncovered'
       if (requestsNeeded(tests) > scope.max_requests) return 'limit'
       const [source] = (await db.query<{ id: string }>(`INSERT INTO input_sources (target_version_id,input_format,source_type)
         VALUES ($1,'TEST_SUITE','SUITE') RETURNING id`, [scope.target_version_id])).rows
       const [run] = (await db.query<{ id: string }>(`INSERT INTO scan_runs (target_version_id,input_source_id,scope_id,suite,requested_by)
-        VALUES ($1,$2,$3,$4,$5) RETURNING id`, [scope.target_version_id, source.id, scopeId, mobileSuite.id, actor])).rows
+        VALUES ($1,$2,$3,$4,$5) RETURNING id`, [scope.target_version_id, source.id, scopeId, suite.id, actor])).rows
       await audit(db, actor, 'run.requested', 'SCAN_RUN', run.id)
       return run
     })

@@ -2,21 +2,22 @@ import { Router } from 'express'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import { hasRole } from '../../../shared/access.ts'
+import { suites } from '../../../shared/suite.ts'
 import { currentUser, requireRole } from '../auth/session.ts'
 import { cancelRun, listTestRuns, requestRun } from './store.ts'
 
-const requestSchema = z.strictObject({ scope_id: z.guid() })
+const requestSchema = z.strictObject({ scope_id: z.guid(), suite: z.enum(suites.map(suite => suite.id)) })
 
 export function runRoutes(pool: Pool) {
   const router = Router()
   router.get('/', async (_req, res) => { res.json(await listTestRuns(pool)) })
   router.post('/', requireRole('ANALYST'), async (req, res) => {
     const input = requestSchema.safeParse(req.body)
-    if (!input.success) return res.status(400).json({ error: 'Choose an approved scope.' })
-    const run = await requestRun(pool, currentUser(res).id, input.data.scope_id)
+    if (!input.success) return res.status(400).json({ error: 'Choose an approved scope and a test suite.' })
+    const run = await requestRun(pool, currentUser(res).id, input.data.scope_id, input.data.suite)
     switch (run) {
       case 'missing': return res.status(404).json({ error: 'Scope not found.' })
-      case 'unsupported': return res.status(422).json({ error: 'There is no test suite for this target version.' })
+      case 'unsupported': return res.status(422).json({ error: 'This test suite does not fit the target version.' })
       case 'uncovered': return res.status(422).json({ error: 'The scope does not cover any test of the suite.' })
       case 'limit': return res.status(422).json({ error: 'The request limit of the scope is lower than the tests need.' })
       case 'inactive': return res.status(409).json({ error: 'The scope is not approved, has expired or was revoked.' })

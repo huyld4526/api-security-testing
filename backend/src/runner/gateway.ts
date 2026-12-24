@@ -1,10 +1,12 @@
 import { once } from 'node:events'
 import { createServer, request, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { RunError, type Evidence, type SuiteRunner } from './run.ts'
 
+type Route = { method: string; path: string }
 type Options = {
   target: URL
-  routes: { method: string; path: string }[]
+  routes: Route[]
   maxRequests: number
   // Asked before every request, so revoking the scope or cancelling the run stops traffic at once.
   allowed: () => Promise<boolean>
@@ -16,20 +18,23 @@ export function labAddress(base: string) {
   return url.pathname === '/' && !url.search && !url.username && !url.password ? url : null
 }
 
-// Sits between the test tool and the target. A refused request gets no response at all:
-// an HTTP error from here could be mistaken for the target denying access.
-export async function openGateway({ target, routes, maxRequests, allowed }: Options) {
+export function routeMatcher(routes: Route[]) {
   const patterns = routes.map(({ method, path }) => ({ method, segments: path.split('/') }))
-  const stats = { answered: 0, limited: false }
-  let sent = 0
-
-  function inScope(method: string, path: string) {
+  return (method: string, path: string) => {
     if (!/^(?:\/[A-Za-z0-9._~-]*)+$/.test(path)) return false
     const segments = path.split('/')
     if (segments.some(part => part === '.' || part === '..')) return false
     return patterns.some(route => route.method === method && route.segments.length === segments.length &&
       route.segments.every((part, i) => part.startsWith('{') ? segments[i] !== '' : part === segments[i]))
   }
+}
+
+// Sits between the test tool and the target. A refused request gets no response at all:
+// an HTTP error from here could be mistaken for the target denying access.
+export async function openGateway({ target, routes, maxRequests, allowed }: Options) {
+  const inScope = routeMatcher(routes)
+  const stats = { answered: 0, limited: false }
+  let sent = 0
 
   async function forward(req: IncomingMessage, res: ServerResponse) {
     if (!inScope(req.method!, req.url!)) { req.socket.destroy(); return }
@@ -56,4 +61,19 @@ export async function openGateway({ target, routes, maxRequests, allowed }: Opti
     stats,
     close: async () => { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed },
   }
+}
+
+export type Tool = (input: { version: string; url: string; tests: readonly { name: string }[]; signal: AbortSignal }) => Promise<Evidence>
+
+// For tools that test the running lab: they only learn the gateway's address.
+export const throughGateway = (tool: Tool): SuiteRunner => async ({ run, tests, allowed, signal }) => {
+  const target = labAddress(run.base_url)
+  if (!target) throw new RunError('The runner only tests lab targets on this machine (http://127.0.0.1).')
+  const gateway = await openGateway({ target, routes: run.routes, maxRequests: run.max_requests, allowed })
+  let evidence
+  try { evidence = await tool({ version: run.version_label, url: gateway.url, tests, signal }) }
+  finally { await gateway.close() }
+  if (gateway.stats.limited) throw new RunError('The run reached the request limit of its scope.')
+  if (!gateway.stats.answered && await allowed()) throw new RunError('The target did not answer. Start the lab with "npm run lab:up".')
+  return evidence
 }

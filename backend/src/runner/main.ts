@@ -2,12 +2,15 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import pg from 'pg'
 import { runnerLock } from '../runs/store.ts'
+import { throughGateway } from './gateway.ts'
+import { runNewman } from './newman.ts'
 import { runPytest } from './pytest.ts'
-import { failAbandonedRuns, runNext } from './run.ts'
+import { failAbandonedRuns, runNext, type SuiteRunner } from './run.ts'
 
 const { DATABASE_URL } = process.env
 if (!DATABASE_URL) throw new Error('Set DATABASE_URL in .env; see .env.example.')
 
+const tools: Record<'pytest' | 'newman', SuiteRunner> = { pytest: throughGateway(runPytest), newman: runNewman }
 const stop = new AbortController()
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => stop.abort())
 
@@ -26,7 +29,7 @@ pool.on('error', () => console.error('Idle PostgreSQL connection failed.'))
 await failAbandonedRuns(pool)
 console.log('N5.2 runner is waiting for test runs. Press Ctrl+C to stop.')
 while (!stop.signal.aborted) {
-  const id = await runNext(pool, runPytest, stop.signal)
+  const id = await runNext(pool, input => tools[input.suite.tool](input), stop.signal)
   if (id) {
     const [run] = (await pool.query('SELECT status,error_message FROM scan_runs WHERE id=$1', [id])).rows
     console.log(`${id} ${run.status}${run.error_message ? `: ${run.error_message}` : ''}`)
