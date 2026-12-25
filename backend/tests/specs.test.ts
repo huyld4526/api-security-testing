@@ -21,8 +21,10 @@ test('the specifications in this repository are read completely', async () => {
   assert.deepEqual([update.path, update.auth, update.parameters.map(item => item.name), update.body.map(item => `${item.name}:${item.type}`)],
     ['/api/users/{user_id}', true, ['user_id'], ['email:string', 'role:string', 'is_admin:boolean']])
   assert.equal(mobile.find(item => item.path === '/api/login')!.auth, false)
-  // The suites never try to update another user's profile.
-  assert.deepEqual(mobile.filter(item => needsOwnershipCheck(item, checksFor(mobileV2, item))).map(item => `${item.method} ${item.path}`), ['PATCH /api/users/{user_id}'])
+  // Every operation that names an object has an ownership check; removing one brings the hint back.
+  assert.deepEqual(mobile.filter(item => needsOwnershipCheck(item, checksFor(mobileV2, item))), [])
+  assert.deepEqual(mobile.filter(item => needsOwnershipCheck(item, [])).map(item => `${item.method} ${item.path}`).sort(),
+    ['GET /api/orders/{order_id}', 'GET /api/users/{user_id}', 'PATCH /api/users/{user_id}'])
 
   const crapi = readOpenApi(await load('crapi/openapi-spec.json'))
   assert.equal(crapi.length, 44)

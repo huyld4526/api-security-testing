@@ -115,8 +115,8 @@ Hiện có hai bộ kiểm thử cho Mobile v1 và v2:
 
 | Bộ | Chạy ở đâu | Phạm vi |
 | --- | --- | --- |
-| **pytest** (`targets/mobile-demo/tests`) | Lab đang chạy ở `127.0.0.1:8001`, `8002` | 11 mục, cần alice, bob và admin; vài giây |
-| **Newman** (`targets/mobile-demo/postman`, qua `engine/`) | Bản sao tạm của cùng image, không có mạng, xóa sau khi chạy | 6 mục, chỉ dùng alice; khoảng 1 phút |
+| **pytest** (`targets/mobile-demo/tests`) | Lab đang chạy ở `127.0.0.1:8001`, `8002` | 12 mục, cần alice, bob và admin; vài giây |
+| **Newman** (`targets/mobile-demo/postman`, qua `engine/`) | Bản sao tạm của cùng image, không có mạng, xóa sau khi chạy | 7 mục, chỉ dùng alice; khoảng 1 phút |
 
 Hai bộ dùng chung mã luật, nên cùng một mục kiểm tra so sánh được giữa hai công cụ. Cần Python 3.12 và Docker.
 

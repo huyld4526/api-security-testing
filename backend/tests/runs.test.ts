@@ -28,6 +28,7 @@ function lab(vulnerable: boolean) {
   return {
     test_bola_profile_and_order_access: [call('GET', '/api/users/2', denied), call('GET', '/api/orders/1002', denied),
       call('GET', '/api/users/1', 200, alice), call('GET', '/api/orders/1001', 200)],
+    test_bola_profile_update: [call('PATCH', '/api/users/2', denied), call('PATCH', '/api/users/1', 200)],
     test_broken_authentication_and_jwt_validation: [call('GET', '/api/users/1', 200), call('GET', '/api/users/1', 200),
       call('GET', '/api/users/1', vulnerable ? 200 : 401), call('GET', '/api/users/1', 401)],
     test_function_level_authorization: [call('GET', '/api/admin/users', denied), call('GET', '/api/admin/users', 200)],
@@ -45,10 +46,10 @@ const outcome = (tests: Record<string, ReturnType<typeof call>[]>, executed: { n
 const cors = ['PASS', 'PASS']
 
 test('verdicts follow what the target answered, not whether pytest passed', () => {
-  assert.deepEqual(outcome(lab(true)), [...Array(9).fill('FAIL'), ...cors])
-  assert.deepEqual(outcome(lab(false)), [...Array(9).fill('PASS'), ...cors])
-  assert.deepEqual(outcome({}), Array(11).fill('ERROR'))
-  assert.deepEqual(outcome(lab(false), []), Array(11).fill('SKIPPED'))
+  assert.deepEqual(outcome(lab(true)), [...Array(10).fill('FAIL'), ...cors])
+  assert.deepEqual(outcome(lab(false)), [...Array(10).fill('PASS'), ...cors])
+  assert.deepEqual(outcome({}), Array(12).fill('ERROR'))
+  assert.deepEqual(outcome(lab(false), []), Array(12).fill('SKIPPED'))
 })
 
 test('a target that is broken or misconfigured never passes', () => {
@@ -56,6 +57,7 @@ test('a target that is broken or misconfigured never passes', () => {
   // Everything is refused, including what the account may do.
   assert.deepEqual(one('test_bola_profile_and_order_access', [call('GET', '/api/users/2', 403), call('GET', '/api/orders/1002', 403),
     call('GET', '/api/users/1', 403), call('GET', '/api/orders/1001', 500)]), ['ERROR', 'ERROR'])
+  assert.deepEqual(one('test_bola_profile_update', [call('PATCH', '/api/users/2', 403), call('PATCH', '/api/users/1', 403)]), ['ERROR'])
   // The suite signs with another key, so a rejected expired token proves nothing.
   assert.deepEqual(one('test_broken_authentication_and_jwt_validation', [call('GET', '/api/users/1', 200), call('GET', '/api/users/1', 401)]), ['ERROR'])
   assert.deepEqual(one('test_broken_authentication_and_jwt_validation', [call('GET', '/api/users/1', 200), call('GET', '/api/users/1', 200),
@@ -68,16 +70,16 @@ test('a target that is broken or misconfigured never passes', () => {
 
 test('Newman runs reach the same verdicts from status codes alone', () => {
   const answers = (denied: number, rejected: number, debug: number) => evidence({
-    'object-access': [call('GET', '/api/users/1', 200, null), call('GET', '/api/users/2', denied, null), call('GET', '/api/orders/1001', 200, null), call('GET', '/api/orders/1002', denied, null)],
+    'object-access': [call('GET', '/api/users/1', 200, null), call('GET', '/api/users/2', denied, null), call('GET', '/api/orders/1001', 200, null), call('GET', '/api/orders/1002', denied, null), call('PATCH', '/api/users/2', denied, null)],
     'function-access': [call('GET', '/api/users/1', 200, null), call('GET', '/api/admin/users', denied, null)],
     'input-validation': [call('POST', '/api/register', rejected, null), call('POST', '/api/register', 201, null), call('PATCH', '/api/users/1', rejected, null), call('PATCH', '/api/users/1', 200, null)],
     'debug-configuration': [call('GET', '/debug/config', debug, null)],
   })
   const outcomes = (tests: Evidence) => judgeSuite(newmanSuite, tests, [...newmanSuite.tests]).map(check => check.result)
-  assert.deepEqual(outcomes(answers(200, 200, 200)), Array(6).fill('FAIL'))
-  assert.deepEqual(outcomes(answers(403, 422, 404)), Array(6).fill('PASS'))
+  assert.deepEqual(outcomes(answers(200, 200, 200)), Array(7).fill('FAIL'))
+  assert.deepEqual(outcomes(answers(403, 422, 404)), Array(7).fill('PASS'))
   // An expired session is refused everywhere, which says nothing about access control.
-  assert.deepEqual(outcomes(answers(401, 422, 404)).slice(0, 3), Array(3).fill('ERROR'))
+  assert.deepEqual(outcomes(answers(401, 422, 404)).slice(0, 4), Array(4).fill('ERROR'))
 })
 
 test('the Postman collection stays inside what the Portal shows and approves', async () => {
@@ -194,10 +196,10 @@ test('a queued run is executed inside its scope and becomes a report', options, 
   assert.equal((await analyst.send(`/scans/${id}`)).status, 404, 'an unfinished run is not a report')
   assert.equal(await runNext(pool, suite(true), signal), id)
   const report = await (await viewer.send(`/scans/${id}`)).json() as { source: string; total: number; failed: number; findings: { rule_id: string; result: string }[] }
-  assert.deepEqual([report.source, report.total, report.failed], ['executed', 11, 9])
+  assert.deepEqual([report.source, report.total, report.failed], ['executed', 12, 10])
   const listed = await (await viewer.send('/runs')).json() as { runner_online: boolean; runs: { id: string; status: string; failed: number }[] }
   const run = listed.runs.find(item => item.id === id)!
-  assert.deepEqual([listed.runner_online, run.status, run.failed], [false, 'COMPLETED', 9])
+  assert.deepEqual([listed.runner_online, run.status, run.failed], [false, 'COMPLETED', 10])
   assert.equal(await runNext(pool, suite(true), signal), null)
   assert.equal((await analyst.send(`/runs/${id}/cancel`, {})).status, 409)
 
@@ -205,7 +207,7 @@ test('a queued run is executed inside its scope and becomes a report', options, 
   const partial = await queue(analyst, await scope(analyst, admin, { routes: [{ method: 'GET', path: '/health' }, { method: 'GET', path: '/debug/config' }], accounts: [], max_requests: 3 }))
   await runNext(pool, suite(false), signal)
   const { rows } = await pool.query('SELECT result,count(*)::int AS n FROM findings WHERE scan_run_id=$1 GROUP BY result ORDER BY result', [partial])
-  assert.deepEqual(rows, [{ result: 'PASS', n: 2 }, { result: 'SKIPPED', n: 9 }])
+  assert.deepEqual(rows, [{ result: 'PASS', n: 2 }, { result: 'SKIPPED', n: 10 }])
 })
 
 test('unsuitable scopes are refused before anything is queued', options, async () => {

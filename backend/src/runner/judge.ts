@@ -41,6 +41,11 @@ const judges: Record<CheckId, Judge> = {
     mustDeny(find(calls, 'GET', '/api/users/2')[0], [403, 404], ok(find(calls, 'GET', '/api/users/1')[0])) },
   'bola-order': { actor: 'USER_A', expected: 'DENIED', verdict: calls =>
     mustDeny(find(calls, 'GET', '/api/orders/1002')[0], [403, 404], ok(find(calls, 'GET', '/api/orders/1001')[0])) },
+  // The engine has to finish within 90 seconds, so its collection relies on the own profile
+  // it has already read instead of sending one more update.
+  'bola-update': { actor: 'USER_A', expected: 'DENIED', verdict: calls =>
+    mustDeny(find(calls, 'PATCH', '/api/users/2')[0], [403, 404],
+      [...find(calls, 'PATCH', '/api/users/1'), ...find(calls, 'GET', '/api/users/1')].some(ok)) },
   jwt: { actor: 'USER_A', expected: 'DENIED', verdict: calls => {
     const [session, fresh, expired, forged] = find(calls, 'GET', '/api/users/1')
     // The fresh token proves that the test signs with the target's key.

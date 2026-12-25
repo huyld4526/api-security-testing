@@ -45,6 +45,21 @@ def test_bola_profile_and_order_access(api, version):
 
 
 @pytest.mark.case(
+    vulnerability_id="MOB-BOLA-001",
+    endpoint="/api/users/{user_id}",
+    method="PATCH",
+    expected_result="v1 lets a user change another user's profile; v2 denies it while allowing the owner",
+)
+def test_bola_profile_update(api, version):
+    alice = bearer(login(api))
+    # Bob's address is set to the value it already has, so a vulnerable lab is not altered.
+    other = api.request("PATCH", "/api/users/2", headers=alice, json_body={"email": "bob@example.test"})
+    own = api.request("PATCH", "/api/users/1", headers=alice, json_body={"email": "alice@example.test"})
+    assert other.status_code == (200 if version == "v1" else 403)
+    assert own.status_code == 200
+
+
+@pytest.mark.case(
     vulnerability_id="MOB-AUTH-001",
     endpoint="/api/login",
     method="POST",

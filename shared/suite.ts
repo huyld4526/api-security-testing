@@ -26,6 +26,8 @@ const pytestTests = [
   { name: 'test_bola_profile_and_order_access', routes: [login, profile, order], accounts: ['alice'], requests: 5, checks: [
     { id: 'bola-profile', rule: 'mob-bola-001', ...profile, category: 'API1_BOLA', severity: 'HIGH' },
     { id: 'bola-order', rule: 'mob-bola-001', ...order, category: 'API1_BOLA', severity: 'HIGH' }] },
+  { name: 'test_bola_profile_update', routes: [login, updateProfile], accounts: ['alice'], requests: 3, checks: [
+    { id: 'bola-update', rule: 'mob-bola-001', ...updateProfile, category: 'API1_BOLA', severity: 'HIGH' }] },
   { name: 'test_broken_authentication_and_jwt_validation', routes: [login, register, profile], accounts: ['alice'], requests: 6, checks: [
     { id: 'jwt', rule: 'mob-auth-001', ...profile, category: 'AUTHN', severity: 'HIGH' }] },
   { name: 'test_function_level_authorization', routes: [login, adminUsers], accounts: ['alice', 'admin'], requests: 4, checks: [
@@ -48,9 +50,10 @@ const pytestTests = [
 // The folders of targets/mobile-demo/postman/mobile-access.postman_collection.json. One session
 // means one signed-in account here, so the checks that need bob or an administrator stay in pytest.
 const newmanTests = [
-  { name: 'object-access', routes: [profile, order], accounts: ['alice'], requests: 4, checks: [
+  { name: 'object-access', routes: [profile, order, updateProfile], accounts: ['alice'], requests: 5, checks: [
     { id: 'bola-profile', rule: 'mob-bola-001', ...profile, category: 'API1_BOLA', severity: 'HIGH' },
-    { id: 'bola-order', rule: 'mob-bola-001', ...order, category: 'API1_BOLA', severity: 'HIGH' }] },
+    { id: 'bola-order', rule: 'mob-bola-001', ...order, category: 'API1_BOLA', severity: 'HIGH' },
+    { id: 'bola-update', rule: 'mob-bola-001', ...updateProfile, category: 'API1_BOLA', severity: 'HIGH' }] },
   { name: 'function-access', routes: [profile, adminUsers], accounts: ['alice'], requests: 2, checks: [
     { id: 'bfla-session', rule: 'mob-bfla-001', ...adminUsers, category: 'API5_BFLA', severity: 'HIGH' }] },
   { name: 'input-validation', routes: [register, updateProfile], accounts: ['alice'], requests: 4, checks: [
