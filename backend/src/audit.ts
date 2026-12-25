@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from 'pg'
 
-type Resource = 'USER' | 'SCOPE' | 'SCAN_RUN' | 'SPEC'
+type Resource = 'USER' | 'SCOPE' | 'SCAN_RUN' | 'SPEC' | 'PROPOSAL'
 
 // Metadata must never contain credentials, tokens or what someone typed into a sign-in form.
 export async function audit(db: Pool | PoolClient, actor: string | null, action: string,

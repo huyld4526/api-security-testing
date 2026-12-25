@@ -4,6 +4,8 @@ import { listAudit } from './audit.ts'
 import { authRoutes } from './auth/routes.ts'
 import { authenticate, requireRole } from './auth/session.ts'
 import { kiwiRoutes } from './kiwi/routes.ts'
+import { configuredProviders, type Provider } from './llm/providers.ts'
+import { proposalRoutes } from './proposals/routes.ts'
 import { reportRoutes } from './reports/routes.ts'
 import { runRoutes } from './runs/routes.ts'
 import { scopeRoutes } from './scopes/routes.ts'
@@ -18,7 +20,7 @@ const onError: ErrorRequestHandler = (error, _req, res, _next) => {
   res.status(500).json({ error: 'Portal database operation failed.' })
 }
 
-export function createApp(pool: Pool) {
+export function createApp(pool: Pool, providers: Provider[] = configuredProviders()) {
   const app = express()
   app.disable('x-powered-by')
   app.use('/api', (req, res, next) => {
@@ -41,7 +43,7 @@ export function createApp(pool: Pool) {
   app.use('/api', express.json({ limit: '512kb' }))
   app.get('/api/health', async (_req, res) => {
     try {
-      await pool.query('SELECT s.suite,c.rule_id FROM scan_runs s,test_cases c,kiwi_execution_snapshots,sessions LIMIT 0')
+      await pool.query('SELECT s.suite,c.rule_id FROM scan_runs s,test_cases c,kiwi_execution_snapshots,sessions,test_proposals LIMIT 0')
       res.json({ ok: true })
     } catch {
       res.status(503).json({ error: 'PostgreSQL or the required migrations are unavailable.' })
@@ -52,6 +54,7 @@ export function createApp(pool: Pool) {
   app.use('/api/scopes', scopeRoutes(pool))
   app.use('/api/runs', runRoutes(pool))
   app.use('/api/specs', specRoutes(pool))
+  app.use('/api/proposals', proposalRoutes(pool, providers))
   app.use('/api/users', requireRole('ADMIN'), userRoutes(pool))
   app.get('/api/audit', requireRole('ADMIN'), async (_req, res) => { res.json(await listAudit(pool)) })
   app.use('/api', reportRoutes(pool))

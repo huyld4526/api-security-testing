@@ -103,6 +103,26 @@ export type TestRun = {
 
 export type Spec = { source: { id: string; file_name: string; created_at: string } | null; operations: ApiOperation[] };
 
+export type LlmProvider = { id: string; external: boolean; model: string; problem: string | null };
+export type Proposal = {
+  id: string;
+  method: string;
+  path: string;
+  category: typeof categories[number];
+  severity: Severity;
+  title: string;
+  reason: string;
+  expected: string;
+  status: 'PROPOSED' | 'ACCEPTED' | 'REJECTED';
+  model: string;
+  external: boolean;
+  decided_by_name: string | null;
+};
+export type ProposalList = {
+  batch: { id: string; model: string; status: 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED'; operations_total: number; operations_done: number; error_message: string | null } | null;
+  proposals: Proposal[];
+};
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly detail: string | null) {
     super(detail ?? `HTTP ${status}`);
@@ -143,6 +163,12 @@ export const decideScope = (id: string, decision: 'approve' | 'reject' | 'revoke
 
 export const fetchSpec = (versionId: string, signal?: AbortSignal) => request<Spec>(`/specs/${encodeURIComponent(versionId)}`, { signal });
 export const importSpec = (target_version_id: string, file_name: string, document: unknown) => send<Spec>('/specs', { target_version_id, file_name, document });
+export const fetchProviders = (signal: AbortSignal) => request<LlmProvider[]>('/proposals/providers', { signal });
+export const fetchProposals = (versionId: string, signal: AbortSignal) => request<ProposalList>(`/proposals/${encodeURIComponent(versionId)}`, { signal });
+export const requestProposals = (target_version_id: string, provider: string, language: 'vi' | 'en', confirm_external: boolean) =>
+  send<ProposalList['batch']>('/proposals', { target_version_id, provider, language, confirm_external });
+export const cancelProposals = (batchId: string) => send<{ ok: true }>(`/proposals/batches/${encodeURIComponent(batchId)}/cancel`, {});
+export const decideProposal = (id: string, status: 'ACCEPTED' | 'REJECTED') => send<Proposal>(`/proposals/${encodeURIComponent(id)}`, { status }, 'PATCH');
 export const fetchRuns = (signal: AbortSignal) => request<{ runner_online: boolean; runs: TestRun[] }>('/runs', { signal });
 export const requestRun = (scope_id: string, suite: string) => send<TestRun>('/runs', { scope_id, suite });
 export const cancelRun = (id: string) => send<TestRun>(`/runs/${encodeURIComponent(id)}/cancel`, {});

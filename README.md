@@ -25,7 +25,7 @@ Collection crAPI trong `postman/` và mục tiêu crAPI, Juice Shop chưa chạy
 | Đường dẫn | Vai trò |
 | --- | --- |
 | `frontend/` | Portal React/Vite: `pages/`, `components/`, `lib/` (client API, ngôn ngữ), `styles/` |
-| `backend/` | API TypeScript: `src/reports/` (nhập và đọc báo cáo), `src/kiwi/` (XML-RPC và đồng bộ), `src/auth/`, `src/users/`, `src/scopes/` (đăng nhập, tài khoản, phạm vi quét), `src/runs/` (hàng đợi), `src/runner/` (tiến trình chạy kiểm thử), `src/specs/` (nhập OpenAPI) |
+| `backend/` | API TypeScript: `src/reports/` (nhập và đọc báo cáo), `src/kiwi/` (XML-RPC và đồng bộ), `src/auth/`, `src/users/`, `src/scopes/` (đăng nhập, tài khoản, phạm vi quét), `src/runs/` (hàng đợi), `src/runner/` (tiến trình chạy kiểm thử), `src/specs/` (nhập OpenAPI), `src/llm/` và `src/proposals/` (đề xuất ca kiểm thử) |
 | `shared/` | Hợp đồng báo cáo, vai trò, phạm vi quét và danh mục bộ kiểm thử dùng chung cho Portal và API |
 | `database/` | Migration, seed và hướng dẫn PostgreSQL |
 | `engine/` | Newman Engine và Scope Gateway. Gói npm độc lập, xem [README](engine/README.md) |
@@ -92,6 +92,22 @@ API chỉ lắng nghe ở `127.0.0.1:8000`; Vite chuyển tiếp `/api` cùng or
 - Chỉ lưu phương thức, đường dẫn, tên và kiểu trường, cùng mã băm của tệp. Không lưu mô tả, ví dụ hay tệp gốc; không tải `$ref` bên ngoài hay gọi tới `servers`.
 - Phần đường dẫn trong `servers` đầu tiên (ví dụ `/b2b/v2`) được ghép vào endpoint. Chưa hỗ trợ YAML và Swagger 2.0.
 - Nhập tệp mới thay danh mục của phiên bản đó. Khi yêu cầu phạm vi quét, nút **Lấy endpoint từ OpenAPI** điền sẵn danh sách; hãy bỏ bớt những endpoint không cần trước khi gửi duyệt (tối đa 100).
+
+## Đề xuất ca kiểm thử bằng LLM
+
+Dưới danh mục API, ANALYST bấm **Đề xuất ca kiểm thử** để mô hình ngôn ngữ gợi ý ca cho các endpoint còn thiếu, tối đa 12 endpoint mỗi lần. Sau đó người dùng nhận hoặc loại từng đề xuất. **Đề xuất không bao giờ được tự chạy** và không ảnh hưởng tới kết quả kiểm thử; mục được nhận là danh sách việc để nhóm viết thành test.
+
+| | Trên máy này (mặc định) | Dịch vụ bên ngoài |
+| --- | --- | --- |
+| Bật | Cài [Ollama](https://ollama.com/download), chạy `ollama pull qwen3:4b` | Đặt cả ba biến `LLM_CLOUD_*` trong `.env` |
+| Ai dùng được | ANALYST, ADMIN | Chỉ ADMIN, xác nhận từng lần |
+| Dữ liệu rời khỏi máy | Không | Phương thức, đường dẫn, tên và kiểu trường của tối đa 12 endpoint |
+
+- Địa chỉ mục tiêu, tên ứng dụng, tên tệp, tài khoản và kết quả kiểm thử không bao giờ được gửi cho mô hình. Tên trường và đường dẫn vẫn có thể nhạy cảm: **chỉ bật dịch vụ bên ngoài khi chủ sở hữu API đồng ý**.
+- Ollama lỗi thì Portal báo lỗi, **không tự chuyển sang dịch vụ bên ngoài**. Portal cũng từ chối model cloud của Ollama; nên đặt `OLLAMA_NO_CLOUD=1` cho Ollama để chắc chắn hơn.
+- Nhật ký ghi mỗi lần tạo: người yêu cầu, nhà cung cấp, model và có gửi ra ngoài hay không.
+- `qwen3:4b` cần khoảng 4 GB RAM trống và 5–10 phút cho 12 endpoint khi chạy bằng CPU. Đổi model bằng `LLM_LOCAL_MODEL`.
+- Thêm nhà cung cấp khác: viết một hàm trả về `Provider` trong `backend/src/llm/providers.ts` và thêm vào `configuredProviders()`.
 
 ## Chạy kiểm thử từ Portal
 

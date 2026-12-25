@@ -257,3 +257,24 @@
 @media (max-height: 820px) {
   .sidebar-callout p { display: none; }
 }
+
+.flow-page > .flow-card + .flow-card {
+  margin-top: 20px;
+}
+
+.proposal-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.proposal-text p {
+  margin: 6px 0 0;
+}
+
+.report-actions select {
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+}
