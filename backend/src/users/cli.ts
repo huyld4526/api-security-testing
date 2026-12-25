@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { parseArgs } from 'node:util'
 import pg from 'pg'
-import { newUserSchema } from '../../../shared/access.ts'
+import { newPassword, newUserSchema } from '../../../shared/access.ts'
 import { changeUser, createUser } from './store.ts'
 
 async function readPassword() {
@@ -19,9 +19,14 @@ async function readPassword() {
       process.stdout.write('\n')
       return answer
     }
-    const password = await ask('Password (12-128 characters, not shown): ')
-    if (await ask('Repeat the password: ') !== password) throw new Error('The passwords do not match.')
-    return password
+    for (;;) {
+      const password = await ask('Password (12-128 characters, not shown): ')
+      if (!newPassword.safeParse(password).success) {
+        console.log(`That has ${password.length} characters; it needs 12 to 128. Try again, or press Ctrl+C to stop.`)
+      } else if (await ask('Repeat the password: ') !== password) {
+        console.log('The passwords do not match. Try again.')
+      } else return password
+    }
   } finally {
     input.close()
   }
@@ -37,7 +42,7 @@ if (!user.success) {
 }
 const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 1 })
 try {
-  const password = newUserSchema.shape.password.parse(await readPassword(), { error: () => 'The password needs 12 to 128 characters.' })
+  const password = newPassword.parse(await readPassword(), { error: () => 'The password needs 12 to 128 characters.' })
   const created = await createUser(pool, null, { ...user.data, password })
   if (!created) {
     const [{ id }] = (await pool.query('SELECT id FROM users WHERE lower(email)=$1', [user.data.email])).rows

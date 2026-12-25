@@ -90,7 +90,9 @@ test('suggestions are generated in the background, reviewed by people and never 
     const cookie = (await send('/auth/login', account)).headers.get('Set-Cookie')!.split(';')[0]
     return (path: string, body?: unknown, method?: string) => send(path, body, cookie, method)
   }
-  const version = '20000000-0000-0000-0000-000000000002'
+  // A version of its own, so the test can run again on the same database.
+  const [{ id: version }] = (await pool.query<{ id: string }>(`INSERT INTO target_versions (target_id,version_label,base_url,environment)
+    VALUES ('10000000-0000-0000-0000-000000000002',$1,'http://127.0.0.1:3000','TEST') RETURNING id`, [crypto.randomUUID()])).rows
   type List = { batch: { id: string; status: string; error_message: string | null; operations_done: number }; proposals: { id: string; path: string; status: string }[] }
   try {
     const [viewer, analyst, admin] = [await signIn('VIEWER'), await signIn('ANALYST'), await signIn('ADMIN')]
