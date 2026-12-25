@@ -9,7 +9,8 @@ export const observations = ['ALLOWED', 'DENIED', 'PRESENT', 'ABSENT', 'REDACTED
 export const instant = z.iso.datetime({ offset: true }).refine(value => Number.isFinite(Date.parse(value)))
 const segment = /^(?:[A-Za-z0-9._~-]+|\{[A-Za-z_][A-Za-z0-9_]*\})$/
 export const endpointTemplate = z.string().max(200).refine(path => path === '/' || (
-  path.startsWith('/') && path.slice(1).split('/').every(part => segment.test(part) && part !== '.' && part !== '..')
+  // A trailing slash is a different route for some frameworks, so it is kept.
+  path.startsWith('/') && path.slice(1).replace(/\/$/, '').split('/').every(part => segment.test(part) && part !== '.' && part !== '..')
 ))
 const check = z.strictObject({
   rule_id: z.string().max(64).regex(/^[a-z][a-z0-9_-]*$/),

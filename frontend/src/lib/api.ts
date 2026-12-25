@@ -1,3 +1,4 @@
+import type { ApiOperation } from '../../../shared/openapi.ts';
 import type { NewUser, Role, ScopeRequest, UserChange } from '../../../shared/access.ts';
 import type { categories, severities, results, ReportInput } from '../../../shared/report.ts';
 export { methods, categories, severities, results, observations } from '../../../shared/report.ts';
@@ -100,6 +101,8 @@ export type TestRun = {
   failed: number;
 };
 
+export type Spec = { source: { id: string; file_name: string; created_at: string } | null; operations: ApiOperation[] };
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly detail: string | null) {
     super(detail ?? `HTTP ${status}`);
@@ -138,6 +141,8 @@ export const requestScope = (scope: ScopeRequest) => send<Scope>('/scopes', scop
 export const decideScope = (id: string, decision: 'approve' | 'reject' | 'revoke') =>
   send<Scope>(`/scopes/${encodeURIComponent(id)}/${decision}`, {});
 
+export const fetchSpec = (versionId: string, signal?: AbortSignal) => request<Spec>(`/specs/${encodeURIComponent(versionId)}`, { signal });
+export const importSpec = (target_version_id: string, file_name: string, document: unknown) => send<Spec>('/specs', { target_version_id, file_name, document });
 export const fetchRuns = (signal: AbortSignal) => request<{ runner_online: boolean; runs: TestRun[] }>('/runs', { signal });
 export const requestRun = (scope_id: string, suite: string) => send<TestRun>('/runs', { scope_id, suite });
 export const cancelRun = (id: string) => send<TestRun>(`/runs/${encodeURIComponent(id)}/cancel`, {});

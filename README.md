@@ -25,7 +25,7 @@ Collection crAPI trong `postman/` và mục tiêu crAPI, Juice Shop chưa chạy
 | Đường dẫn | Vai trò |
 | --- | --- |
 | `frontend/` | Portal React/Vite: `pages/`, `components/`, `lib/` (client API, ngôn ngữ), `styles/` |
-| `backend/` | API TypeScript: `src/reports/` (nhập và đọc báo cáo), `src/kiwi/` (XML-RPC và đồng bộ), `src/auth/`, `src/users/`, `src/scopes/` (đăng nhập, tài khoản, phạm vi quét), `src/runs/` (hàng đợi), `src/runner/` (tiến trình chạy kiểm thử) |
+| `backend/` | API TypeScript: `src/reports/` (nhập và đọc báo cáo), `src/kiwi/` (XML-RPC và đồng bộ), `src/auth/`, `src/users/`, `src/scopes/` (đăng nhập, tài khoản, phạm vi quét), `src/runs/` (hàng đợi), `src/runner/` (tiến trình chạy kiểm thử), `src/specs/` (nhập OpenAPI) |
 | `shared/` | Hợp đồng báo cáo, vai trò, phạm vi quét và danh mục bộ kiểm thử dùng chung cho Portal và API |
 | `database/` | Migration, seed và hướng dẫn PostgreSQL |
 | `engine/` | Newman Engine và Scope Gateway. Gói npm độc lập, xem [README](engine/README.md) |
@@ -83,6 +83,15 @@ API chỉ lắng nghe ở `127.0.0.1:8000`; Vite chuyển tiếp `/api` cùng or
 - Nội dung đã gửi duyệt không sửa được; muốn thay đổi phải tạo yêu cầu mới. Đổi địa chỉ mục tiêu làm phạm vi cũ mất hiệu lực.
 - PostgreSQL từ chối mọi lượt chạy không có phạm vi còn hiệu lực, kể cả khi API có lỗi. Báo cáo nhập từ ngoài không cần phạm vi.
 - Chỉ ghi tên tài khoản lab. Không nhập mật khẩu hay token của lab vào Portal.
+
+## Danh mục API
+
+Ở màn **Danh mục API**, ANALYST chọn phiên bản mục tiêu và nhập tệp OpenAPI 3 dạng JSON (tối đa 500 KiB), ví dụ `targets/crapi/openapi-spec.json`. Portal liệt kê mọi endpoint, đánh dấu endpoint chưa có mục kiểm tra và endpoint cần đăng nhập, trỏ tới một đối tượng cụ thể nhưng chưa được kiểm tra quyền sở hữu.
+
+- Có kiểm tra nghĩa là bộ kiểm thử có mục cho endpoint đó, **không có nghĩa là đã đạt**.
+- Chỉ lưu phương thức, đường dẫn, tên và kiểu trường, cùng mã băm của tệp. Không lưu mô tả, ví dụ hay tệp gốc; không tải `$ref` bên ngoài hay gọi tới `servers`.
+- Phần đường dẫn trong `servers` đầu tiên (ví dụ `/b2b/v2`) được ghép vào endpoint. Chưa hỗ trợ YAML và Swagger 2.0.
+- Nhập tệp mới thay danh mục của phiên bản đó. Khi yêu cầu phạm vi quét, nút **Lấy endpoint từ OpenAPI** điền sẵn danh sách; hãy bỏ bớt những endpoint không cần trước khi gửi duyệt (tối đa 100).
 
 ## Chạy kiểm thử từ Portal
 

@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { decideScope, fetchScopes, fetchTargets, maxScopeDays, methods, requestScope, scopeRequestSchema, type Scope } from '../lib/api';
+import { decideScope, fetchScopes, fetchSpec, fetchTargets, maxScopeDays, methods, requestScope, scopeRequestSchema, type Scope } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
 import { useCan, useUser } from '../lib/session';
 import { EmptyState, formatDate, PageHeading, RequestError, ResourceView, useResource } from '../components/ReportUI';
@@ -139,6 +139,19 @@ function ScopeForm({ onRequested }: { onRequested: () => void }) {
     fields.max_requests.value = String(suiteScope.max_requests);
   }
 
+  async function fillFromSpec() {
+    const fields = form.current!.elements as HTMLFormControlsCollection & Record<string, HTMLInputElement>;
+    setProblem(null);
+    if (!fields.version.value) { setInvalid(t('Choose a target version first.', 'Hãy chọn phiên bản mục tiêu trước.')); return; }
+    try {
+      const { operations } = await fetchSpec(fields.version.value);
+      setInvalid(operations.length ? '' : t('Import an OpenAPI file for this version in "API catalog" first.', 'Hãy nhập tệp OpenAPI cho phiên bản này ở "Danh mục API" trước.'));
+      if (operations.length) fields.routes.value = operations.map(({ method, path }) => `${method} ${path}`).join('\n');
+    } catch (error) {
+      setProblem({ error });
+    }
+  }
+
   return <details className="flow-card report-section scope-form">
     <summary>{t('Request a scope', 'Yêu cầu phạm vi mới')}</summary>
     <ResourceView state={targets.state} reload={targets.reload}>{data => <form ref={form} className="report-stack" onSubmit={submit}>
@@ -151,6 +164,7 @@ function ScopeForm({ onRequested }: { onRequested: () => void }) {
       <label className="report-field"><span className="flow-label">{t('Endpoints, one per line', 'Endpoint, mỗi dòng một mục')}</span>
         <textarea name="routes" required rows={4} spellCheck={false} placeholder={'GET /api/users/{user_id}\nGET /api/orders/{order_id}'} /></label>
       <div className="report-actions"><button type="button" className="report-button" onClick={fillFromSuite}>{t('Fill in what the Mobile suite needs', 'Điền theo bộ kiểm thử Mobile')}</button>
+        <button type="button" className="report-button" onClick={() => void fillFromSpec()}>{t('Fill in endpoints from OpenAPI', 'Lấy endpoint từ OpenAPI')}</button>
         <span className="report-note">{t('Methods', 'Phương thức')}: {methods.join(', ')}</span></div>
       <label className="report-field"><span className="flow-label">{t('Lab account names, separated by commas (no passwords)', 'Tên tài khoản lab, cách nhau bằng dấu phẩy (không nhập mật khẩu)')}</span>
         <input name="accounts" placeholder="alice, bob" autoComplete="off" /></label>

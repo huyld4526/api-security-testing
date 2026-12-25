@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Activity, ArrowDownLeft, CircleHelp, Database, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Menu, Moon, PanelLeftClose, Play, ScanLine, ShieldCheck, Sun, Target, Users } from 'lucide-react';
+import { Activity, ArrowDownLeft, CircleHelp, ListTree, Database, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Menu, Moon, PanelLeftClose, Play, ScanLine, ShieldCheck, Sun, Target, Users } from 'lucide-react';
 import { Dashboard } from './pages/Dashboard';
 import { Findings } from './pages/Findings';
 import { Retest } from './pages/Retest';
@@ -7,6 +7,7 @@ import { Kiwi } from './pages/Kiwi';
 import { ReportImport } from './pages/ReportImport';
 import { Login } from './pages/Login';
 import { Scopes } from './pages/Scopes';
+import { ApiCatalog } from './pages/ApiCatalog';
 import { Runs } from './pages/Runs';
 import { Admin } from './pages/Admin';
 import { RequestError, useResource } from './components/ReportUI';
@@ -14,7 +15,7 @@ import { LanguageContext, useLanguage, type Language } from './lib/i18n';
 import { UserContext } from './lib/session';
 import { ApiError, changePassword, fetchHealth, fetchMe, fetchReports, hasRole, signedOutEvent, signOut, type User } from './lib/api';
 
-type Screen = 'dashboard' | 'targets' | 'findings' | 'retest' | 'kiwi' | 'scopes' | 'runs' | 'admin';
+type Screen = 'dashboard' | 'targets' | 'findings' | 'retest' | 'kiwi' | 'scopes' | 'runs' | 'catalog' | 'admin';
 
 type Theme = 'dark' | 'light';
 
@@ -110,7 +111,8 @@ function Workspace({ user, theme, toggleTheme, onSignOut }: { user: User; theme:
     { id: 'kiwi', label: t('Kiwi TCMS sync', 'Đồng bộ Kiwi TCMS'), icon: ArrowDownLeft, number: '05' },
     { id: 'scopes', label: t('Scan scopes', 'Phạm vi quét'), icon: LockKeyhole, number: '06' },
     { id: 'runs', label: t('Test runs', 'Chạy kiểm thử'), icon: Play, number: '07' },
-    { id: 'admin', label: t('Accounts & activity', 'Tài khoản và nhật ký'), icon: Users, number: '08', role: 'ADMIN' },
+    { id: 'catalog', label: t('API catalog', 'Danh mục API'), icon: ListTree, number: '08' },
+    { id: 'admin', label: t('Accounts & activity', 'Tài khoản và nhật ký'), icon: Users, number: '09', role: 'ADMIN' },
   ] as const satisfies { id: Screen; role?: User['role']; [key: string]: unknown }[];
   const visible = navigation.filter(item => !('role' in item) || hasRole(user.role, item.role));
 
@@ -186,6 +188,7 @@ function Workspace({ user, theme, toggleTheme, onSignOut }: { user: User; theme:
           {screen === 'kiwi' && <Kiwi {...selection} />}
           {screen === 'scopes' && <Scopes />}
           {screen === 'runs' && <Runs onOpenReport={openNewReport} onFinished={reload} />}
+          {screen === 'catalog' && <ApiCatalog />}
           {screen === 'admin' && <Admin />}
           <footer className="app-footer"><span>© 2026 N5.2 Security (UTH - Group 15)</span><span>{t('COMPLETED REPORTS', 'BÁO CÁO ĐÃ HOÀN TẤT')}</span></footer>
         </div>

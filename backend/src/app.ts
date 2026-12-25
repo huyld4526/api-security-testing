@@ -7,6 +7,7 @@ import { kiwiRoutes } from './kiwi/routes.ts'
 import { reportRoutes } from './reports/routes.ts'
 import { runRoutes } from './runs/routes.ts'
 import { scopeRoutes } from './scopes/routes.ts'
+import { specRoutes } from './specs/routes.ts'
 import { userRoutes } from './users/routes.ts'
 
 const onError: ErrorRequestHandler = (error, _req, res, _next) => {
@@ -50,6 +51,7 @@ export function createApp(pool: Pool) {
   app.use('/api', authenticate(pool))
   app.use('/api/scopes', scopeRoutes(pool))
   app.use('/api/runs', runRoutes(pool))
+  app.use('/api/specs', specRoutes(pool))
   app.use('/api/users', requireRole('ADMIN'), userRoutes(pool))
   app.get('/api/audit', requireRole('ADMIN'), async (_req, res) => { res.json(await listAudit(pool)) })
   app.use('/api', reportRoutes(pool))
