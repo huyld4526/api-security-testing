@@ -36,7 +36,7 @@ export function Proposals({ versionId }: { versionId: string }) {
 
   return <section className="flow-card">
     <div className="flow-card-head"><div><h2>{t('Suggested test cases', 'Ca kiểm thử được đề xuất')}</h2>
-      <p>{t('Written by a language model from the operations without checks. Check the severity too. They can be wrong and are never executed: accepted ideas are a to-do list for the team.', 'Do mô hình ngôn ngữ viết từ các endpoint còn thiếu kiểm tra. Đề xuất và mức độ có thể sai, và không bao giờ được tự chạy: mục được chấp nhận là danh sách việc cho nhóm.')}</p></div></div>
+      <p>{t('Written by a language model from the operations without checks. Check the severity too. They can be wrong. Nothing runs until you accept it; accepted ideas that fit a safe template can be run from Test runs.', 'Do mô hình ngôn ngữ viết từ các endpoint còn thiếu kiểm tra. Đề xuất và mức độ có thể sai. Chưa được nhận thì không chạy; mục đã nhận và có mẫu an toàn sẽ chạy được ở màn Chạy kiểm thử.')}</p></div></div>
     <ResourceView state={state} reload={reload}>{({ batch, proposals }) => <>
       <div className="report-section report-stack">
         {batch?.status === 'RUNNING' ? <div className="report-actions" role="status">

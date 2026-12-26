@@ -2,15 +2,23 @@ import { Router } from 'express'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import { hasRole } from '../../../shared/access.ts'
-import { suites } from '../../../shared/suite.ts'
+import { generatedSuiteId, suites } from '../../../shared/suite.ts'
+import { generatedPlan } from '../generated/plan.ts'
 import { currentUser, requireRole } from '../auth/session.ts'
 import { cancelRun, listTestRuns, requestRun } from './store.ts'
 
-const requestSchema = z.strictObject({ scope_id: z.guid(), suite: z.enum(suites.map(suite => suite.id)) })
+const requestSchema = z.strictObject({ scope_id: z.guid(), suite: z.enum([...suites.map(suite => suite.id), generatedSuiteId]) })
 
 export function runRoutes(pool: Pool) {
   const router = Router()
   router.get('/', async (_req, res) => { res.json(await listTestRuns(pool)) })
+  // What the accepted suggestions would run; passwords of the lab profile stay on the server.
+  router.get('/generated/:versionId', async (req, res) => {
+    const id = z.guid().safeParse(req.params.versionId)
+    if (!id.success) return res.status(400).json({ error: 'Invalid target version ID.' })
+    const { tests, skipped } = await generatedPlan(pool, id.data)
+    return res.json({ skipped, tests: tests.map(({ name, routes, accounts, requests, checks }) => ({ name, routes, accounts, requests, checks })) })
+  })
   router.post('/', requireRole('ANALYST'), async (req, res) => {
     const input = requestSchema.safeParse(req.body)
     if (!input.success) return res.status(400).json({ error: 'Choose an approved scope and a test suite.' })

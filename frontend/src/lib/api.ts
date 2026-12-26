@@ -123,6 +123,11 @@ export type ProposalList = {
   proposals: Proposal[];
 };
 
+export type GeneratedPlan = {
+  tests: { name: string; routes: { method: string; path: string }[]; accounts: string[]; requests: number; checks: unknown[] }[];
+  skipped: { method: string; path: string; category: string; reason: string }[];
+};
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly detail: string | null) {
     super(detail ?? `HTTP ${status}`);
@@ -169,6 +174,7 @@ export const requestProposals = (target_version_id: string, provider: string, la
   send<ProposalList['batch']>('/proposals', { target_version_id, provider, language, confirm_external });
 export const cancelProposals = (batchId: string) => send<{ ok: true }>(`/proposals/batches/${encodeURIComponent(batchId)}/cancel`, {});
 export const decideProposal = (id: string, status: 'ACCEPTED' | 'REJECTED') => send<Proposal>(`/proposals/${encodeURIComponent(id)}`, { status }, 'PATCH');
+export const fetchGeneratedPlan = (versionId: string, signal?: AbortSignal) => request<GeneratedPlan>(`/runs/generated/${encodeURIComponent(versionId)}`, { signal });
 export const fetchRuns = (signal: AbortSignal) => request<{ runner_online: boolean; runs: TestRun[] }>('/runs', { signal });
 export const requestRun = (scope_id: string, suite: string) => send<TestRun>('/runs', { scope_id, suite });
 export const cancelRun = (id: string) => send<TestRun>(`/runs/${encodeURIComponent(id)}/cancel`, {});

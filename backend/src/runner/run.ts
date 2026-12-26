@@ -1,9 +1,13 @@
 import type { Pool } from 'pg'
 import type { z } from 'zod'
-import { coveredTests, findSuite, type Suite } from '../../../shared/suite.ts'
+import { coveredTests, findSuite, generatedSuiteId, type Suite } from '../../../shared/suite.ts'
+import type { ReportCheck } from '../../../shared/report.ts'
 import { audit, transaction } from '../audit.ts'
+import { executeTest, skippedCheck } from '../generated/execute.ts'
+import { generatedPlan } from '../generated/plan.ts'
 import { saveChecks } from '../reports/store.ts'
 import { isCheckViolation } from '../runs/store.ts'
+import { withGateway } from './gateway.ts'
 import { judgeSuite, type evidenceSchema } from './judge.ts'
 
 // Carries a message that is safe to store and show in the Portal.
@@ -47,15 +51,33 @@ async function start(pool: Pool, id: string) {
   }
 }
 
-async function execute(pool: Pool, run: Run, runSuite: SuiteRunner, signal: AbortSignal) {
+// The cases people accepted from the model's suggestions, built into requests when the run starts.
+async function executeGenerated(pool: Pool, run: Run, allowed: () => Promise<boolean>, signal: AbortSignal) {
+  const plan = await generatedPlan(pool, run.target_version_id)
+  const { profile } = plan
+  const tests = coveredTests(plan, run)
+  if (!profile || !tests.length) throw new RunError('No accepted case fits the scope of this run.')
+  return withGateway(run, allowed, async url => {
+    const checks: ReportCheck[] = []
+    for (const test of plan.tests) checks.push(tests.includes(test) ? await executeTest(url, test, profile, signal) : skippedCheck(test))
+    if (signal.aborted) throw new RunError('The runner was stopped during this run.')
+    return checks
+  })
+}
+
+async function executeSuite(run: Run, runSuite: SuiteRunner, allowed: () => Promise<boolean>, signal: AbortSignal) {
   const suite = findSuite(run.suite)
   if (!suite) throw new RunError('This runner does not know the requested test suite.')
+  const tests = coveredTests(suite, run)
+  return judgeSuite(suite, await runSuite({ suite, run, tests, allowed, signal }), tests)
+}
+
+async function execute(pool: Pool, run: Run, runSuite: SuiteRunner, signal: AbortSignal) {
   const allowed = async () => Boolean((await pool.query(`SELECT 1 FROM scan_runs r JOIN scan_scopes s ON s.id=r.scope_id
     WHERE r.id=$1 AND r.status='RUNNING' AND s.status='APPROVED' AND s.expires_at>now()`, [run.id])).rowCount)
-  const tests = coveredTests(suite, run)
-  const evidence = await runSuite({ suite, run, tests, allowed, signal })
+  const checks = run.suite === generatedSuiteId ? await executeGenerated(pool, run, allowed, signal)
+    : await executeSuite(run, runSuite, allowed, signal)
   if (!await allowed()) throw new RunError('The scope expired or was revoked during the run. Its results were discarded.')
-  const checks = judgeSuite(suite, evidence, tests)
   await transaction(pool, async db => {
     const { rowCount } = await db.query("UPDATE scan_runs SET status='COMPLETED',finished_at=now() WHERE id=$1 AND status='RUNNING'", [run.id])
     if (!rowCount) return

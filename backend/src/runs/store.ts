@@ -1,6 +1,7 @@
 import pg, { type Pool } from 'pg'
-import { coveredTests, requestsNeeded, suitesFor } from '../../../shared/suite.ts'
+import { coveredTests, generatedSuiteId, requestsNeeded, suitesFor } from '../../../shared/suite.ts'
 import { audit, transaction } from '../audit.ts'
+import { generatedPlan } from '../generated/plan.ts'
 
 // The runner holds this session lock while it is alive, so there is one runner per
 // database and the Portal can tell whether it is up.
@@ -34,7 +35,9 @@ export async function requestRun(pool: Pool, actor: string, scopeId: string, sui
         v.target_id,v.version_label,s.routes,s.accounts,s.max_requests
         FROM scan_scopes s JOIN target_versions v ON v.id=s.target_version_id WHERE s.id=$1`, [scopeId])).rows
       if (!scope) return 'missing'
-      const suite = suitesFor(scope).find(item => item.id === suiteId)
+      const suite: { id: string; tests: readonly { routes: { method: string; path: string }[]; accounts: string[]; requests: number }[] } | undefined =
+        suiteId === generatedSuiteId ? { id: generatedSuiteId, ...await generatedPlan(db, scope.target_version_id) }
+        : suitesFor(scope).find(item => item.id === suiteId)
       if (!suite) return 'unsupported'
       const tests = coveredTests(suite, scope)
       if (!tests.length) return 'uncovered'

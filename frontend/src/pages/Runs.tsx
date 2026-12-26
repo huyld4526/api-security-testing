@@ -1,10 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Play } from 'lucide-react';
-import { cancelRun, fetchRuns, fetchScopes, requestRun, type Scope, type TestRun } from '../lib/api';
+import { cancelRun, fetchGeneratedPlan, fetchRuns, fetchScopes, requestRun, type Scope, type TestRun } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
 import { useCan, useUser } from '../lib/session';
 import { EmptyState, formatDate, PageHeading, RequestError, ResourceView, useResource } from '../components/ReportUI';
-import { coveredTests, findSuite, requestsNeeded, suitesFor, type Suite } from '../../../shared/suite.ts';
+import { coveredTests, findSuite, generatedSuiteId, requestsNeeded, suitesFor } from '../../../shared/suite.ts';
 
 const statusClass: Record<TestRun['status'], string> = {
   PENDING: 'severity-medium', RUNNING: 'severity-low', COMPLETED: 'result-pass', FAILED: 'result-fail', CANCELLED: 'result-skipped',
@@ -75,7 +75,7 @@ function RunRow({ run, onChanged, onOpenReport }: { run: TestRun; onChanged: () 
 
   return <tr>
     <td><strong>{run.target_name} · {run.version_label}</strong><small>{run.purpose}</small></td>
-    <td><span className="flow-tag">{findSuite(run.suite)?.tool ?? run.suite}</span></td>
+    <td><span className="flow-tag">{run.suite === generatedSuiteId ? 'AI' : findSuite(run.suite)?.tool ?? run.suite}</span></td>
     <td>{formatDate(run.created_at, lang)}<small>{run.requested_by_name ?? '–'}</small></td>
     <td><span className={`flow-result ${statusClass[run.status]}`}>{label}</span>{run.error_message && <small>{run.error_message}</small>}</td>
     <td>{run.status === 'COMPLETED' ? `${run.passed} / ${run.failed} / ${run.total}` : '–'}</td>
@@ -114,22 +114,13 @@ function RunForm({ onQueued }: { onQueued: () => void }) {
       const usable = data.filter(scope => scope.state === 'ACTIVE' && suitesFor(scope).length);
       if (!usable.length) return <EmptyState>{t('No active scope for the Mobile target. Request one in "Scan scopes" and have another administrator approve it.', 'Chưa có phạm vi còn hiệu lực cho mục tiêu Mobile. Hãy gửi yêu cầu ở "Phạm vi quét" và nhờ quản trị viên khác duyệt.')}</EmptyState>;
       const chosen = usable.find(scope => scope.id === scopeId);
-      const suites = chosen ? suitesFor(chosen) : [];
-      const suite = suites.find(item => item.id === suiteId) ?? suites[0];
-      return <form className="report-stack" onSubmit={event => void submit(event, suite.id)}>
+      return <form className="report-stack" onSubmit={event => void submit(event, suiteId || suitesFor(chosen!)[0].id)}>
         <label className="report-field"><span className="flow-label">{t('Approved scope', 'Phạm vi đã duyệt')}</span>
           <select value={chosen?.id ?? ''} onChange={event => setScopeId(event.target.value)} required>
             <option value="">{t('Choose a scope', 'Chọn phạm vi')}</option>
             {usable.map(scope => <option key={scope.id} value={scope.id}>{scope.target_name} · {scope.version_label} · {scope.purpose} · {t('until', 'đến')} {formatDate(scope.expires_at, lang)}</option>)}
           </select></label>
-        {chosen && <><label className="report-field"><span className="flow-label">{t('Test suite', 'Bộ kiểm thử')}</span>
-          <select value={suite.id} onChange={event => setSuiteId(event.target.value)}>
-            {suites.map(item => <option key={item.id} value={item.id}>{{
-              pytest: t('pytest: every Mobile check, on the running lab', 'pytest: toàn bộ mục kiểm tra Mobile, trên lab đang chạy'),
-              newman: t('Newman: access control and input, on an isolated copy (about 1 minute)', 'Newman: phân quyền và nhập liệu, trên bản sao cô lập (khoảng 1 phút)'),
-            }[item.tool]}</option>)}
-          </select></label>
-          <Coverage suite={suite} scope={chosen} /></>}
+        {chosen && <SuiteChoice key={chosen.id} scope={chosen} value={suiteId} onChange={setSuiteId} />}
         {problem && <RequestError error={problem.error} />}
         <div className="report-actions"><button className="report-button report-button-primary" disabled={busy || !chosen}><Play size={15} />{t('Run tests', 'Chạy kiểm thử')}</button></div>
       </form>;
@@ -137,7 +128,31 @@ function RunForm({ onQueued }: { onQueued: () => void }) {
   </section>;
 }
 
-function Coverage({ suite, scope }: { suite: Suite; scope: Scope }) {
+function SuiteChoice({ scope, value, onChange }: { scope: Scope; value: string; onChange: (id: string) => void }) {
+  const { t } = useLanguage();
+  const load = useCallback((signal: AbortSignal) => fetchGeneratedPlan(scope.target_version_id, signal), [scope.target_version_id]);
+  const { state } = useResource(load);
+  const plan = state.status === 'ready' ? state.data : null;
+  const suites = suitesFor(scope);
+  const suite = value === generatedSuiteId ? plan : suites.find(item => item.id === value) ?? suites[0];
+  return <>
+    <label className="report-field"><span className="flow-label">{t('Test suite', 'Bộ kiểm thử')}</span>
+      <select value={value || suites[0].id} onChange={event => onChange(event.target.value)}>
+        {suites.map(item => <option key={item.id} value={item.id}>{{
+          pytest: t('pytest: every Mobile check, on the running lab', 'pytest: toàn bộ mục kiểm tra Mobile, trên lab đang chạy'),
+          newman: t('Newman: access control and input, on an isolated copy (about 1 minute)', 'Newman: phân quyền và nhập liệu, trên bản sao cô lập (khoảng 1 phút)'),
+        }[item.tool]}</option>)}
+        {plan && Boolean(plan.tests.length) && <option value={generatedSuiteId}>{t(`AI: ${plan.tests.length} accepted case(s), on the running lab`, `AI: ${plan.tests.length} ca đã được duyệt, trên lab đang chạy`)}</option>}
+      </select></label>
+    {suite && <Coverage suite={suite} scope={scope} />}
+    {value === generatedSuiteId && plan && Boolean(plan.skipped.length) && <details className="report-help">
+      <summary>{t(`${plan.skipped.length} accepted case(s) cannot be automated`, `${plan.skipped.length} ca đã duyệt chưa tự động hóa được`)}</summary>
+      <ul>{plan.skipped.map(item => <li key={`${item.method} ${item.path} ${item.category}`}><code>{item.method} {item.path}</code> · {item.category}: {item.reason}</li>)}</ul>
+    </details>}
+  </>;
+}
+
+function Coverage({ suite, scope }: { suite: { tests: readonly { routes: readonly { method: string; path: string }[]; accounts: readonly string[]; requests: number; checks: readonly unknown[] }[] }; scope: Scope }) {
   const { t } = useLanguage();
   const tests = coveredTests(suite, scope);
   const count = (items: readonly { checks: readonly unknown[] }[]) => items.reduce((sum, test) => sum + test.checks.length, 0);

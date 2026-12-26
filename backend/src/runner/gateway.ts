@@ -66,14 +66,19 @@ export async function openGateway({ target, routes, maxRequests, allowed }: Opti
 export type Tool = (input: { version: string; url: string; tests: readonly { name: string }[]; signal: AbortSignal }) => Promise<Evidence>
 
 // For tools that test the running lab: they only learn the gateway's address.
-export const throughGateway = (tool: Tool): SuiteRunner => async ({ run, tests, allowed, signal }) => {
+export const throughGateway = (tool: Tool): SuiteRunner => async ({ run, tests, allowed, signal }) =>
+  withGateway(run, allowed, url => tool({ version: run.version_label, url, tests, signal }))
+
+// Gives the work the only address it may send to, limited to what the scope approves.
+export async function withGateway<T>(run: { base_url: string; routes: Route[]; max_requests: number }, allowed: () => Promise<boolean>,
+  work: (url: string) => Promise<T>) {
   const target = labAddress(run.base_url)
   if (!target) throw new RunError('The runner only tests lab targets on this machine (http://127.0.0.1).')
   const gateway = await openGateway({ target, routes: run.routes, maxRequests: run.max_requests, allowed })
-  let evidence
-  try { evidence = await tool({ version: run.version_label, url: gateway.url, tests, signal }) }
+  let outcome
+  try { outcome = await work(gateway.url) }
   finally { await gateway.close() }
   if (gateway.stats.limited) throw new RunError('The run reached the request limit of its scope.')
   if (!gateway.stats.answered && await allowed()) throw new RunError('The target did not answer. Start the lab with "npm run lab:up".')
-  return evidence
+  return outcome
 }

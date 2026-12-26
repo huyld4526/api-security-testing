@@ -1,0 +1,25 @@
+{
+  "target_id": "10000000-0000-0000-0000-000000000003",
+  "login": { "path": "/api/login", "username_field": "username", "password_field": "password", "token_field": "access_token" },
+  "accounts": {
+    "alice": { "password": "alice-pass-123", "params": { "user_id": "1", "order_id": "1001" } },
+    "bob": { "password": "bob-pass-123", "params": { "user_id": "2", "order_id": "1002" } },
+    "admin": { "password": "admin-pass-123", "params": { "user_id": "3" } }
+  },
+  "actor": "alice",
+  "other": "bob",
+  "admin": "admin",
+  "admin_operations": ["GET /api/admin/users"],
+  "sensitive_fields": ["password", "is_admin"],
+  "privileged_values": { "role": "admin", "is_admin": true },
+  "bodies": {
+    "POST /api/login": { "username": "{{account}}", "password": "{{password}}" },
+    "PATCH /api/users/{user_id}": { "email": "{{account}}@example.test" },
+    "POST /api/register": { "username": "ai_{{unique}}", "password": "long-lab-password" }
+  },
+  "invalid_bodies": {
+    "POST /api/login": { "username": "", "password": "" },
+    "PATCH /api/users/{user_id}": { "email": "not-an-email" },
+    "POST /api/register": { "username": "!{{unique}}", "password": "x" }
+  }
+}

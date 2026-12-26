@@ -74,13 +74,16 @@ export const suites: readonly Suite[] = [
   { id: 'mobile-security-matrix', tool: 'pytest', ...mobile, tests: pytestTests },
   { id: 'mobile-newman-access', tool: 'newman', ...mobile, tests: newmanTests },
 ]
+// Built at run time from the suggestions people accepted; see backend/src/generated.
+export const generatedSuiteId = 'ai-accepted'
 export const findSuite = (id: string | null) => suites.find(suite => suite.id === id)
 export const suitesFor = (scope: { target_id: string; version_label: string }) =>
   suites.filter(suite => suite.target_id === scope.target_id && suite.versions.includes(scope.version_label))
 
 const routeKey = ({ method, path }: { method: string; path: string }) => `${method} ${path.replace(/\{[^}]+\}/g, '{}')}`
 
-export function coveredTests(suite: Suite, scope: { routes: { method: string; path: string }[]; accounts: string[] }) {
+export function coveredTests<Test extends { routes: readonly { method: string; path: string }[]; accounts: readonly string[] }>(
+  suite: { tests: readonly Test[] }, scope: { routes: { method: string; path: string }[]; accounts: string[] }) {
   const allowed = new Set(scope.routes.map(routeKey))
   return suite.tests.filter(test =>
     test.routes.every(route => allowed.has(routeKey(route))) && test.accounts.every(name => scope.accounts.includes(name)))
