@@ -19,6 +19,7 @@ export type Target = {
 export type ReportSummary = {
   id: string;
   target_id: string;
+  target_version_id: string;
   target_name: string;
   application_type: string;
   version_label: string;
@@ -49,6 +50,9 @@ export type Finding = {
   evidence: { actor: string; request: string; response: string }[];
   explanation: { explanation: string; impact: string; steps: string[]; model: string; external: boolean } | null;
 };
+
+// The last known outcome of one check, across all runs of a version.
+export type CheckStatus = Pick<Finding, 'method' | 'endpoint' | 'category' | 'severity' | 'result'> & { finding_id: string; run_id: string; checked_at: string };
 
 export type Report = ReportSummary & { findings: Finding[] };
 
@@ -192,13 +196,9 @@ export const fetchRuns = (signal: AbortSignal) => request<{ runner_online: boole
 export const requestRun = (scope_id: string, suite: string) => send<TestRun>('/runs', { scope_id, suite });
 export const cancelRun = (id: string) => send<TestRun>(`/runs/${encodeURIComponent(id)}/cancel`, {});
 
-export async function fetchHealth(signal: AbortSignal): Promise<void> {
-  const data = await request<{ ok: true }>('/health', { signal });
-  if (data.ok !== true) throw new Error('Unexpected health response');
-}
-
 export const fetchTargets = (signal: AbortSignal) => request<Target[]>('/targets', { signal });
 export const fetchReports = (signal: AbortSignal) => request<ReportSummary[]>('/scans', { signal });
+export const fetchStatus = (versionId: string, signal: AbortSignal) => request<CheckStatus[]>(`/status/${encodeURIComponent(versionId)}`, { signal });
 export const fetchReport = (id: string, signal: AbortSignal) => request<Report>(`/scans/${encodeURIComponent(id)}`, { signal });
 export const createReport = (target_version_id: string, input: ReportInput) => send<Report>('/reports', { ...input, target_version_id });
 

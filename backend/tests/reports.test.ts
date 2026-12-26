@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import pg from 'pg'
 import { reportSchema } from '../src/reports/schema.ts'
-import { importReport, listRuns, listTargets, runDetails } from '../src/reports/store.ts'
+import { importReport, listRuns, listTargets, runDetails, versionStatus } from '../src/reports/store.ts'
 
 const v1 = '20000000-0000-0000-0000-000000000003'
 const v2 = '20000000-0000-0000-0000-000000000004'
@@ -51,6 +51,14 @@ test('PostgreSQL persists and returns historical reports with stable fingerprint
     assert.deepEqual(fixed?.evidence,[{ actor: 'SYSTEM', request: '', response: 'HTTP 204' }])
     assert.equal(comparison.findings.find(item => item.result === 'SKIPPED')?.evidence.length,0)
     assert.ok((await listRuns(pool)).some(run => run.id === before.id))
+    // The current state keeps the last conclusive outcome, and a real PASS replaces an older FAIL.
+    const state = async (result: 'ERROR' | 'PASS') => {
+      const saved = await importReport(pool, reportSchema.parse({ ...sample, checks: [{ ...sample.checks[0], result }] }), null)
+      assert.ok(saved && saved !== 'conflict')
+      return (await versionStatus(pool, v1)).filter(item => item.endpoint === '/fixtures/{id}' && item.category === 'SECURITY_HEADERS').map(item => item.result)
+    }
+    assert.deepEqual(await state('ERROR'), ['FAIL'])
+    assert.deepEqual(await state('PASS'), ['PASS'])
     const run = { source_run_id: crypto.randomUUID(), started_at: '2026-01-01T02:00:00Z', finished_at: '2026-01-01T02:01:00Z' }
     const input = reportSchema.parse({ ...sample, run, checks: ['TLS','CORS','INPUT_VALIDATION','ERROR_HANDLING','LOGGING'].map(category => ({
       ...sample.checks[0], category, evidence: { actor: 'USER_A', expected: 'PRESENT', observed: 'ABSENT' },

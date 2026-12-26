@@ -17,13 +17,16 @@ npm start                # database, lab, API, runner, Portal và Ollama
 
 Mở <http://127.0.0.1:5176>. Ctrl+C dừng các tiến trình do `npm start` mở; database và lab vẫn chạy trong Docker. `npm run setup` không bao giờ ghi đè `.env` đã có. Cần hai tài khoản vì người yêu cầu phạm vi không được tự duyệt.
 
-Một vòng đầy đủ trên Portal:
+Menu chính dành cho người dùng thường, viết bằng lời dễ hiểu:
 
-1. **Danh mục API**: nhập `openapi.json` của Mobile (lấy tại <http://127.0.0.1:8001/openapi.json>), tùy chọn nhập lưu lượng của app.
-2. Bấm **Đề xuất ca kiểm thử**, rồi nhận hoặc loại từng ca.
-3. **Phạm vi quét**: bấm **Điền theo ca AI đã duyệt**, gửi; ADMIN khác duyệt.
-4. **Chạy kiểm thử**: chọn bộ **AI**. Chạy cho cả v1 và v2 để so sánh.
-5. **Phát hiện trong báo cáo**: mở mục không đạt, bấm **AI giải thích và cách sửa**, tải báo cáo HTML hoặc SARIF.
+- **Trang chủ**: ứng dụng đang có vấn đề gì, nên sửa gì trước. Số liệu gộp kết quả mới nhất của từng nội dung, từ mọi công cụ; không tính dữ liệu mẫu.
+- **Kiểm tra**: ba bước. Chọn nội dung (bộ có sẵn, bản sao cô lập hoặc **Để AI gợi ý**), xin phép, bắt đầu. Portal tự điền phạm vi cần xin; ADMIN khác mở cùng trang và bấm **Đồng ý**.
+- **Kết quả**: từng vấn đề, vì sao quan trọng, cách sửa, **Trợ lý AI** và nút **Tải về** (HTML, SARIF, CSV, JSON).
+- **So sánh**: trước và sau khi sửa, ví dụ v1 và v2.
+
+Để AI gợi ý, cần tệp OpenAPI của ứng dụng; với lab Mobile, tải tại <http://127.0.0.1:8001/openapi.json>.
+
+Phần kỹ thuật nằm trong menu tài khoản, mục **Công cụ chuyên gia**: Quyền kiểm tra (phạm vi quét), Lịch sử chạy, Danh mục API, Nhập kết quả, Kiwi TCMS, Tài khoản và nhật ký.
 
 ## Kiến trúc
 
@@ -50,7 +53,7 @@ Collection crAPI trong `postman/` và mục tiêu crAPI, Juice Shop chưa chạy
 
 | Đường dẫn | Vai trò |
 | --- | --- |
-| `frontend/` | Portal React/Vite: `pages/`, `components/`, `lib/` (client API, ngôn ngữ), `styles/` |
+| `frontend/` | Portal React/Vite: `pages/`, `components/`, `lib/` (client API, đường dẫn, câu chữ cho người dùng ở `plain.ts`), `styles/` |
 | `backend/` | API TypeScript: `src/reports/` (nhập và đọc báo cáo), `src/kiwi/` (XML-RPC và đồng bộ), `src/auth/`, `src/users/`, `src/scopes/` (đăng nhập, tài khoản, phạm vi quét), `src/runs/` (hàng đợi), `src/runner/` (tiến trình chạy kiểm thử), `src/specs/` và `src/traffic/` (OpenAPI, lưu lượng app), `src/llm/`, `src/proposals/`, `src/explain/` (mô hình ngôn ngữ), `src/generated/` (mẫu request của ca AI) |
 | `shared/` | Hợp đồng báo cáo, vai trò, phạm vi quét và danh mục bộ kiểm thử dùng chung cho Portal và API |
 | `database/` | Migration, seed và hướng dẫn PostgreSQL |
@@ -114,17 +117,17 @@ API chỉ lắng nghe ở `127.0.0.1:8000`; Vite chuyển tiếp `/api` cùng or
 
 ## Danh mục API
 
-Ở màn **Danh mục API**, ANALYST chọn phiên bản mục tiêu và nhập tệp OpenAPI 3 dạng JSON (tối đa 500 KiB), ví dụ `targets/crapi/openapi-spec.json`. Portal liệt kê mọi endpoint, đánh dấu endpoint chưa có mục kiểm tra và endpoint cần đăng nhập, trỏ tới một đối tượng cụ thể nhưng chưa được kiểm tra quyền sở hữu.
+Trong **Công cụ chuyên gia → Danh mục API**, ANALYST chọn phiên bản mục tiêu và nhập tệp OpenAPI 3 dạng JSON (tối đa 500 KiB), ví dụ `targets/crapi/openapi-spec.json`. Portal liệt kê mọi endpoint, đánh dấu endpoint chưa có mục kiểm tra và endpoint cần đăng nhập, trỏ tới một đối tượng cụ thể nhưng chưa được kiểm tra quyền sở hữu.
 
 - Có kiểm tra nghĩa là bộ kiểm thử có mục cho endpoint đó, **không có nghĩa là đã đạt**.
 - Chỉ lưu phương thức, đường dẫn, tên và kiểu trường, cùng mã băm của tệp. Không lưu mô tả, ví dụ hay tệp gốc; không tải `$ref` bên ngoài hay gọi tới `servers`.
 - Phần đường dẫn trong `servers` đầu tiên (ví dụ `/b2b/v2`) được ghép vào endpoint. Chưa hỗ trợ YAML và Swagger 2.0.
 - **Lưu lượng từ app di động** (cùng màn): nhập tệp HAR hoặc tệp xuất của proxy lab để so những gì app thực sự gọi với tài liệu. Endpoint không có trong tài liệu được đánh dấu (OWASP API9). Chỉ lưu phương thức, đường dẫn (mã số thay bằng `{id}`) và mã trạng thái. Lấy lưu lượng lab: chạy `docker compose --env-file .env -f infra/lab/compose.yaml --profile proxy up -d mitmproxy`, cho client đi qua proxy (PowerShell: `$env:HTTP_PROXY="http://127.0.0.1:8080"; python targets/mobile-demo/app-client/mobile_client.py --base http://mobile-v2:8000`), rồi `python export_traffic.py` trong `targets/mobile-demo/proxy-scripts`. Cổng mặc định 8080; nếu Windows chặn, đổi `MITMPROXY_PORT`.
-- Nhập tệp mới thay danh mục của phiên bản đó. Khi yêu cầu phạm vi quét, nút **Lấy endpoint từ OpenAPI** điền sẵn danh sách; hãy bỏ bớt những endpoint không cần trước khi gửi duyệt (tối đa 100).
+- Nhập tệp mới thay danh mục của phiên bản đó. Khi yêu cầu phạm vi quét, trong Quyền kiểm tra, nút **Lấy endpoint từ OpenAPI** điền sẵn danh sách; hãy bỏ bớt những endpoint không cần trước khi gửi duyệt (tối đa 100).
 
 ## Đề xuất ca kiểm thử bằng LLM
 
-Dưới danh mục API, ANALYST bấm **Đề xuất ca kiểm thử** để mô hình ngôn ngữ gợi ý ca cho các endpoint còn thiếu, tối đa 12 endpoint mỗi lần. Sau đó người dùng nhận hoặc loại từng đề xuất. **Đề xuất không bao giờ tự chạy**; chỉ ca được người nhận mới vào bộ kiểm thử **AI** (xem phần dưới).
+Dưới danh mục API, ANALYST (hoặc ở **Kiểm tra → Để AI gợi ý**) bấm **Nhờ AI gợi ý** để mô hình ngôn ngữ gợi ý ca cho các endpoint còn thiếu, tối đa 12 endpoint mỗi lần. Sau đó người dùng nhận hoặc loại từng đề xuất. **Đề xuất không bao giờ tự chạy**; chỉ ca được người nhận mới vào bộ kiểm thử **AI** (xem phần dưới).
 
 | | Trên máy này (mặc định) | Dịch vụ bên ngoài |
 | --- | --- | --- |
@@ -147,14 +150,14 @@ Có ba bộ kiểm thử cho Mobile v1 và v2:
 | **pytest** (`targets/mobile-demo/tests`) | Lab đang chạy ở `127.0.0.1:8001`, `8002` | 12 mục, cần alice, bob và admin; vài giây |
 | **Newman** (`targets/mobile-demo/postman`, qua `engine/`) | Bản sao tạm của cùng image, không có mạng, xóa sau khi chạy | 7 mục, chỉ dùng alice; khoảng 1 phút |
 
-| **AI** (ca đã được người duyệt) | Lab đang chạy, qua cùng cổng phạm vi như pytest | Theo các ca đã nhận; nút **Điền theo ca AI đã duyệt** tính sẵn |
+| **AI** (ca đã được người duyệt) | Lab đang chạy, qua cùng cổng phạm vi như pytest | Theo các ca đã nhận; Portal tính sẵn phạm vi |
 
 pytest và Newman dùng chung mã luật, nên cùng một mục kiểm tra so sánh được giữa hai công cụ. Ca AI dùng mã luật riêng (`ai-…`), so sánh được giữa v1 và v2. Cần Python 3.12 và Docker.
 
 1. Đặt `MOBILE_V2_JWT_SECRET` trong `.env`, rồi chạy `npm run lab:up` và `npm run runner:install` (một lần). Muốn dùng Newman thì chạy thêm `npm run engine:setup`.
 2. Mở thêm terminal, chạy `npm run runner`. Mỗi database chỉ có một runner; các lượt chạy lần lượt.
-3. ANALYST vào **Phạm vi quét**, bấm **Điền theo bộ kiểm thử Mobile** rồi gửi duyệt. Một ADMIN khác duyệt.
-4. Vào **Chạy kiểm thử**, chọn phạm vi, bộ kiểm thử và bấm chạy. Lượt hoàn tất xuất hiện như một báo cáo, dùng được cho re-test và Kiwi.
+3. ANALYST vào **Kiểm tra**, chọn ứng dụng, nội dung rồi bấm **Gửi yêu cầu**. Một ADMIN khác bấm **Đồng ý**.
+4. Bấm **Bắt đầu**. Lượt hoàn tất xuất hiện trong **Kết quả**, dùng được cho So sánh và Kiwi. Muốn tự chọn từng endpoint thì dùng **Quyền kiểm tra** và **Lịch sử chạy** trong Công cụ chuyên gia.
 
 - API không gọi tới mục tiêu. Với pytest, runner gửi mọi request qua một cổng chỉ cho đi method và endpoint đã duyệt, đếm giới hạn request, và kiểm tra lại phạm vi **trước từng request**: thu hồi hoặc hủy là dừng ngay, kết quả dở dang bị bỏ.
 - Với Newman, runner cấp cho engine bản duyệt lập từ phạm vi trong Portal và rút lại khi phạm vi bị thu hồi. Engine đọc lại bản duyệt trước từng request. Kết quả chỉ được lưu khi engine báo `COMPLETED` và `MATCH`, tức là chính mục tiêu đã ghi nhận đúng các request đó.
@@ -170,12 +173,12 @@ Mô hình chỉ chọn **endpoint và loại lỗi**. Request được dựng t�
 - Tự động hóa được: BOLA, xác thực, BFLA (chỉ thao tác khai trong `admin_operations`), BOPLA (lộ trường hoặc tự gán quyền), kiểm tra dữ liệu vào và xử lý lỗi. Loại khác, request `DELETE` và ca thiếu dữ liệu trong hồ sơ được liệt kê kèm lý do, không bị tính là đạt.
 - Kết luận theo quy tắc cố định; `PASS` chỉ khi request đối chứng hợp lệ thành công. Ca gửi dữ liệu có thể thay đổi lab; khởi động lại lab để về trạng thái ban đầu.
 - Thêm ứng dụng mới: viết thêm một `lab-profile.json` với `target_id` của ứng dụng; lab phải chạy trên chính máy này.
-- **AI giải thích và cách sửa** có ở mục `FAIL` và `ERROR`. Đây là gợi ý, có thể sai; nó không đổi kết quả đã ghi.
-- **Báo cáo (HTML/PDF)** là một tệp HTML, in ra PDF từ trình duyệt. **SARIF 2.1.0** dùng cho công cụ đọc kết quả bảo mật như GitHub code scanning.
+- **Trợ lý AI** có ở mục `FAIL` và `ERROR`. Đây là gợi ý, có thể sai; nó không đổi kết quả đã ghi.
+- Báo cáo để đọc là một tệp HTML, in ra PDF từ trình duyệt. **SARIF 2.1.0** dùng cho công cụ đọc kết quả bảo mật như GitHub code scanning.
 
 ## Nhập và re-test
 
-Có thể nhập kết quả từ công cụ khác. Trong màn **Targets & reports**, chọn ứng dụng và phiên bản rồi nhập JSON theo [file minh họa](backend/examples/report.json). Đây là ví dụ hợp đồng, không phải kết quả kiểm thử thật. Các run seed được đánh dấu riêng và không đại diện cho một lần chạy thật.
+Có thể nhập kết quả từ công cụ khác. Trong **Công cụ chuyên gia → Nhập kết quả**, chọn ứng dụng và phiên bản rồi nhập JSON theo [file minh họa](backend/examples/report.json). Đây là ví dụ hợp đồng, không phải kết quả kiểm thử thật. Các run seed được đánh dấu riêng và không đại diện cho một lần chạy thật.
 
 - `GET /api/targets`, `GET /api/scans` và `GET /api/scans/:id`: đọc dữ liệu từ PostgreSQL.
 - `POST /api/reports`: nhận JSON `{ target_version_id, checks }`. Mỗi check gồm `rule_id` ổn định, HTTP `method`, `endpoint` chuẩn hóa (chỉ path template, không query/fragment), `category`, `severity`, `result` và `status_code` tùy chọn. Tối đa 1.000 check. Không gửi request/response gốc, token, cookie, credentials hay dữ liệu người dùng.
@@ -205,7 +208,7 @@ Phiên bản không có trong danh sách thì Portal không gửi lên Kiwi, đ�
 
 Chứng chỉ đi kèm image có thể không khớp `localhost`. Dùng Compose override để mount chứng chỉ và khóa của hostname đã cấu hình vào `/Kiwi/ssl/localhost.crt` và `/Kiwi/ssl/localhost.key` dưới dạng chỉ đọc để chúng tồn tại khi tạo lại container. Khóa phải đọc được bởi UID `1001`; không commit khóa. Với CA nội bộ, đặt `NODE_EXTRA_CA_CERTS` trỏ tới file CA PEM trong `.env` gốc hoặc môi trường shell, rồi chạy `npm run dev:api`. Lệnh này nạp biến môi trường trước khi khởi động tiến trình API. Không tắt kiểm tra TLS.
 
-Trong màn **Kiwi TCMS sync**, chọn báo cáo. Mỗi mục kiểm tra cần một ca **CONFIRMED** trong Test Plan của phiên bản đó, ghép theo mã `[N52:…]` ở đầu tiêu đề; phần sau mã sửa tùy ý. ADMIN bấm **Tạo ca còn thiếu trong Kiwi** để Portal tạo và thêm vào Test Plan (tài khoản tích hợp cần thêm quyền tạo test case và thêm case vào plan). Ca đã có được dùng lại, không bị sửa. Cũng có thể tạo tay theo tiêu đề trong bảng **Ánh xạ ca kiểm thử**.
+Trong **Công cụ chuyên gia → Kiwi TCMS**, chọn báo cáo. Mỗi mục kiểm tra cần một ca **CONFIRMED** trong Test Plan của phiên bản đó, ghép theo mã `[N52:…]` ở đầu tiêu đề; phần sau mã sửa tùy ý. ADMIN bấm **Tạo ca còn thiếu trong Kiwi** để Portal tạo và thêm vào Test Plan (tài khoản tích hợp cần thêm quyền tạo test case và thêm case vào plan). Ca đã có được dùng lại, không bị sửa. Cũng có thể tạo tay theo tiêu đề trong bảng **Ánh xạ ca kiểm thử**.
 
 **Push** tạo hoặc dùng lại Test Run dưới plan/build đã cấu hình và ghi kết quả vào ca đã xác nhận. **Pull** đọc lại trạng thái thực thi từ Kiwi và lưu riêng trong `kiwi_execution_snapshots`; không ghi đè kết quả báo cáo gốc. Nếu sửa trạng thái trực tiếp trên Kiwi và chỉ muốn đọc lại, dùng Pull, không dùng Push.
 

@@ -23,21 +23,21 @@ export function ProviderPicker({ action, busyLabel, sent, localNote, onRun }: {
   return <ResourceView state={providers.state} reload={providers.reload}>{data => {
     const provider = data.find(item => item.id === chosen) ?? data[0];
     const blocked = provider.external && !isAdmin;
-    return <div className="report-stack">
-      <div className="report-actions">
-        <select aria-label={t('Language model', 'Mô hình ngôn ngữ')} value={provider.id} onChange={event => { setChosen(event.target.value); setConfirmed(false); }}>
+    return <div className="stack">
+      <div className="actions">
+        {data.length > 1 && <select aria-label={t('Language model', 'Mô hình ngôn ngữ')} value={provider.id} onChange={event => { setChosen(event.target.value); setConfirmed(false); }}>
           {data.map(item => <option key={item.id} value={item.id}>{item.external ? t('External service', 'Dịch vụ bên ngoài') : t('This machine (Ollama)', 'Trên máy này (Ollama)')} · {item.model}</option>)}
-        </select>
-        <button type="button" className="report-button report-button-primary" disabled={busy || Boolean(provider.problem) || blocked || (provider.external && !confirmed)}
+        </select>}
+        <button type="button" className="button button-primary" disabled={busy || Boolean(provider.problem) || blocked || (provider.external && !confirmed)}
           onClick={() => { setBusy(true); void onRun(provider.id, confirmed).finally(() => { setBusy(false); setConfirmed(false); }); }}>
           <Sparkles size={15} />{busy && busyLabel ? busyLabel : action}</button>
-        {provider.problem && <button type="button" className="report-button" onClick={providers.reload}>{t('Check again', 'Kiểm tra lại')}</button>}
+        {provider.problem && <button type="button" className="button" onClick={providers.reload}>{t('Check again', 'Kiểm tra lại')}</button>}
       </div>
-      {provider.problem && <p className="report-message" role="status">{provider.problem}</p>}
+      {provider.problem && <p className="notice" role="status">{provider.problem}</p>}
       {provider.external ? blocked
-        ? <p className="report-note">{t('Only an administrator can use an external provider.', 'Chỉ quản trị viên được dùng dịch vụ bên ngoài.')}</p>
-        : <label className="report-message"><span><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> {sent}</span></label>
-        : <p className="report-note">{localNote}</p>}
+        ? <p className="note">{t('Only an administrator can use an external provider.', 'Chỉ quản trị viên được dùng dịch vụ bên ngoài.')}</p>
+        : <label className="notice"><span><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> {sent}</span></label>
+        : <p className="note">{localNote}</p>}
     </div>;
   }}</ResourceView>;
 }

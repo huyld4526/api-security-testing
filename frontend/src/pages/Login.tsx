@@ -1,12 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { FileText, MessageCircleHeart, UserCheck } from 'lucide-react';
+import { Brand, LanguageSwitch } from '../components/Brand';
 import { ApiError, signIn, type User } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
-import '../styles/flows.css';
-import '../styles/reports.css';
 
 export function Login({ onSignedIn }: { onSignedIn: (user: User) => void }) {
-  const { lang, setLang, t } = useLanguage();
+  const { t } = useLanguage();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
 
@@ -21,25 +20,35 @@ export function Login({ onSignedIn }: { onSignedIn: (user: User) => void }) {
       const status = error instanceof ApiError ? error.status : 0;
       setProblem(status === 401 || status === 400 ? t('The email or password is incorrect.', 'Email hoặc mật khẩu không đúng.')
         : status === 429 ? t('Too many attempts. Wait a minute and try again.', 'Bạn đã thử quá nhiều lần. Hãy chờ một phút rồi thử lại.')
-        : t('Could not reach the Portal API. Check that it is running.', 'Không kết nối được API của Portal. Hãy kiểm tra API đang chạy.'));
+        : t('We cannot reach the server. Please try again shortly.', 'Không kết nối được máy chủ. Vui lòng thử lại sau.'));
       setBusy(false);
     }
   }
 
-  return <main className="sign-in flow-page">
-    <form className="flow-card report-section report-stack" onSubmit={submit}>
-      <div className="sign-in-brand"><div className="brand-mark"><ShieldCheck size={23} strokeWidth={1.8} /></div>
-        <div><h1>{t('Sign in', 'Đăng nhập')}</h1><p className="report-note">N5.2 API Security Portal</p></div></div>
-      <label className="report-field"><span className="flow-label">Email</span>
-        <input name="email" type="email" autoComplete="username" required autoFocus /></label>
-      <label className="report-field"><span className="flow-label">{t('Password', 'Mật khẩu')}</span>
-        <input name="password" type="password" autoComplete="current-password" required maxLength={128} /></label>
-      {problem && <div role="alert" className="report-message">{problem}</div>}
-      <button className="report-button report-button-primary" type="submit" disabled={busy}>
-        {busy ? t('Signing in…', 'Đang đăng nhập…') : t('Sign in', 'Đăng nhập')}</button>
-      <p className="report-note">{t('No account yet? Ask an administrator to create one.', 'Chưa có tài khoản? Hãy nhờ quản trị viên tạo.')}</p>
-      <div className="language-switch"><button type="button" aria-pressed={lang === 'vi'} onClick={() => setLang('vi')}>VI</button><span>/</span>
-        <button type="button" aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button></div>
-    </form>
+  const steps = [
+    { icon: FileText, title: t('AI reads your API', 'AI đọc API của bạn'), text: t('It proposes what is worth checking.', 'Và đề xuất những chỗ nên kiểm tra.') },
+    { icon: UserCheck, title: t('You decide', 'Bạn quyết định'), text: t('Nothing runs until your team agrees.', 'Chưa có người trong nhóm đồng ý thì chưa chạy.') },
+    { icon: MessageCircleHeart, title: t('Clear answers', 'Câu trả lời dễ hiểu'), text: t('What is wrong, why it matters, how to fix it.', 'Sai ở đâu, vì sao quan trọng, sửa thế nào.') },
+  ];
+  return <main className="welcome">
+    <div className="welcome-form">
+      <header><Brand /><LanguageSwitch /></header>
+      <form className="stack" onSubmit={submit}>
+        <div><h1>{t('Welcome back', 'Chào mừng bạn')}</h1><p className="note">{t('Sign in to see how your apps are doing.', 'Đăng nhập để xem tình trạng ứng dụng của bạn.')}</p></div>
+        <label className="field"><span className="label">Email</span>
+          <input name="email" type="email" autoComplete="username" required autoFocus /></label>
+        <label className="field"><span className="label">{t('Password', 'Mật khẩu')}</span>
+          <input name="password" type="password" autoComplete="current-password" required maxLength={128} /></label>
+        {problem && <div role="alert" className="notice notice-error">{problem}</div>}
+        <button className="button button-large button-primary" type="submit" disabled={busy}>
+          {busy ? t('Signing in…', 'Đang đăng nhập…') : t('Sign in', 'Đăng nhập')}</button>
+        <p className="note">{t('No account yet? Ask your administrator to create one.', 'Chưa có tài khoản? Hãy nhờ quản trị viên tạo giúp.')}</p>
+      </form>
+      <small className="note">© 2026 N5.2 Security · UTH · {t('Group', 'Nhóm')} 15</small>
+    </div>
+    <aside className="welcome-story">
+      <h2>{t('Is your mobile app keeping customer data safe?', 'Ứng dụng di động của bạn có đang giữ an toàn dữ liệu khách hàng?')}</h2>
+      <ol>{steps.map(({ icon: Icon, title, text }) => <li key={title}><span aria-hidden><Icon size={22} /></span><div><strong>{title}</strong><p>{text}</p></div></li>)}</ol>
+    </aside>
   </main>;
 }

@@ -3,11 +3,15 @@ import type { Pool } from 'pg'
 import { currentUser, requireRole } from '../auth/session.ts'
 import { toHtml, toSarif } from './export.ts'
 import { reportSchema, scanId } from './schema.ts'
-import { importReport, listRuns, listTargets, runDetails } from './store.ts'
+import { importReport, listRuns, listTargets, runDetails, versionStatus } from './store.ts'
 
 export function reportRoutes(pool: Pool) {
   const router = Router()
   router.get('/targets', async (_req, res) => { res.json(await listTargets(pool)) })
+  router.get('/status/:versionId', async (req, res) => {
+    const id = scanId.safeParse(req.params.versionId)
+    return id.success ? res.json(await versionStatus(pool,id.data)) : res.status(400).json({ error: 'Invalid target version ID.' })
+  })
   router.get('/scans', async (_req, res) => { res.json(await listRuns(pool)) })
   router.get('/scans/:id', async (req, res) => {
     const id = scanId.safeParse(req.params.id)

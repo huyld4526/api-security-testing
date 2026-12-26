@@ -14,16 +14,16 @@ export function Scopes() {
   const { t } = useLanguage();
   const { state, reload } = useResource(fetchScopes);
   const canRequest = useCan('ANALYST');
-  return <div className="flow-page">
-    <PageHeading section={t('SCAN SCOPES', 'PHẠM VI QUÉT')} title={t('Approved scan scopes', 'Phạm vi quét được duyệt')}
+  return <div className="page">
+    <PageHeading title={t('Permissions', 'Quyền kiểm tra')}
       description={t('A test run can only start inside a scope that another person approved and that has not expired.', 'Chỉ được chạy kiểm thử trong phạm vi do người khác duyệt và còn hiệu lực.')} />
     {canRequest && <ScopeForm onRequested={reload} />}
-    <section className="flow-card">
-      <div className="flow-card-head"><div><h2>{t('Requests and approvals', 'Yêu cầu và phê duyệt')}</h2></div>
-        <button className="report-button" onClick={reload}>{t('Refresh', 'Làm mới')}</button></div>
+    <section className="card">
+      <div className="card-head"><div><h2>{t('Requests and approvals', 'Yêu cầu và phê duyệt')}</h2></div>
+        <button className="button" onClick={reload}>{t('Refresh', 'Làm mới')}</button></div>
       <ResourceView state={state} reload={reload}>{scopes => !scopes.length
         ? <EmptyState>{t('No scope has been requested yet.', 'Chưa có yêu cầu phạm vi nào.')}</EmptyState>
-        : <div className="scope-list">{scopes.map(scope => <ScopeItem key={scope.id} scope={scope} onDecided={reload} />)}</div>}</ResourceView>
+        : <div className="divided">{scopes.map(scope => <ScopeItem key={scope.id} scope={scope} onDecided={reload} />)}</div>}</ResourceView>
     </section>
   </div>;
 }
@@ -53,10 +53,10 @@ function ScopeItem({ scope, onDecided }: { scope: Scope; onDecided: () => void }
   }
 
   const own = scope.requested_by === user.id;
-  return <article className="report-section report-stack">
-    <div className="scope-title"><h3>{scope.target_name} · {scope.version_label}</h3><span className={`flow-result ${stateClass[scope.state]}`}>{label}</span></div>
+  return <article className="card-body stack">
+    <div className="scope-title"><h3>{scope.target_name} · {scope.version_label}</h3><span className={`badge ${stateClass[scope.state]}`}>{label}</span></div>
     <p>{scope.purpose}</p>
-    <dl className="report-values">
+    <dl className="facts">
       <dt>{t('Address', 'Địa chỉ')}</dt><dd><code>{scope.base_url}</code> · {scope.environment}</dd>
       <dt>{t('Endpoints', 'Endpoint')}</dt><dd>{scope.routes.map(route => <div key={`${route.method} ${route.path}`}><code>{route.method} {route.path}</code></div>)}</dd>
       <dt>{t('Lab accounts', 'Tài khoản lab')}</dt><dd>{scope.accounts.join(', ') || t('None', 'Không dùng')}</dd>
@@ -66,13 +66,13 @@ function ScopeItem({ scope, onDecided }: { scope: Scope; onDecided: () => void }
       {scope.decided_by_name && <><dt>{t('Decided by', 'Người quyết định')}</dt><dd>{scope.decided_by_name}</dd></>}
       {scope.revoked_by_name && <><dt>{t('Revoked by', 'Người thu hồi')}</dt><dd>{scope.revoked_by_name}</dd></>}
     </dl>
-    {canDecide && scope.state === 'PENDING' && <div className="report-actions">
-      <button className="report-button report-button-primary" disabled={busy || own} onClick={() => void decide('approve')}>{t('Approve', 'Duyệt')}</button>
-      <button className="report-button" disabled={busy} onClick={() => void decide('reject')}>{own ? t('Withdraw', 'Rút yêu cầu') : t('Reject', 'Từ chối')}</button>
-      {own && <span className="report-note">{t('Another administrator must approve your request.', 'Quản trị viên khác phải duyệt yêu cầu của bạn.')}</span>}
+    {canDecide && scope.state === 'PENDING' && <div className="actions">
+      <button className="button button-primary" disabled={busy || own} onClick={() => void decide('approve')}>{t('Approve', 'Duyệt')}</button>
+      <button className="button" disabled={busy} onClick={() => void decide('reject')}>{own ? t('Withdraw', 'Rút yêu cầu') : t('Reject', 'Từ chối')}</button>
+      {own && <span className="note">{t('Another administrator must approve your request.', 'Quản trị viên khác phải duyệt yêu cầu của bạn.')}</span>}
     </div>}
-    {canDecide && ['ACTIVE', 'SCHEDULED', 'OUTDATED'].includes(scope.state) && <div className="report-actions">
-      <button className="report-button" disabled={busy} onClick={() => void decide('revoke')}>{t('Revoke', 'Thu hồi')}</button>
+    {canDecide && ['ACTIVE', 'SCHEDULED', 'OUTDATED'].includes(scope.state) && <div className="actions">
+      <button className="button" disabled={busy} onClick={() => void decide('revoke')}>{t('Revoke', 'Thu hồi')}</button>
     </div>}
     {problem && <RequestError error={problem.error} />}
   </article>;
@@ -168,31 +168,31 @@ function ScopeForm({ onRequested }: { onRequested: () => void }) {
     }
   }
 
-  return <details className="flow-card report-section scope-form">
+  return <details className="card card-body fold">
     <summary>{t('Request a scope', 'Yêu cầu phạm vi mới')}</summary>
-    <ResourceView state={targets.state} reload={targets.reload}>{data => <form ref={form} className="report-stack" onSubmit={submit}>
-      <label className="report-field"><span className="flow-label">{t('Target version', 'Phiên bản mục tiêu')}</span>
+    <ResourceView state={targets.state} reload={targets.reload}>{data => <form ref={form} className="stack" onSubmit={submit}>
+      <label className="field"><span className="label">{t('Target version', 'Phiên bản mục tiêu')}</span>
         <select name="version" required defaultValue=""><option value="">{t('Choose a target version', 'Chọn phiên bản mục tiêu')}</option>
           {data.filter(target => target.versions.length).map(target => <optgroup key={target.id} label={target.name}>
             {target.versions.map(item => <option key={item.id} value={item.id}>{item.version_label} · {item.environment} · {item.base_url}</option>)}</optgroup>)}
         </select></label>
-      <label className="report-field"><span className="flow-label">{t('Purpose', 'Mục đích')}</span><input name="purpose" required minLength={10} maxLength={500} /></label>
-      <label className="report-field"><span className="flow-label">{t('Endpoints, one per line', 'Endpoint, mỗi dòng một mục')}</span>
+      <label className="field"><span className="label">{t('Purpose', 'Mục đích')}</span><input name="purpose" required minLength={10} maxLength={500} /></label>
+      <label className="field"><span className="label">{t('Endpoints, one per line', 'Endpoint, mỗi dòng một mục')}</span>
         <textarea name="routes" required rows={4} spellCheck={false} placeholder={'GET /api/users/{user_id}\nGET /api/orders/{order_id}'} /></label>
-      <div className="report-actions"><button type="button" className="report-button" onClick={fillFromSuite}>{t('Fill in what the Mobile suite needs', 'Điền theo bộ kiểm thử Mobile')}</button>
-        <button type="button" className="report-button" onClick={() => void fillFromSpec()}>{t('Fill in endpoints from OpenAPI', 'Lấy endpoint từ OpenAPI')}</button>
-        <button type="button" className="report-button" onClick={() => void fillFromGenerated()}>{t('Fill in what the accepted AI cases need', 'Điền theo ca AI đã duyệt')}</button>
-        <span className="report-note">{t('Methods', 'Phương thức')}: {methods.join(', ')}</span></div>
-      <label className="report-field"><span className="flow-label">{t('Lab account names, separated by commas (no passwords)', 'Tên tài khoản lab, cách nhau bằng dấu phẩy (không nhập mật khẩu)')}</span>
+      <div className="actions"><button type="button" className="button" onClick={fillFromSuite}>{t('Fill in what the Mobile suite needs', 'Điền theo bộ kiểm thử Mobile')}</button>
+        <button type="button" className="button" onClick={() => void fillFromSpec()}>{t('Fill in endpoints from OpenAPI', 'Lấy endpoint từ OpenAPI')}</button>
+        <button type="button" className="button" onClick={() => void fillFromGenerated()}>{t('Fill in what the accepted AI cases need', 'Điền theo ca AI đã duyệt')}</button>
+        <span className="note">{t('Methods', 'Phương thức')}: {methods.join(', ')}</span></div>
+      <label className="field"><span className="label">{t('Lab account names, separated by commas (no passwords)', 'Tên tài khoản lab, cách nhau bằng dấu phẩy (không nhập mật khẩu)')}</span>
         <input name="accounts" placeholder="alice, bob" autoComplete="off" /></label>
-      <div className="report-grid">
-        <label className="report-field"><span className="flow-label">{t('Request limit', 'Giới hạn request')}</span><input name="max_requests" type="number" min={1} max={256} defaultValue={50} required /></label>
-        <label className="report-field"><span className="flow-label">{t('Start', 'Bắt đầu')}</span><input name="valid_from" type="datetime-local" defaultValue={localTime(0)} required /></label>
-        <label className="report-field"><span className="flow-label">{t('End', 'Kết thúc')}</span><input name="expires_at" type="datetime-local" defaultValue={localTime(24)} required /></label>
+      <div className="grid">
+        <label className="field"><span className="label">{t('Request limit', 'Giới hạn request')}</span><input name="max_requests" type="number" min={1} max={256} defaultValue={50} required /></label>
+        <label className="field"><span className="label">{t('Start', 'Bắt đầu')}</span><input name="valid_from" type="datetime-local" defaultValue={localTime(0)} required /></label>
+        <label className="field"><span className="label">{t('End', 'Kết thúc')}</span><input name="expires_at" type="datetime-local" defaultValue={localTime(24)} required /></label>
       </div>
-      {invalid && <div role="alert" className="report-message">{invalid}</div>}
+      {invalid && <div role="alert" className="notice">{invalid}</div>}
       {problem && <RequestError error={problem.error} />}
-      <div className="report-actions"><button className="report-button report-button-primary" disabled={busy}>{busy ? t('Sending…', 'Đang gửi…') : t('Send for approval', 'Gửi duyệt')}</button></div>
+      <div className="actions"><button className="button button-primary" disabled={busy}>{busy ? t('Sending…', 'Đang gửi…') : t('Send for approval', 'Gửi duyệt')}</button></div>
     </form>}</ResourceView>
   </details>;
 }

@@ -92,7 +92,7 @@ export async function listTargets(pool: Pool) {
 }
 
 type RunRow = {
-  id: string; target_id: string; target_name: string; application_type: string; version_label: string;
+  id: string; target_id: string; target_version_id: string; target_name: string; application_type: string; version_label: string;
   source_run_id: string | null; started_at: Date | null; finished_at: Date | null;
   created_at: Date; total: number; passed: number; failed: number; source: 'imported' | 'executed' | 'seed'
 }
@@ -104,7 +104,7 @@ type FindingRow = {
   remediation: string | null; evidence: { actor: string; request: string; response: string }[]
 }
 
-const runsQuery = `SELECT s.id,t.id AS target_id,t.name AS target_name,t.application_type,v.version_label,s.created_at,
+const runsQuery = `SELECT s.id,t.id AS target_id,s.target_version_id,t.name AS target_name,t.application_type,v.version_label,s.created_at,
   s.source_run_id,s.started_at,s.finished_at,
   count(f.id)::int AS total, count(*) FILTER (WHERE f.result='PASS')::int AS passed,
   count(*) FILTER (WHERE f.result='FAIL')::int AS failed,
@@ -114,6 +114,16 @@ const runsQuery = `SELECT s.id,t.id AS target_id,t.name AS target_name,t.applica
   WHERE s.status='COMPLETED'`
 export async function listRuns(pool: Pool) {
   return (await pool.query<RunRow>(`${runsQuery} GROUP BY s.id,t.id,v.version_label,i.source_type ORDER BY coalesce(s.finished_at,s.created_at) DESC,s.id`)).rows
+}
+
+// The last known outcome of every check of a version, whichever run or tool produced it.
+// A newer inconclusive result does not hide an older PASS or FAIL. Sample data is left out.
+export async function versionStatus(pool: Pool, versionId: string) {
+  return (await pool.query(`SELECT DISTINCT ON (f.fingerprint) f.id AS finding_id,s.id AS run_id,coalesce(s.finished_at,s.created_at) AS checked_at,
+    e.method,e.path_template AS endpoint,f.category,f.severity,f.result
+    FROM scan_runs s JOIN input_sources i ON i.id=s.input_source_id JOIN findings f ON f.scan_run_id=s.id JOIN endpoints e ON e.id=f.endpoint_id
+    WHERE s.target_version_id=$1 AND s.status='COMPLETED' AND i.source_type IN ('REPORT','SUITE')
+    ORDER BY f.fingerprint,(f.result IN ('PASS','FAIL')) DESC,coalesce(s.finished_at,s.created_at) DESC,s.id`, [versionId])).rows
 }
 
 export async function runDetails(pool: Pool, id: string) {

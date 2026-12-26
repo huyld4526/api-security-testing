@@ -1,9 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CircleDashed, CircleHelp } from 'lucide-react';
 import { ApiError, type ReportSummary, type Result, type Severity } from '../lib/api';
-import { useLanguage, type Language } from '../lib/i18n';
-import '../styles/flows.css';
-import '../styles/reports.css';
+import { useLanguage, type Language, type LanguageContextValue } from '../lib/i18n';
 
 export type Resource<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error'; error: unknown };
 
@@ -38,72 +36,72 @@ export type ReportSelection = ReportHistory & {
 };
 
 const formatters = {
-  en: new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'medium' }),
-  vi: new Intl.DateTimeFormat('vi', { dateStyle: 'medium', timeStyle: 'medium' }),
+  en: new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }),
+  vi: new Intl.DateTimeFormat('vi', { dateStyle: 'short', timeStyle: 'short' }),
 };
 
 export const formatDate = (value: string, lang: Language) => formatters[lang].format(new Date(value));
 
 export const reportDate = (report: ReportSummary, lang: Language) => formatDate(report.finished_at ?? report.created_at, lang);
 
-export function reportLabel(report: ReportSummary, lang: Language) {
-  return `${report.target_name} · ${report.version_label} · ${reportDate(report, lang)} · ${report.id.slice(0, 8)}`;
+export function reportLabel(report: ReportSummary, { lang, t }: LanguageContextValue) {
+  const outcome = report.failed ? t(`${report.failed} to fix`, `${report.failed} cần sửa`) : t(`${report.passed}/${report.total} passed`, `đạt ${report.passed}/${report.total}`);
+  return `${report.target_name} ${report.version_label} · ${reportDate(report, lang)} · ${outcome}${report.source === 'seed' ? ` · ${t('sample', 'dữ liệu mẫu')}` : ''}`;
 }
 
-export function PageHeading({ section, title, description, action }: { section: string; title: string; description: string; action?: ReactNode }) {
-  const { t } = useLanguage();
-  return <header className="flow-heading">
-    <div>
-      <div className="flow-eyebrow">{t('REPORT WORKSPACE', 'KHÔNG GIAN BÁO CÁO')} <ChevronRight size={13} /> {section}</div>
-      <h1>{title}</h1>
-      <p>{description}</p>
-    </div>
+export function PageHeading({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
+  return <header className="page-heading">
+    <div><h1>{title}</h1><p>{description}</p></div>
     {action}
   </header>;
 }
 
 export function EmptyState({ children }: { children: ReactNode }) {
-  return <p className="flow-empty">{children}</p>;
+  return <p className="empty">{children}</p>;
+}
+
+// Always an icon and a word, never colour alone.
+export function ResultIcon({ result, size = 18 }: { result: Result; size?: number }) {
+  const Icon = { PASS: CheckCircle2, FAIL: AlertTriangle, ERROR: CircleHelp, SKIPPED: CircleDashed }[result];
+  return <Icon size={size} className={`icon-${result.toLowerCase()}`} aria-hidden />;
 }
 
 export function ResultBadge({ result }: { result: Result }) {
   const { t } = useLanguage();
   const label = {
-    PASS: t('PASS', 'ĐẠT'), FAIL: t('FAIL', 'KHÔNG ĐẠT'),
-    ERROR: t('ERROR', 'LỖI'), SKIPPED: t('SKIPPED', 'BỎ QUA'),
+    PASS: t('Good', 'Đạt'), FAIL: t('Needs fixing', 'Cần sửa'),
+    ERROR: t('Unclear', 'Chưa rõ'), SKIPPED: t('Not checked', 'Chưa kiểm tra'),
   }[result];
-  return <span className={`flow-result result-${result.toLowerCase()}`}>{label}</span>;
+  return <span className={`badge result-${result.toLowerCase()}`}><ResultIcon result={result} size={14} />{label}</span>;
 }
 
 export function SeverityBadge({ severity }: { severity: Severity }) {
   const { t } = useLanguage();
   const label = {
-    CRITICAL: t('Critical', 'Nghiêm trọng'), HIGH: t('High', 'Cao'),
-    MEDIUM: t('Medium', 'Trung bình'), LOW: t('Low', 'Thấp'),
+    CRITICAL: t('Critical', 'Rất nghiêm trọng'), HIGH: t('Serious', 'Nghiêm trọng'),
+    MEDIUM: t('Medium', 'Trung bình'), LOW: t('Minor', 'Nhẹ'),
   }[severity];
-  return <span className={`flow-severity severity-${severity.toLowerCase()}`}>{label}</span>;
-}
-
-export function SourceBadge({ source }: Pick<ReportSummary, 'source'>) {
-  const { t } = useLanguage();
-  return <span className="flow-tag">{{ seed: t('Seed data', 'Dữ liệu khởi tạo'), imported: t('Imported', 'Đã nhập'), executed: t('Portal run', 'Portal chạy') }[source]}</span>;
+  return <span className={`badge severity-${severity.toLowerCase()}`}>{label}</span>;
 }
 
 export function RequestError({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const { t } = useLanguage();
-  const message = error instanceof ApiError
-    ? `${t('API request failed', 'Yêu cầu API thất bại')} (HTTP ${error.status}).${error.detail ? ` ${error.detail}` : ''}`
-    : t('Could not reach the report API or read its response.', 'Không thể kết nối API báo cáo hoặc đọc phản hồi.');
-  return <div className="report-message" role="alert">
-    <span>{message}</span>
-    {onRetry && <button type="button" className="report-button" onClick={onRetry}>{t('Retry', 'Thử lại')}</button>}
+  const status = error instanceof ApiError ? error.status : 0;
+  const message = !status ? t('We cannot reach the server. Check your connection and try again.', 'Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.')
+    : status === 403 ? t('Your account is not allowed to do this.', 'Tài khoản của bạn chưa được phép làm việc này.')
+    : status === 404 ? t('We could not find this. It may have been removed.', 'Không tìm thấy nội dung này. Có thể nó đã bị xóa.')
+    : status >= 500 ? t('Something went wrong on our side. Please try again.', 'Hệ thống đang gặp trục trặc. Vui lòng thử lại.')
+    : t('This could not be completed.', 'Chưa thực hiện được yêu cầu này.');
+  return <div className="notice notice-error" role="alert">
+    <span>{message}{error instanceof ApiError && error.detail && <small>{error.detail}</small>}</span>
+    {onRetry && <button type="button" className="button" onClick={onRetry}>{t('Try again', 'Thử lại')}</button>}
   </div>;
 }
 
 export function ResourceView<T>({ state, reload, children }: { state: Resource<T>; reload: () => void; children: (data: T) => ReactNode }) {
   const { t } = useLanguage();
   if (state.status === 'error') return <RequestError error={state.error} onRetry={reload} />;
-  if (state.status === 'loading') return <p role="status" className="report-message">{t('Loading saved data…', 'Đang tải dữ liệu đã lưu…')}</p>;
+  if (state.status === 'loading') return <div role="status" className="skeleton"><span className="sr-only">{t('Loading…', 'Đang tải…')}</span></div>;
   return children(state.data);
 }
 
@@ -114,12 +112,12 @@ export function ReportPicker({ label, reports, selectedId, onSelect, disabled }:
   onSelect: (id: string) => void;
   disabled?: boolean;
 }) {
-  const { lang, t } = useLanguage();
-  return <label className="report-field">
-    <span className="flow-label">{label}</span>
+  const language = useLanguage();
+  return <label className="field">
+    <span className="label">{label}</span>
     <select value={selectedId} onChange={event => onSelect(event.target.value)} disabled={disabled || !reports.length}>
-      {!selectedId && <option value="">{t('Choose a saved report', 'Chọn báo cáo đã lưu')}</option>}
-      {reports.map(report => <option key={report.id} value={report.id}>{reportLabel(report, lang)}</option>)}
+      {!selectedId && <option value="">{language.t('Choose a result', 'Chọn một lần kiểm tra')}</option>}
+      {reports.map(report => <option key={report.id} value={report.id}>{reportLabel(report, language)}</option>)}
     </select>
   </label>;
 }
@@ -127,12 +125,10 @@ export function ReportPicker({ label, reports, selectedId, onSelect, disabled }:
 export function SelectedReport({ state, reload, selectedId, onSelect, children }: ReportSelection & { children: (report: ReportSummary) => ReactNode }) {
   const { t } = useLanguage();
   return <ResourceView state={state} reload={reload}>{reports => {
-    if (!reports.length) return <EmptyState>{t('No saved reports. Run the tests or import a completed report to get started.', 'Chưa có báo cáo đã lưu. Hãy chạy kiểm thử hoặc nhập một báo cáo đã hoàn tất để bắt đầu.')}</EmptyState>;
+    if (!reports.length) return <section className="card"><EmptyState>{t('No results yet. Run a check to get started.', 'Chưa có kết quả nào. Hãy chạy một lần kiểm tra để bắt đầu.')}</EmptyState></section>;
     const selected = reports.find(report => report.id === selectedId);
     return <>
-      <section className="flow-card report-section">
-        <ReportPicker label={t('Saved report', 'Báo cáo đã lưu')} reports={reports} selectedId={selected?.id ?? ''} onSelect={onSelect} />
-      </section>
+      <div className="picker"><ReportPicker label={t('Check', 'Lần kiểm tra')} reports={reports} selectedId={selected?.id ?? ''} onSelect={onSelect} /></div>
       {selected && children(selected)}
     </>;
   }}</ResourceView>;
