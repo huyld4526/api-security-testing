@@ -1,9 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { decideScope, fetchScopes, fetchSpec, fetchTargets, maxScopeDays, methods, requestScope, scopeRequestSchema, type Scope } from '../lib/api';
+import { decideScope, fetchGeneratedPlan, fetchScopes, fetchSpec, fetchTargets, maxScopeDays, methods, requestScope, scopeRequestSchema, type Scope } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
 import { useCan, useUser } from '../lib/session';
 import { EmptyState, formatDate, PageHeading, RequestError, ResourceView, useResource } from '../components/ReportUI';
-import { suiteScope } from '../../../shared/suite.ts';
+import { requestsNeeded, suiteScope } from '../../../shared/suite.ts';
 
 const stateClass: Record<Scope['state'], string> = {
   ACTIVE: 'result-pass', PENDING: 'severity-medium', SCHEDULED: 'severity-low',
@@ -152,6 +152,22 @@ function ScopeForm({ onRequested }: { onRequested: () => void }) {
     }
   }
 
+  async function fillFromGenerated() {
+    const fields = form.current!.elements as HTMLFormControlsCollection & Record<string, HTMLInputElement>;
+    setProblem(null);
+    if (!fields.version.value) { setInvalid(t('Choose a target version first.', 'Hãy chọn phiên bản mục tiêu trước.')); return; }
+    try {
+      const { tests } = await fetchGeneratedPlan(fields.version.value);
+      setInvalid(tests.length ? '' : t('No accepted suggestion can run yet. Review them in "API catalog" first.', 'Chưa có ca đã duyệt nào chạy được. Hãy duyệt đề xuất ở "Danh mục API" trước.'));
+      if (!tests.length) return;
+      fields.routes.value = [...new Set(tests.flatMap(test => test.routes.map(route => `${route.method} ${route.path}`)))].join('\n');
+      fields.accounts.value = [...new Set(tests.flatMap(test => test.accounts))].join(', ');
+      fields.max_requests.value = String(requestsNeeded(tests));
+    } catch (error) {
+      setProblem({ error });
+    }
+  }
+
   return <details className="flow-card report-section scope-form">
     <summary>{t('Request a scope', 'Yêu cầu phạm vi mới')}</summary>
     <ResourceView state={targets.state} reload={targets.reload}>{data => <form ref={form} className="report-stack" onSubmit={submit}>
@@ -165,6 +181,7 @@ function ScopeForm({ onRequested }: { onRequested: () => void }) {
         <textarea name="routes" required rows={4} spellCheck={false} placeholder={'GET /api/users/{user_id}\nGET /api/orders/{order_id}'} /></label>
       <div className="report-actions"><button type="button" className="report-button" onClick={fillFromSuite}>{t('Fill in what the Mobile suite needs', 'Điền theo bộ kiểm thử Mobile')}</button>
         <button type="button" className="report-button" onClick={() => void fillFromSpec()}>{t('Fill in endpoints from OpenAPI', 'Lấy endpoint từ OpenAPI')}</button>
+        <button type="button" className="report-button" onClick={() => void fillFromGenerated()}>{t('Fill in what the accepted AI cases need', 'Điền theo ca AI đã duyệt')}</button>
         <span className="report-note">{t('Methods', 'Phương thức')}: {methods.join(', ')}</span></div>
       <label className="report-field"><span className="flow-label">{t('Lab account names, separated by commas (no passwords)', 'Tên tài khoản lab, cách nhau bằng dấu phẩy (không nhập mật khẩu)')}</span>
         <input name="accounts" placeholder="alice, bob" autoComplete="off" /></label>

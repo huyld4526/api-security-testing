@@ -6,6 +6,8 @@
   "engines": { "node": ">=24" },
   "workspaces": ["frontend", "backend"],
   "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "node scripts/start.mjs",
     "dev": "npm run dev --workspace @n52/frontend --",
     "dev:api": "npm run dev --workspace @n52/backend",
     "runner": "npm run runner --workspace @n52/backend",

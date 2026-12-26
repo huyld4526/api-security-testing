@@ -19,6 +19,8 @@ const onError: ErrorRequestHandler = (error, _req, res, _next) => {
     res.status(error.status).json({ error: 'Invalid or oversized request.' })
     return
   }
+  // The message only: request data may hold credentials.
+  console.error('Request failed:', error instanceof Error ? error.message : 'unknown error')
   res.status(500).json({ error: 'Portal database operation failed.' })
 }
 

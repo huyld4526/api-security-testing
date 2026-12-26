@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     // 5173 belongs to the mobile lab client: the lab backends allow that origin only.
-    server: { port: 5176, proxy },
+    server: { host: '127.0.0.1', port: 5176, proxy },
     preview: { proxy },
   }
 })

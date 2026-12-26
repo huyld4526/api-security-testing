@@ -1,0 +1,19 @@
+# PostgreSQL for the Portal on a new machine; "npm run setup" uses it.
+name: n52-portal
+services:
+  db:
+    image: postgres:15
+    container_name: n52-portal-db
+    environment:
+      POSTGRES_USER: n52_admin
+      POSTGRES_PASSWORD: ${N52_DB_ADMIN_PASSWORD:?Run "npm run setup"}
+      POSTGRES_DB: n52_security
+    ports: ['127.0.0.1:${N52_DB_PORT:-5433}:5432']
+    volumes: [data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, n52_admin, -d, n52_security]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  data:

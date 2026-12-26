@@ -1,23 +1,49 @@
 # api-security-testing
 Automated API Security Testing System for Mobile Applications – VNPT Enterprise Semester, Group 15, Topic N5.2.
 
+Portal kiểm thử bảo mật API giữa ứng dụng di động và backend, có mô hình ngôn ngữ (LLM) hỗ trợ: đề xuất ca kiểm thử, chạy những ca được người duyệt, giải thích lỗi và cách sửa. Mô hình không viết request và không quyết định kết quả.
+
+## Bắt đầu nhanh
+
+Cần Node.js 24, Docker Desktop, Python 3.12 (chạy pytest) và, nếu dùng AI, [Ollama](https://ollama.com/download) với `ollama pull qwen3:4b`.
+
+```powershell
+npm ci
+npm run setup            # máy mới: .env với bí mật ngẫu nhiên, PostgreSQL, schema
+npm run user:set -- --email admin@example.com --name "Quan tri" --role ADMIN
+npm run runner:install   # pytest
+npm start                # database, lab, API, runner, Portal và Ollama
+```
+
+Mở <http://127.0.0.1:5176>. Ctrl+C dừng các tiến trình do `npm start` mở; database và lab vẫn chạy trong Docker. `npm run setup` không bao giờ ghi đè `.env` đã có. Cần hai tài khoản vì người yêu cầu phạm vi không được tự duyệt.
+
+Một vòng đầy đủ trên Portal:
+
+1. **Danh mục API**: nhập `openapi.json` của Mobile (lấy tại <http://127.0.0.1:8001/openapi.json>), tùy chọn nhập lưu lượng của app.
+2. Bấm **Đề xuất ca kiểm thử**, rồi nhận hoặc loại từng ca.
+3. **Phạm vi quét**: bấm **Điền theo ca AI đã duyệt**, gửi; ADMIN khác duyệt.
+4. **Chạy kiểm thử**: chọn bộ **AI**. Chạy cho cả v1 và v2 để so sánh.
+5. **Phát hiện trong báo cáo**: mở mục không đạt, bấm **AI giải thích và cách sửa**, tải báo cáo HTML hoặc SARIF.
+
 ## Kiến trúc
 
 ```mermaid
 flowchart LR
-  T[targets<br/>Mobile v1 và v2, crAPI, Juice Shop]
-  T --> P[pytest<br/>targets/mobile-demo/tests]
-  R[Báo cáo chuẩn hóa<br/>shared/report.ts]
-  P -- chuyển đổi thủ công --> R
-  F -- lượt chạy trong phạm vi được duyệt --> Q[runner]
-  Q -- pytest qua cổng phạm vi --> T
-  Q -- REST v2 --> E[engine<br/>Newman và Scope Gateway]
-  E -- bản sao Mobile không có mạng --> T
-  Q -- kết luận từ phản hồi --> D
-  R -- nhập thủ công --> A[backend]
-  F[frontend] --> A
-  A --> D[(PostgreSQL)]
-  A <--> K[Kiwi TCMS]
+  S[Tài liệu OpenAPI] --> C[Danh mục API]
+  M[Lưu lượng app di động<br/>HAR hoặc proxy lab] -- endpoint ngoài tài liệu --> C
+  C --> L[LLM đề xuất ca]
+  L --> H{Người duyệt}
+  H -- ca được nhận --> G[Mẫu request cố định<br/>và hồ sơ lab]
+  G --> Q[runner]
+  P[pytest] --> Q
+  Q -- cổng phạm vi --> T[Lab Mobile v1 và v2]
+  Q -- REST v2 --> N[engine<br/>Newman và Scope Gateway]
+  N -- bản sao Mobile không có mạng --> T
+  Q -- kết luận từ phản hồi --> D[(PostgreSQL)]
+  R[Báo cáo từ công cụ khác] --> D
+  D --> X[LLM giải thích lỗi]
+  D --> E[Báo cáo HTML, SARIF]
+  D <--> K[Kiwi TCMS]
 ```
 
 Collection crAPI trong `postman/` và mục tiêu crAPI, Juice Shop chưa chạy được từ Portal.
@@ -25,20 +51,22 @@ Collection crAPI trong `postman/` và mục tiêu crAPI, Juice Shop chưa chạy
 | Đường dẫn | Vai trò |
 | --- | --- |
 | `frontend/` | Portal React/Vite: `pages/`, `components/`, `lib/` (client API, ngôn ngữ), `styles/` |
-| `backend/` | API TypeScript: `src/reports/` (nhập và đọc báo cáo), `src/kiwi/` (XML-RPC và đồng bộ), `src/auth/`, `src/users/`, `src/scopes/` (đăng nhập, tài khoản, phạm vi quét), `src/runs/` (hàng đợi), `src/runner/` (tiến trình chạy kiểm thử), `src/specs/` (nhập OpenAPI), `src/llm/` và `src/proposals/` (đề xuất ca kiểm thử) |
+| `backend/` | API TypeScript: `src/reports/` (nhập và đọc báo cáo), `src/kiwi/` (XML-RPC và đồng bộ), `src/auth/`, `src/users/`, `src/scopes/` (đăng nhập, tài khoản, phạm vi quét), `src/runs/` (hàng đợi), `src/runner/` (tiến trình chạy kiểm thử), `src/specs/` và `src/traffic/` (OpenAPI, lưu lượng app), `src/llm/`, `src/proposals/`, `src/explain/` (mô hình ngôn ngữ), `src/generated/` (mẫu request của ca AI) |
 | `shared/` | Hợp đồng báo cáo, vai trò, phạm vi quét và danh mục bộ kiểm thử dùng chung cho Portal và API |
 | `database/` | Migration, seed và hướng dẫn PostgreSQL |
 | `engine/` | Newman Engine và Scope Gateway. Gói npm độc lập, xem [README](engine/README.md) |
 | `targets/` | Ứng dụng lab để kiểm thử, xem [README](targets/README.md) |
+| `scripts/` | `setup.mjs`, `start.mjs` |
 | `kpi-evaluation/` | Ground truth, bằng chứng đã che và script tính KPI |
 | `postman/` | Collection crAPI và environment mẫu |
 | `docs/` | [Nghiên cứu crAPI](docs/phase1-crapi/README.md), `docs/security/` (threat model, checklist) |
-| `infra/` | `kiwi/` (Kiwi TCMS) và `lab/` (Compose cho Mobile, Juice Shop, mitmproxy) |
+| `infra/` | `portal/` (PostgreSQL cho máy mới), `kiwi/` (Kiwi TCMS) và `lab/` (Compose cho Mobile, Juice Shop, mitmproxy) |
 
 `frontend` và `backend` là hai npm workspace dùng chung `package-lock.json`. `engine` cố ý nằm ngoài workspace: Docker image của nó build từ lockfile riêng và dùng phiên bản TypeScript khác. Chạy các lệnh dưới đây từ thư mục gốc.
 
 | Lệnh | Tác dụng |
 | --- | --- |
+| `npm run setup`, `npm start` | Cài đặt lần đầu; chạy toàn bộ hệ thống |
 | `npm run dev`, `npm run dev:api` | Chạy Portal (`5176`) và API (`8000`) |
 | `npm run build`, `npm run check:api`, `npm run test:api` | Kiểm tra Portal và API |
 | `npm run db:migrate`, `npm run user:set` | Cập nhật schema, tạo hoặc đặt lại tài khoản |
@@ -47,9 +75,9 @@ Collection crAPI trong `postman/` và mục tiêu crAPI, Juice Shop chưa chạy
 | `npm run engine:check`, `engine:test` | Typecheck và kiểm thử cục bộ của engine |
 | `npm run lab:up`, `npm run lab:down` | Bật, tắt Mobile v1/v2 |
 
-## Chạy Portal local
+## Cài thủ công
 
-Yêu cầu Node.js 24 và PostgreSQL 13+ (có thể chạy bằng Docker).
+Dùng khi đã có database riêng, thay cho `npm run setup`. Yêu cầu Node.js 24 và PostgreSQL 13+ (có thể chạy bằng Docker).
 
 ```powershell
 npm ci
@@ -66,9 +94,9 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
    ```
 
    Quên mật khẩu thì chạy lại đúng lệnh này để đặt lại.
-5. Chạy `npm run dev:api` và `npm run dev` ở hai terminal, mở <http://127.0.0.1:5176>.
+5. Chạy `npm start`. Nếu database là container Docker, đặt `N52_DB_CONTAINER` trong `.env` để lệnh tự bật nó; nếu `ollama` không có trong PATH, đặt `OLLAMA_BIN`. Vẫn có thể chạy riêng `npm run dev:api`, `npm run dev` và `npm run runner`.
 
-API chỉ lắng nghe ở `127.0.0.1:8000`; Vite chuyển tiếp `/api` cùng origin. Nếu cổng này đã được dùng, đặt `N52_API_PORT` trong `.env` gốc và khởi động lại cả hai tiến trình. Chưa đưa Portal ra Internet: bản này chưa có cấu hình HTTPS và reverse proxy.
+API chỉ lắng nghe ở `127.0.0.1:8000`; Vite chuyển tiếp `/api` cùng origin. Nếu cổng này đã được dùng, đặt `N52_API_PORT` trong `.env` gốc và khởi động lại. Chưa đưa Portal ra Internet: bản này chưa có cấu hình HTTPS và reverse proxy.
 
 ## Tài khoản và phạm vi quét
 
@@ -91,17 +119,18 @@ API chỉ lắng nghe ở `127.0.0.1:8000`; Vite chuyển tiếp `/api` cùng or
 - Có kiểm tra nghĩa là bộ kiểm thử có mục cho endpoint đó, **không có nghĩa là đã đạt**.
 - Chỉ lưu phương thức, đường dẫn, tên và kiểu trường, cùng mã băm của tệp. Không lưu mô tả, ví dụ hay tệp gốc; không tải `$ref` bên ngoài hay gọi tới `servers`.
 - Phần đường dẫn trong `servers` đầu tiên (ví dụ `/b2b/v2`) được ghép vào endpoint. Chưa hỗ trợ YAML và Swagger 2.0.
+- **Lưu lượng từ app di động** (cùng màn): nhập tệp HAR hoặc tệp xuất của proxy lab để so những gì app thực sự gọi với tài liệu. Endpoint không có trong tài liệu được đánh dấu (OWASP API9). Chỉ lưu phương thức, đường dẫn (mã số thay bằng `{id}`) và mã trạng thái. Lấy lưu lượng lab: chạy `docker compose --env-file .env -f infra/lab/compose.yaml --profile proxy up -d mitmproxy`, cho client đi qua proxy (PowerShell: `$env:HTTP_PROXY="http://127.0.0.1:8080"; python targets/mobile-demo/app-client/mobile_client.py --base http://mobile-v2:8000`), rồi `python export_traffic.py` trong `targets/mobile-demo/proxy-scripts`. Cổng mặc định 8080; nếu Windows chặn, đổi `MITMPROXY_PORT`.
 - Nhập tệp mới thay danh mục của phiên bản đó. Khi yêu cầu phạm vi quét, nút **Lấy endpoint từ OpenAPI** điền sẵn danh sách; hãy bỏ bớt những endpoint không cần trước khi gửi duyệt (tối đa 100).
 
 ## Đề xuất ca kiểm thử bằng LLM
 
-Dưới danh mục API, ANALYST bấm **Đề xuất ca kiểm thử** để mô hình ngôn ngữ gợi ý ca cho các endpoint còn thiếu, tối đa 12 endpoint mỗi lần. Sau đó người dùng nhận hoặc loại từng đề xuất. **Đề xuất không bao giờ được tự chạy** và không ảnh hưởng tới kết quả kiểm thử; mục được nhận là danh sách việc để nhóm viết thành test.
+Dưới danh mục API, ANALYST bấm **Đề xuất ca kiểm thử** để mô hình ngôn ngữ gợi ý ca cho các endpoint còn thiếu, tối đa 12 endpoint mỗi lần. Sau đó người dùng nhận hoặc loại từng đề xuất. **Đề xuất không bao giờ tự chạy**; chỉ ca được người nhận mới vào bộ kiểm thử **AI** (xem phần dưới).
 
 | | Trên máy này (mặc định) | Dịch vụ bên ngoài |
 | --- | --- | --- |
 | Bật | Cài [Ollama](https://ollama.com/download), chạy `ollama pull qwen3:4b` | Đặt cả ba biến `LLM_CLOUD_*` trong `.env` |
 | Ai dùng được | ANALYST, ADMIN | Chỉ ADMIN, xác nhận từng lần |
-| Dữ liệu rời khỏi máy | Không | Phương thức, đường dẫn, tên và kiểu trường của tối đa 12 endpoint |
+| Dữ liệu rời khỏi máy | Không | Đề xuất: phương thức, đường dẫn, tên và kiểu trường của tối đa 12 endpoint. Giải thích: phương thức, đường dẫn, loại lỗi, kết luận, mã kết quả và mã HTTP của một mục |
 
 - Địa chỉ mục tiêu, tên ứng dụng, tên tệp, tài khoản và kết quả kiểm thử không bao giờ được gửi cho mô hình. Tên trường và đường dẫn vẫn có thể nhạy cảm: **chỉ bật dịch vụ bên ngoài khi chủ sở hữu API đồng ý**.
 - Ollama lỗi thì Portal báo lỗi, **không tự chuyển sang dịch vụ bên ngoài**. Portal cũng từ chối model cloud của Ollama; nên đặt `OLLAMA_NO_CLOUD=1` cho Ollama để chắc chắn hơn.
@@ -111,14 +140,16 @@ Dưới danh mục API, ANALYST bấm **Đề xuất ca kiểm thử** để mô
 
 ## Chạy kiểm thử từ Portal
 
-Hiện có hai bộ kiểm thử cho Mobile v1 và v2:
+Có ba bộ kiểm thử cho Mobile v1 và v2:
 
 | Bộ | Chạy ở đâu | Phạm vi |
 | --- | --- | --- |
 | **pytest** (`targets/mobile-demo/tests`) | Lab đang chạy ở `127.0.0.1:8001`, `8002` | 12 mục, cần alice, bob và admin; vài giây |
 | **Newman** (`targets/mobile-demo/postman`, qua `engine/`) | Bản sao tạm của cùng image, không có mạng, xóa sau khi chạy | 7 mục, chỉ dùng alice; khoảng 1 phút |
 
-Hai bộ dùng chung mã luật, nên cùng một mục kiểm tra so sánh được giữa hai công cụ. Cần Python 3.12 và Docker.
+| **AI** (ca đã được người duyệt) | Lab đang chạy, qua cùng cổng phạm vi như pytest | Theo các ca đã nhận; nút **Điền theo ca AI đã duyệt** tính sẵn |
+
+pytest và Newman dùng chung mã luật, nên cùng một mục kiểm tra so sánh được giữa hai công cụ. Ca AI dùng mã luật riêng (`ai-…`), so sánh được giữa v1 và v2. Cần Python 3.12 và Docker.
 
 1. Đặt `MOBILE_V2_JWT_SECRET` trong `.env`, rồi chạy `npm run lab:up` và `npm run runner:install` (một lần). Muốn dùng Newman thì chạy thêm `npm run engine:setup`.
 2. Mở thêm terminal, chạy `npm run runner`. Mỗi database chỉ có một runner; các lượt chạy lần lượt.
@@ -131,6 +162,16 @@ Hai bộ dùng chung mã luật, nên cùng một mục kiểm tra so sánh đư
 - **Kết luận lấy từ phản hồi của mục tiêu, không lấy từ trạng thái của pytest.** Trên v1, pytest `passed` nghĩa là lỗi cài sẵn vẫn còn, nên Portal ghi `FAIL`.
 - `PASS` chỉ được ghi khi request hợp lệ đối chứng cũng thành công. Mục tiêu hỏng hoặc runner dùng sai khóa JWT cho ra `ERROR`. Test cần endpoint hay tài khoản ngoài phạm vi được ghi `SKIPPED`.
 - pytest dùng chung lab đang chạy và để lại dữ liệu trong bộ nhớ của nó; khởi động lại lab để về trạng thái ban đầu.
+
+## Ca AI, giải thích và báo cáo
+
+Mô hình chỉ chọn **endpoint và loại lỗi**. Request được dựng từ mẫu cố định trong `backend/src/generated/` và hồ sơ lab `targets/<ứng dụng>/lab-profile.json` (tài khoản giả, mã đối tượng mỗi tài khoản sở hữu, thao tác dành cho admin, trường nhạy cảm, body mẫu hợp lệ và không hợp lệ).
+
+- Tự động hóa được: BOLA, xác thực, BFLA (chỉ thao tác khai trong `admin_operations`), BOPLA (lộ trường hoặc tự gán quyền), kiểm tra dữ liệu vào và xử lý lỗi. Loại khác, request `DELETE` và ca thiếu dữ liệu trong hồ sơ được liệt kê kèm lý do, không bị tính là đạt.
+- Kết luận theo quy tắc cố định; `PASS` chỉ khi request đối chứng hợp lệ thành công. Ca gửi dữ liệu có thể thay đổi lab; khởi động lại lab để về trạng thái ban đầu.
+- Thêm ứng dụng mới: viết thêm một `lab-profile.json` với `target_id` của ứng dụng; lab phải chạy trên chính máy này.
+- **AI giải thích và cách sửa** có ở mục `FAIL` và `ERROR`. Đây là gợi ý, có thể sai; nó không đổi kết quả đã ghi.
+- **Báo cáo (HTML/PDF)** là một tệp HTML, in ra PDF từ trình duyệt. **SARIF 2.1.0** dùng cho công cụ đọc kết quả bảo mật như GitHub code scanning.
 
 ## Nhập và re-test
 
@@ -170,6 +211,8 @@ Trong màn **Kiwi TCMS sync**, chọn báo cáo. Mỗi mục kiểm tra cần m�
 
 ## Kiểm tra
 
+GitHub Actions (`.github/workflows/ci.yml`) chạy kiểm tra Portal và API với PostgreSQL bỏ đi, pytest trên Mobile v1 và v2, và test của `engine/`.
+
 ```powershell
 npm run build
 npm run check:api
@@ -177,3 +220,10 @@ npm run test:api
 ```
 
 Đặt `N52_TEST_DATABASE_URL` tới một database **bỏ đi** tên `n52_check` đã chạy `npm run db:migrate -- --seed` để chạy thêm kiểm thử tích hợp PostgreSQL. Test ghi dữ liệu vào database đó.
+
+## Giới hạn
+
+- Portal chỉ chạy trên máy (loopback): chưa có HTTPS, reverse proxy hay cấu hình triển khai.
+- Chỉ kiểm thử lab đã đăng ký. crAPI và Juice Shop chưa chạy được từ Portal.
+- `qwen3:4b` trên CPU mất vài phút cho mỗi lần đề xuất; ý tưởng, mức độ và lời giải thích có thể sai.
+- Kết quả đạt chỉ nói về các mục đã chạy, không chứng minh API an toàn.
