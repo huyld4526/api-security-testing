@@ -1,0 +1,64 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  portal:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          # A throwaway database that only this job can reach.
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: n52_check
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    env:
+      MIGRATION_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/n52_check
+      N52_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/n52_check
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run db:migrate -- --seed
+      - run: npm run check:api
+      - run: npm run test:api
+      - run: npm run build
+      - run: node --test src/api.test.mjs
+        working-directory: targets/mobile-demo/app-client
+
+  mobile-lab:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        version: [v1, v2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -r requirements-test.txt
+        working-directory: targets/mobile-demo
+      - run: python -m pytest -q -p no:cacheprovider tests
+        working-directory: targets/mobile-demo
+        env:
+          VERSION: ${{ matrix.version }}
+          EVIDENCE_DIR: ${{ runner.temp }}/evidence
+      - run: python -m unittest discover -s . -p 'test_traffic*.py'
+        working-directory: targets/mobile-demo/proxy-scripts
+
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: engine/package-lock.json }
+      - run: npm ci --ignore-scripts
+        working-directory: engine
+      - run: npm run typecheck && npm run build && npm test
+        working-directory: engine
