@@ -1,5 +1,5 @@
 import { createConnection } from "node:net";
-import { SESSION_HEADER } from "../gateways/scope.gateway.js";
+import { SESSION_HEADER } from "../security/scope.gateway.js";
 import { checkSandbox, edgeSocket, origin } from "./contract.js";
 import { limits, readMessage } from "./plan.js";
 import { registrationFields } from "./runtime-policy.js";

@@ -7,12 +7,12 @@ import { join } from "node:path";
 import { after, before, test, type TestContext } from "node:test";
 import newman, { type NewmanRunOptions, type NewmanRunSummary } from "newman";
 
-import { withScopeGateways } from "../../src/gateways/gateway-session.js";
-import { SESSION_HEADER } from "../../src/gateways/scope.gateway.js";
-import { prepareNewman, summarize } from "../../src/runners/newman.runner.js";
-import { runStaticCollection } from "../../src/runners/newman-runtime.js";
-import type { PostmanCollection, PostmanItem, PostmanRequest } from "../../src/types/collection.types.js";
-import type { TestingScope } from "../../src/types/scope.types.js";
+import { withScopeGateways } from "../../src/security/gateway-session.js";
+import { SESSION_HEADER } from "../../src/security/scope.gateway.js";
+import { prepareNewman, summarize } from "../../src/engines/newman/newman.runner.js";
+import { runStaticCollection } from "../../src/engines/newman/newman-runtime.js";
+import type { PostmanCollection, PostmanItem, PostmanRequest } from "../../src/engines/newman/collection.types.js";
+import type { TestingScope } from "../../src/shared/scope.types.js";
 
 // Chỉ bộ test GĐ 3 mới dùng Backend TCP loopback với port động.
 // API Engine runNewman được kiểm tra riêng trong test-runtime-enforcement.

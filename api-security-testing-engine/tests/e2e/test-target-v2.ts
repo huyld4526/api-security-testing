@@ -5,13 +5,13 @@ import { mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createApp } from "../../src/app.js";
+import { createApp } from "../../src/api/app.js";
 import { tcpOrigin, tcpPin, verifyAnswers } from "../../src/isolation/tcp-policy.js";
-import { authorizeTcp, fileDirectory, v2Input, type ApprovalDirectory } from "../../src/services/tcp-approval.js";
-import { prepareScenario, scenarioDigest } from "../../src/services/postman-scenario.js";
+import { authorizeTcp, fileDirectory, v2Input, type ApprovalDirectory } from "../../src/security/tcp-approval.js";
+import { prepareScenario, scenarioDigest } from "../../src/engines/newman/postman-scenario.js";
 import { catalogExample, tcpExample } from "../fixtures/tcp-target.js";
-import { compileRules } from "../../src/services/scenario-rules.js";
-import { scenarioVariables } from "../../src/services/scenario-variables.js";
+import { compileRules } from "../../src/engines/newman/scenario-rules.js";
+import { scenarioVariables } from "../../src/engines/newman/scenario-variables.js";
 
 function example() {
   const f = tcpExample(true);

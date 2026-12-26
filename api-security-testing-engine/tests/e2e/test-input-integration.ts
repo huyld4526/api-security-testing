@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import { scope as mockScope } from "../../src/isolation/contract.js";
-import type { PostmanItem } from "../../src/types/collection.types.js";
-import { MAX_RESOLVED_BYTES } from "../../src/utils/variable-resolver.js";
-import { validateCollection } from "../../src/validators/collection.validator.js";
+import type { PostmanItem } from "../../src/engines/newman/collection.types.js";
+import { MAX_RESOLVED_BYTES } from "../../src/engines/newman/variable-resolver.js";
+import { validateCollection } from "../../src/engines/newman/collection.validator.js";
 import {
   validateIntegratedInput, type InputIntegrationContext, type InputIntegrationResult,
-} from "../../src/validators/input-integration.validator.js";
+} from "../../src/engines/newman/input-integration.validator.js";
 import {
   MAX_FOLDER_DEPTH, MAX_INPUT_BYTES, MAX_JSON_DEPTH, MAX_JSON_NODES,
-} from "../../src/validators/input-limits.js";
+} from "../../src/shared/input-limits.js";
 import { integratedExample, postmanItem } from "../fixtures/integrated-input.js";
 
 type Failure = Extract<InputIntegrationResult, { valid: false }>["code"];

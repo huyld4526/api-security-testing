@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { createApp } from "../../src/app.js";
+import { createApp } from "../../src/api/app.js";
 import { withTcpReceiver } from "./tcp-target.js";
 
 async function demo() {

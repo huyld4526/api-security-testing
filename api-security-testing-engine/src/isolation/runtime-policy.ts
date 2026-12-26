@@ -1,10 +1,10 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { MAX_RESOLVED_BYTES } from "../utils/variable-resolver.js";
-import { MAX_INPUT_BYTES, strictBoundedJson } from "../validators/input-limits.js";
+import { MAX_RESOLVED_BYTES } from "../engines/newman/variable-resolver.js";
+import { MAX_INPUT_BYTES, strictBoundedJson } from "../shared/input-limits.js";
 import {
   isExactPath, parsePolicyUtc, policySchema, withinPolicyLimits,
-} from "../validators/scope-policy.validator.js";
+} from "../security/scope-policy.validator.js";
 import { origin } from "./contract.js";
 import { maxRequests } from "./plan.js";
 

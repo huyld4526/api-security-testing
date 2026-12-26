@@ -1,7 +1,7 @@
-import type { PostmanCollection, PostmanEnvironment, PostmanRequest } from "../../src/types/collection.types.js";
-import type { ExecutionPolicy } from "../../src/types/execution-policy.types.js";
-import type { Target } from "../../src/types/target.types.js";
-import type { InputIntegrationContext } from "../../src/validators/input-integration.validator.js";
+import type { PostmanCollection, PostmanEnvironment, PostmanRequest } from "../../src/engines/newman/collection.types.js";
+import type { ExecutionPolicy } from "../../src/shared/execution-policy.types.js";
+import type { Target } from "../../src/shared/target.types.js";
+import type { InputIntegrationContext } from "../../src/engines/newman/input-integration.validator.js";
 import { createApprovalFixture } from "./approved-targets.js";
 import { createMockApprovalSource } from "./mock-approval-source.js";
 

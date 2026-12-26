@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { MAX_INPUT_BYTES, strictBoundedJson } from "../validators/input-limits.js";
+import { MAX_INPUT_BYTES, strictBoundedJson } from "../shared/input-limits.js";
 import { localLab } from "./lab-profile.js";
 import { tcpOrigin } from "./tcp-policy.js";
 import { scenarioResponse, scenarioRoute, tcpRoute, tcpFields } from "./scenario-wire.js";

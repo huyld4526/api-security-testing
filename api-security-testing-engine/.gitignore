@@ -8,3 +8,8 @@ coverage/
 *.log
 environments/*
 !environments/*.example.json
+
+# The repository ignores Newman report directories. Track only engine source here.
+!/src/engines/newman/
+/src/engines/newman/*
+!/src/engines/newman/*.ts

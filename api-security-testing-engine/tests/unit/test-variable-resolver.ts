@@ -6,7 +6,7 @@ import {
   hasUnresolvedVariables,
   MAX_RESOLVED_BYTES,
   resolveVariables,
-} from "../../src/utils/variable-resolver.js";
+} from "../../src/engines/newman/variable-resolver.js";
 
 const collection = [{ key: "base", value: "collection" }];
 const environment = [{ key: "base", value: "environment" }];

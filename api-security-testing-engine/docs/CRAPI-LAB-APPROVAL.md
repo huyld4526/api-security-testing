@@ -6,7 +6,7 @@
 
 - Chủ lab cấp R3 với Target Revision 1. Scope từ 06:16:36.636 đến 06:46:36.636 UTC và Grant từ 06:18:36.636 đến 06:43:36.636 UTC ngày 21/12/2026.
 - Token Windows thường, chính sách `Restricted`. Lúc 06:18:37.804 UTC bắt đầu `check`, kết quả `APPROVAL_AND_PLAN_VALID`. Lúc 06:18:39.015 UTC bắt đầu `run`, Grant còn 24 phút 57 giây trước khi lập lại plan. Engine kiểm tra lại ngưỡng 120 giây khi claim.
-- Đúng một GET /health qua Gateway v2 và Connector Unix. [Bộ đối chiếu](../src/services/lab-receiver.ts) xác minh log riêng từ rỗng thành đúng một dòng HTTP 200 trong cửa sổ đo, cùng instance, socket và inode log. Đã dừng Gateway trước lần đọc cuối. CLI chỉ xuất kết quả sau cleanup.
+- Đúng một GET /health qua Gateway v2 và Connector Unix. [Bộ đối chiếu](../src/security/lab-receiver.ts) xác minh log riêng từ rỗng thành đúng một dòng HTTP 200 trong cửa sổ đo, cùng instance, socket và inode log. Đã dừng Gateway trước lần đọc cuối. CLI chỉ xuất kết quả sau cleanup.
 - Trước và sau phiên có 0 container, 0 volume và 0 network thử nghiệm `vnpt-g`. Dùng lại kết quả sau cho G10.11, không cộng phiên thật vào số ca mock.
 
 ```json
@@ -44,18 +44,18 @@ Chạy `npm.cmd run test:suite -- lab-owner` bằng tài khoản thường trên
 | TC-LO-10 | Qua `check`, lập plan và kích hoạt. Mất bản duyệt trước VERIFY phải từ chối |
 | TC-LO-11 | Đọc lại quyền khi kích hoạt và khi xét request. Không còn ngân sách tại hạn Grant |
 
-Các ca 08–11 dùng đoạn PowerShell lấy từ [bộ đọc](../src/services/local-approval.ts). Bản kiểm thử thay đường dẫn gốc bằng thư mục tạm. Ca 08 giữ điều kiện owner Administrators để chứng minh bị từ chối trước khi dùng owner tài khoản thường cho fixture. Giữ kiểm tra ACE, quyền ghi và xử lý FileStream. Parser từ chối ghép danh tính thật với dữ liệu giả. Các bước dương dùng danh tính và thời gian tổng hợp khi gọi validator. Phiên R3 ở trên đã kiểm chứng riêng đường chạy thật với ACL của Administrators và biên nhận web.
+Các ca 08–11 dùng đoạn PowerShell lấy từ [bộ đọc](../src/security/local-approval.ts). Bản kiểm thử thay đường dẫn gốc bằng thư mục tạm. Ca 08 giữ điều kiện owner Administrators để chứng minh bị từ chối trước khi dùng owner tài khoản thường cho fixture. Giữ kiểm tra ACE, quyền ghi và xử lý FileStream. Parser từ chối ghép danh tính thật với dữ liệu giả. Các bước dương dùng danh tính và thời gian tổng hợp khi gọi validator. Phiên R3 ở trên đã kiểm chứng riêng đường chạy thật với ACL của Administrators và biên nhận web.
 
 ### Rà soát đường thực thi hiện tại
 
 | Điểm kiểm tra | Hành vi và giới hạn |
 |---|---|
-| [Nguồn quyền Windows](../src/services/local-approval.ts) | Kiểm tra token thường, chủ sở hữu, ACE, quyền ghi, đường dẫn, danh tính, mã vé, revision và thời gian. `check` lập kế hoạch ngoại tuyến. `run` lập lại kế hoạch từ nguồn hiện hành. CLI chỉ xuất mã lỗi cố định. |
-| [Lập kế hoạch](../src/services/execution-plan.ts) | Kiểm tra bản duyệt, Subject Grant, tuyến chính xác, hạn mức và số thời gian còn lại. Plan gốc bất biến chỉ chứa một GET không query hoặc payload. |
-| [Giữ chỗ](../src/services/runtime-session.ts) | Host kiểm tra cấu hình, đối chiếu lại hồ sơ đã lập plan rồi gọi `claim`. Khóa độc quyền `approval.json` xuyên suốt. Đọc mã vé với `FileShare.None`, kiểm tra chủ thể, chỉ mục, dấu hồ sơ và ngân sách trước khi mở `ticket` với `DeleteOnClose`. Lỗi sau điểm này có thể mất lượt kể cả khi Docker chưa sẵn sàng. |
-| [Kênh điều khiển](../src/services/docker-channel.ts) và [quyền runtime](../src/services/runtime-authorization.ts) | Xác minh instance Gateway, tiến trình, socket, phiên và thông điệp. Đọc lại quyền khi kích hoạt và trước DECISION. Thời gian kiểm tra quyền cho request nằm trong hạn request. |
+| [Nguồn quyền Windows](../src/security/local-approval.ts) | Kiểm tra token thường, chủ sở hữu, ACE, quyền ghi, đường dẫn, danh tính, mã vé, revision và thời gian. `check` lập kế hoạch ngoại tuyến. `run` lập lại kế hoạch từ nguồn hiện hành. CLI chỉ xuất mã lỗi cố định. |
+| [Lập kế hoạch](../src/core/execution-plan.ts) | Kiểm tra bản duyệt, Subject Grant, tuyến chính xác, hạn mức và số thời gian còn lại. Plan gốc bất biến chỉ chứa một GET không query hoặc payload. |
+| [Giữ chỗ](../src/core/runtime-session.ts) | Host kiểm tra cấu hình, đối chiếu lại hồ sơ đã lập plan rồi gọi `claim`. Khóa độc quyền `approval.json` xuyên suốt. Đọc mã vé với `FileShare.None`, kiểm tra chủ thể, chỉ mục, dấu hồ sơ và ngân sách trước khi mở `ticket` với `DeleteOnClose`. Lỗi sau điểm này có thể mất lượt kể cả khi Docker chưa sẵn sàng. |
+| [Kênh điều khiển](../src/core/docker-channel.ts) và [quyền runtime](../src/security/runtime-authorization.ts) | Xác minh instance Gateway, tiến trình, socket, phiên và thông điệp. Đọc lại quyền khi kích hoạt và trước DECISION. Thời gian kiểm tra quyền cho request nằm trong hạn request. |
 | [Newman](../src/isolation/newman-v2.ts), [Adapter](../src/isolation/newman-v2-adapter.ts) và [Gateway](../src/isolation/runtime-forwarding.ts) | Worker chỉ chạy một item và assertion do Engine tạo. Đối chiếu header, dữ liệu đến FIN, thứ tự và quyết định một lần. [Connector](../src/isolation/target-connector.ts) chỉ gửi qua socket đã ghim, không theo redirect hoặc thử lại. |
-| [Biên nhận](../src/services/lab-receiver.ts) và [cleanup](../src/isolation/execution.ts) | Log bắt đầu rỗng, kết thúc đúng một dòng khớp trên cùng instance và inode. Dừng Gateway trước khi đối chiếu. Chỉ trả kết quả đã chuẩn hóa và lọc sau khi dọn project và kiểm tra tài nguyên. Thiếu bằng chứng thì dừng. |
+| [Biên nhận](../src/security/lab-receiver.ts) và [cleanup](../src/isolation/execution.ts) | Log bắt đầu rỗng, kết thúc đúng một dòng khớp trên cùng instance và inode. Dừng Gateway trước khi đối chiếu. Chỉ trả kết quả đã chuẩn hóa và lọc sau khi dọn project và kiểm tra tài nguyên. Thiếu bằng chứng thì dừng. |
 
 ### Hợp đồng cấp quyền từ R3
 
@@ -192,7 +192,7 @@ Chỉ chia sẻ đường dẫn hồ sơ không chứa bí mật và các địn
 
 ## 3. Mẫu trường theo hợp đồng
 
-Ví dụ dưới đây minh họa R3 sau khi chủ lab duyệt. `projectId` thuộc dự án kiểm thử, khác tên Compose project. Không tự gán revision kế tiếp. Các trường `<...>` chưa được cấp. Mẫu cố ý không tạo quyền hợp lệ. Giữ metadata quản trị ngoài JSON vì [schema](../src/validators/target.validator.ts) từ chối trường lạ.
+Ví dụ dưới đây minh họa R3 sau khi chủ lab duyệt. `projectId` thuộc dự án kiểm thử, khác tên Compose project. Không tự gán revision kế tiếp. Các trường `<...>` chưa được cấp. Mẫu cố ý không tạo quyền hợp lệ. Giữ metadata quản trị ngoài JSON vì [schema](../src/security/target.validator.ts) từ chối trường lạ.
 
 ### Target
 
@@ -224,7 +224,7 @@ Ví dụ dưới đây minh họa R3 sau khi chủ lab duyệt. `projectId` thu�
 
 Chỉ nguồn tin cậy công bố `APPROVED` sau khi có quyết định. Địa chỉ đổi cần Target Revision mới và duyệt lại Scope. Nội dung hoặc cửa sổ Scope đổi cần Scope Revision mới. Chỉ cho `GET /health`. Từ chối `/health/`, query kể cả `?`, so khớp tiền tố, body, đăng nhập, cookie, header nghiệp vụ, script bên ngoài và redirect. Đối chiếu status mong đợi 200. Bất kỳ status nào khác đều dừng, không thử đường dẫn khác.
 
-**Giới hạn tích hợp của mock.** [Quy tắc path chung](../src/validators/scope-policy.validator.ts) cho phép biểu diễn `/health`. [Đăng ký mock](../src/isolation/runtime-policy.ts) ghim origin mock và GET dưới `/api`. Local Lab sử dụng profile riêng ràng buộc bằng thông điệp xác thực từ Host đến Gateway và Connector, gồm đúng origin, route, hạn, instance và định danh phiên đã duyệt. Kiểm tra profile ở cả đầu phát và đầu nhận. Không sửa `defaultScope`, ánh xạ `/api` sang `/health`, mở rộng `CONTROLLED_MOCK`, tự chuyển profile hoặc mở Execution API.
+**Giới hạn tích hợp của mock.** [Quy tắc path chung](../src/security/scope-policy.validator.ts) cho phép biểu diễn `/health`. [Đăng ký mock](../src/isolation/runtime-policy.ts) ghim origin mock và GET dưới `/api`. Local Lab sử dụng profile riêng ràng buộc bằng thông điệp xác thực từ Host đến Gateway và Connector, gồm đúng origin, route, hạn, instance và định danh phiên đã duyệt. Kiểm tra profile ở cả đầu phát và đầu nhận. Không sửa `defaultScope`, ánh xạ `/api` sang `/health`, mở rộng `CONTROLLED_MOCK`, tự chuyển profile hoặc mở Execution API.
 
 ### Subject Grant
 

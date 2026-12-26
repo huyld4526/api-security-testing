@@ -4,8 +4,8 @@ Mốc đối chiếu của G11.1 là `5fcbca4`. Bảng giữ lại phạm vi đ�
 
 ## Cách đọc
 
-- **Đầu vào** gồm schema Postman bảo toàn dữ liệu và bước [Input Integration](../src/validators/input-integration.validator.ts) kiểm tra cả lô với Policy. Một tệp đọc được vẫn có thể bị từ chối khi lập plan.
-- **Runtime v2** là đường Newman → Adapter → Gateway → Connector. [Execution Plan G10](../src/services/execution-plan.ts) chỉ giữ Policy và tuyến. Worker tạo từng GET và một assertion cố định. [API mock hiện hành](API-CONTRACT.md#request-schema) dùng đường tĩnh riêng. Khả năng của API này không tự chuyển sang v2.
+- **Đầu vào** gồm schema Postman bảo toàn dữ liệu và bước [Input Integration](../src/engines/newman/input-integration.validator.ts) kiểm tra cả lô với Policy. Một tệp đọc được vẫn có thể bị từ chối khi lập plan.
+- **Runtime v2** là đường Newman → Adapter → Gateway → Connector. [Execution Plan G10](../src/core/execution-plan.ts) chỉ giữ Policy và tuyến. Worker tạo từng GET và một assertion cố định. [API mock hiện hành](API-CONTRACT.md#request-schema) dùng đường tĩnh riêng. Khả năng của API này không tự chuyển sang v2.
 - **Giữ** là hành vi G10 cần bảo toàn. **Mở rộng** chỉ áp dụng cho tập con G11 mô tả bên dưới. **Chặn** là ngoài phạm vi hoặc chưa có quyền. Từ chối hành vi chưa hỗ trợ, không bỏ trường hoặc script để biến request thành hợp lệ.
 
 Theo [kiểm kê tĩnh đã có](ROADMAP.md#khoảng-cách-tới-crapi-thật), bản Collection tham chiếu có 49 request (20 GET, 26 POST, 1 PUT, 2 DELETE), 35 request khai báo Bearer, 47 có header bật ngoài danh sách tĩnh, 26 body raw có nội dung và 17 trong số đó dùng biến. Có 15 URL dùng biến khác hai biến gốc, 97 event và 58 lời gọi `pm.test`. Các nhóm có thể chồng nhau. Đây là số liệu để chọn fixture, không phải 58 assertion đã chạy. G11.1 không đọc lại tệp cá nhân.
@@ -49,7 +49,7 @@ Host xử lý Collection nhiều bước theo thứ tự thư mục, giữ từn
 
 ### Ví dụ quy tắc được nhận diện
 
-Mỗi dòng là một khai báo trong `script.exec`. Bộ [biên dịch quy tắc](../src/services/scenario-rules.ts) chỉ trích xuất tên biến, giá trị và phép so sánh đã kiểm tra. Không chuyển văn bản do người dùng cung cấp tới trình thực thi JavaScript.
+Mỗi dòng là một khai báo trong `script.exec`. Bộ [biên dịch quy tắc](../src/engines/newman/scenario-rules.ts) chỉ trích xuất tên biến, giá trị và phép so sánh đã kiểm tra. Không chuyển văn bản do người dùng cung cấp tới trình thực thi JavaScript.
 
 ```text
 pm.variables.set("trace", "{{$guid}}");
@@ -88,10 +88,10 @@ Kết quả ngày 21/12/2026 đạt 15/15 TC-NS và 9/9 TC-ND trong Full Regress
 |---|---|
 | Biến, payload, luật, scope, assertion, giới hạn và đầu ra G11 | [TC-NS-01–15](../tests/e2e/test-postman-scenario.ts) |
 | Newman nhiều lượt, thu hồi quyền, query, script, bản duyệt thay đổi, sai biên nhận, redirect, sai path và thay body cùng độ dài | [TC-ND-01–09](../tests/e2e/test-newman-scenario.ts) |
-| Bảo toàn dữ liệu, giới hạn và URL | [TC-PV-01–21](../tests/unit/test-postman-validation.ts), [TC-VR-01–14](../tests/unit/test-variable-resolver.ts), [Variable Resolver](../src/utils/variable-resolver.ts) |
+| Bảo toàn dữ liệu, giới hạn và URL | [TC-PV-01–21](../tests/unit/test-postman-validation.ts), [TC-VR-01–14](../tests/unit/test-variable-resolver.ts), [Variable Resolver](../src/engines/newman/variable-resolver.ts) |
 | Quyền theo từng cặp, đầu vào, thứ tự và nội dung plan | [TC-SP-01–11](../tests/e2e/test-scope-policy-validator.ts), [TC-II-01–12](../tests/e2e/test-input-integration.ts), [TC-EP-01–13](../tests/e2e/test-execution-plan.ts) |
-| Quy tắc payload tĩnh và điều kiện chạy v2 | [Schema lô tĩnh](../src/isolation/plan.ts), [Runtime Session](../src/services/runtime-session.ts), [Worker](../src/isolation/newman-v2.ts), [Adapter](../src/isolation/newman-v2-adapter.ts), [TC-NV-01–10](../tests/e2e/test-newman-v2.ts) |
-| Quyết định và kết quả | [Runtime Authorization](../src/services/runtime-authorization.ts), [Gateway](../src/isolation/runtime-request.ts), [ExecutionResult](../src/types/execution.types.ts), [Normalizer](../src/normalizers/newman.normalizer.ts), [Sanitizer](../src/sanitizers/result.sanitizer.ts) |
+| Quy tắc payload tĩnh và điều kiện chạy v2 | [Schema lô tĩnh](../src/isolation/plan.ts), [Runtime Session](../src/core/runtime-session.ts), [Worker](../src/isolation/newman-v2.ts), [Adapter](../src/isolation/newman-v2-adapter.ts), [TC-NV-01–10](../tests/e2e/test-newman-v2.ts) |
+| Quyết định và kết quả | [Runtime Authorization](../src/security/runtime-authorization.ts), [Gateway](../src/isolation/runtime-request.ts), [ExecutionResult](../src/results/execution.types.ts), [Normalizer](../src/results/newman.normalizer.ts), [Sanitizer](../src/results/result.sanitizer.ts) |
 
 Để chuyển một tính năng từ mục tiêu sang đã hỗ trợ, cần fixture dương và âm, đối chiếu số lượt và nội dung được phép tại receiver mock, chứng minh request bị chặn không tới receiver. Thiếu bằng chứng phải phân biệt với số lượt bằng 0. Không lưu bí mật, raw payload hoặc lỗi gốc vào kết quả. Không xuất dữ liệu khi Sanitizer trả `null`.
 

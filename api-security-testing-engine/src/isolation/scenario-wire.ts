@@ -1,9 +1,9 @@
 import { createHmac } from "node:crypto";
 import { z } from "zod";
-import { SESSION_HEADER } from "../gateways/scope.gateway.js";
-import { routeSchema } from "../validators/target.validator.js";
-import { strictBoundedJson } from "../validators/input-limits.js";
-import { MAX_RESOLVED_BYTES } from "../utils/variable-resolver.js";
+import { SESSION_HEADER } from "../security/scope.gateway.js";
+import { routeSchema } from "../security/target.validator.js";
+import { strictBoundedJson } from "../shared/input-limits.js";
+import { MAX_RESOLVED_BYTES } from "../engines/newman/variable-resolver.js";
 import { tcpOrigin, tcpPath } from "./tcp-policy.js";
 import { origin } from "./contract.js";
 import { canonicalJson, registrationFields } from "./runtime-policy.js";

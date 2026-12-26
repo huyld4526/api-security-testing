@@ -107,11 +107,14 @@ Gateway kiểm tra kế hoạch, thứ tự và mã dùng một lần trước k
 
 | Đường dẫn | Nhiệm vụ |
 |---|---|
-|`src/server.ts`, `src/app.ts`|Khởi động HTTP trên loopback và gắn route|
-|`src/routes/`, `src/controllers/`, `src/services/`|Kiểm tra quyền, ánh xạ HTTP, điều phối phiên. V2 đọc bản duyệt qua `tcp-approval.ts`, lập kế hoạch và kiểm tra quyền theo từng lượt trong `runtime-session.ts`|
-|`src/config/`, `src/validators/`, `src/utils/`|Scope, schema, ngân sách dữ liệu, biến, preflight|
-|`src/runners/`, `src/gateways/`, `src/isolation/`|Runner, Gateway, điều phối Docker, xác minh mạng, fixture script cố định bên trong container|
-|`src/types/`, `src/normalizers/`, `src/sanitizers/`|Kiểu dữ liệu, đối chiếu bằng chứng, quy tắc cho phép xuất báo cáo|
+|`src/server.ts`, `src/input-digest.ts`, `src/local-lab.ts`|Điểm khởi động HTTP và hai công cụ dòng lệnh|
+|`src/api/`|Ứng dụng Express, route và controller cho REST v1, v2|
+|`src/core/`|Điều phối thực thi, lập kế hoạch, phiên runtime và kênh điều khiển Docker trên Host|
+|`src/engines/newman/`|Runner Newman, kiểu dữ liệu Postman, kiểm tra Collection, biến, preflight và quy tắc script|
+|`src/security/`|Scope, Target, phê duyệt, xác minh quyền từng lượt, Gateway HTTP và bằng chứng phía nhận|
+|`src/results/`|Kiểu kết quả, chuẩn hóa Newman và lọc dữ liệu trước khi trả báo cáo|
+|`src/shared/`|Kiểu dữ liệu dùng chung cho Target, Scope, Gateway, chính sách, nguồn phê duyệt và giới hạn đầu vào|
+|`src/isolation/`|Mã quản lý Docker trên Host và các tiến trình cô lập. `.dockerignore` giới hạn những file được đưa vào image|
 |`tests/unit/`|Kiểm tra scope, input, dữ liệu Postman, biến và collection|
 |`tests/integration/`|Preflight, Gateway, API và các bộ có cả phần cục bộ lẫn Docker|
 |`tests/e2e/`|REST v2 qua HTTP và HTTPS tới Backend Docker, Portal mock qua HTTP và các bộ ngoại tuyến về nguồn phê duyệt, Target, Policy, đầu vào, lập plan và đăng ký phiên|
@@ -119,9 +122,9 @@ Gateway kiểm tra kế hoạch, thứ tự và mã dùng một lần trước k
 |`tests/collections/`, `tests/environments/`|Collection mock và Environment mẫu. Bản crAPI cá nhân nằm ngoài bộ dữ liệu chia sẻ|
 |`tests/run.ts`, `tsconfig.tests.json`|Danh sách bộ được chạy, thống kê và typecheck riêng cho test|
 |`docs/`|Hợp đồng API, tiến độ và lộ trình|
-|`Dockerfile`, `compose.yaml`, `compose.tcp.yaml`, `.dockerignore`|Image theo lockfile, ràng buộc tài nguyên và danh sách file được phép đưa vào build|
+|`Dockerfile`, `compose.yaml`, `compose.tcp.yaml`, `compose.lab.yaml`, `.dockerignore`|Image theo lockfile, ràng buộc tài nguyên và danh sách file được phép đưa vào build|
 
-Hai script thử nghiệm cũ trong `src/scripts/` nếu còn trên máy cá nhân nằm ngoài build, typecheck nghiệp vụ và danh sách npm. Không dùng glob để chạy mọi script. TypeScript giữ entrypoint `dist/server.js` và các worker trong `dist/isolation/`. Build không xóa file cũ có sẵn trong dist.
+Các file cá nhân trong `src/runners/` nếu có được giữ riêng. Hai script thử nghiệm cũ trong `src/scripts/` nếu còn trên máy cá nhân nằm ngoài build, typecheck nghiệp vụ và danh sách npm. Các script cá nhân này còn tham chiếu đường dẫn trước refactor. Không dùng glob để chạy mọi script. TypeScript giữ entrypoint `dist/server.js` và các worker trong `dist/isolation/`. Build không xóa file cũ có sẵn trong dist.
 
 ## Môi trường và cài đặt
 
@@ -279,11 +282,11 @@ Không cần mở server hoặc cấp khóa cho npm test. E2E tự khởi độn
 
 Mặc định ba bài tĩnh dùng fixture tổng hợp mô phỏng số lượng 49 request, 97 event và 58 lời gọi pm.test. Kết quả này không chứng minh nội dung crAPI thật. Khi có quyền sử dụng bản cục bộ, đặt bản normalized tại `tests/collections/crAPI.normalized.json` rồi chọn `--crapi`. Thiếu file khi đã chọn sẽ báo lỗi. Chỉ đọc Environment mẫu, không dùng Environment cá nhân và không chạy script từ collection.
 
-[Target Validator](src/validators/target.validator.ts) kiểm tra Target và tham chiếu với [nguồn phê duyệt](src/types/approval-source.types.ts). [Scope Policy Validator](src/validators/scope-policy.validator.ts) kiểm tra thêm quyền chủ thể, bản duyệt, thời gian, hạn mức và từng cặp method, path trên cùng Target. Mỗi lần đánh giá đọc lại nguồn. Chỉ các bài kiểm thử cung cấp [nguồn giả](tests/fixtures/mock-approval-source.ts) và bằng chứng quyền giả. Cả hai kết quả `valid: true` đều chỉ có ý nghĩa ngoại tuyến. Execution API giữ nguyên. Xem [đầu vào, ví dụ và mã lỗi](docs/TARGET-CONTRACT.md).
+[Target Validator](src/security/target.validator.ts) kiểm tra Target và tham chiếu với [nguồn phê duyệt](src/shared/approval-source.types.ts). [Scope Policy Validator](src/security/scope-policy.validator.ts) kiểm tra thêm quyền chủ thể, bản duyệt, thời gian, hạn mức và từng cặp method, path trên cùng Target. Mỗi lần đánh giá đọc lại nguồn. Chỉ các bài kiểm thử cung cấp [nguồn giả](tests/fixtures/mock-approval-source.ts) và bằng chứng quyền giả. Cả hai kết quả `valid: true` đều chỉ có ý nghĩa ngoại tuyến. Execution API giữ nguyên. Xem [đầu vào, ví dụ và mã lỗi](docs/TARGET-CONTRACT.md).
 
-[Input Integration](src/validators/input-integration.validator.ts) kiểm tra Collection, Environment và ScopeReference với Policy do Engine cung cấp riêng. Dành `url` cho origin của Policy. Không gán `url_mail` khi chỉ có một Target. Cấm khai báo lại hai biến này trong dữ liệu Postman của GĐ 10.5. Sau khi thay biến tĩnh, mọi request phải cùng origin và khớp chính xác từng cặp method, path. Lớp này chỉ trả quyết định cho cả lô. [Mẫu ngoại tuyến](docs/TARGET-CONTRACT.md#8-input-integration) dùng hợp đồng riêng. Các ví dụ gọi HTTP mock ở trên vẫn theo GĐ 8–9.
+[Input Integration](src/engines/newman/input-integration.validator.ts) kiểm tra Collection, Environment và ScopeReference với Policy do Engine cung cấp riêng. Dành `url` cho origin của Policy. Không gán `url_mail` khi chỉ có một Target. Cấm khai báo lại hai biến này trong dữ liệu Postman của GĐ 10.5. Sau khi thay biến tĩnh, mọi request phải cùng origin và khớp chính xác từng cặp method, path. Lớp này chỉ trả quyết định cho cả lô. [Mẫu ngoại tuyến](docs/TARGET-CONTRACT.md#8-input-integration) dùng hợp đồng riêng. Các ví dụ gọi HTTP mock ở trên vẫn theo GĐ 8–9.
 
-[Execution Plan](src/services/execution-plan.ts) dùng chung bước xác thực GĐ 10.5 để giữ bản sao Policy và thứ tự tuyến đã xét, kể cả request lặp. [Hợp đồng GĐ 10.6](docs/TARGET-CONTRACT.md#9-execution-plan) chỉ cho URL không có query. Plan không chứa header, body hay biến Postman. Chỉ dùng trong bộ nhớ. Không gửi plan tới API hoặc dùng để chạy Newman.
+[Execution Plan](src/core/execution-plan.ts) dùng chung bước xác thực GĐ 10.5 để giữ bản sao Policy và thứ tự tuyến đã xét, kể cả request lặp. [Hợp đồng GĐ 10.6](docs/TARGET-CONTRACT.md#9-execution-plan) chỉ cho URL không có query. Plan không chứa header, body hay biến Postman. Chỉ dùng trong bộ nhớ. Không gửi plan tới API hoặc dùng để chạy Newman.
 
 [Ràng buộc phiên GĐ 10.7.1](docs/TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding) chỉ nhận plan gốc của lô không có header nghiệp vụ hoặc body. Host đối chiếu Policy độc lập và mô phỏng đăng ký một lần bằng HMAC.
 

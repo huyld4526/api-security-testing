@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
-import { validateCollection } from "../validators/collection.validator.js";
+import { validateCollection } from "../engines/newman/collection.validator.js";
 
 // Origin logic của mock. Dịch vụ thật chỉ hiện diện trong namespace của Backend.
 export const origin = "http://127.0.0.1:30080";

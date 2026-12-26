@@ -6,12 +6,12 @@ import {
   canonicalJson, decodeRuntimeDecision, decodeRuntimeFrame, encodeRuntimeFrame, planDigest,
   type GatewayPlanRegistration,
 } from "../../src/isolation/runtime-policy.js";
-import { createExecutionPlan, isExecutionPlan } from "../../src/services/execution-plan.js";
-import { activateRuntimeSession, bindRuntimeSession } from "../../src/services/runtime-session.js";
-import type { RuntimeContext } from "../../src/services/runtime-authorization.js";
-import type { ApprovalLookup } from "../../src/types/approval-source.types.js";
-import type { ExecutionPolicy } from "../../src/types/execution-policy.types.js";
-import { MAX_INPUT_BYTES } from "../../src/validators/input-limits.js";
+import { createExecutionPlan, isExecutionPlan } from "../../src/core/execution-plan.js";
+import { activateRuntimeSession, bindRuntimeSession } from "../../src/core/runtime-session.js";
+import type { RuntimeContext } from "../../src/security/runtime-authorization.js";
+import type { ApprovalLookup } from "../../src/shared/approval-source.types.js";
+import type { ExecutionPolicy } from "../../src/shared/execution-policy.types.js";
+import { MAX_INPUT_BYTES } from "../../src/shared/input-limits.js";
 import { integratedExample, postmanItem } from "../fixtures/integrated-input.js";
 
 const marker = "SYNTHETIC_GR_MARKER";

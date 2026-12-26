@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { DockerProject } from "../../src/isolation/docker-project.js";
-import { withVerifiedProcess, type VerifiedPeer } from "../../src/services/docker-channel.js";
-export { identifyGateway } from "../../src/services/docker-channel.js";
+import { withVerifiedProcess, type VerifiedPeer } from "../../src/core/docker-channel.js";
+export { identifyGateway } from "../../src/core/docker-channel.js";
 
 // Chỉ fixture kiểm thử sự cố được gửi tín hiệu. Kiểm tra lại đúng PID,
 // lệnh và thời điểm khởi động trong cùng container trước khi dừng.

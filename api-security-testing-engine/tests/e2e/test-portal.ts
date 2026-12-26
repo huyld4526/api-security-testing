@@ -8,7 +8,7 @@ import { after, before, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 
-import { sanitizeResult } from "../../src/sanitizers/result.sanitizer.js";
+import { sanitizeResult } from "../../src/results/result.sanitizer.js";
 import { checkCleanup, containers } from "../fixtures/docker-state.js";
 
 // Portal mock và Engine là hai tiến trình riêng. Chỉ trao đổi dữ liệu nghiệp vụ

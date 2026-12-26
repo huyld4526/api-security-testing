@@ -37,7 +37,7 @@ Mô hình đã thống nhất dùng ba container Docker Linux với `network_mod
 **Còn mở** · Chưa có log đã làm sạch cho assertion crAPI lịch sử 57/58. Không chạy lại collection thật. Phạm vi đã kiểm thử chỉ bao gồm mock và fixture nội bộ. Chờ xác nhận trước GĐ 6.
 
 ## 6. Result Normalizer
-Tái sử dụng logic Runner trong src/normalizers/newman.normalizer.ts. Định nghĩa src/types/execution.types.ts gồm định danh, engine, trạng thái, thời gian, thống kê, request, assertion, scope và lỗi. Test kết quả đạt, thất bại, bỏ qua, thiếu response và bị chặn.
+Tái sử dụng logic Runner trong src/results/newman.normalizer.ts. Định nghĩa src/results/execution.types.ts gồm định danh, engine, trạng thái, thời gian, thống kê, request, assertion, scope và lỗi. Test kết quả đạt, thất bại, bỏ qua, thiếu response và bị chặn.
 
 **Kết quả ngày 17/12/2026** · Đã kiểm thử adapter Newman, giữ nguyên hợp đồng `runNewman()` của GĐ 5 tại `d900584`.
 
@@ -49,7 +49,7 @@ Tái sử dụng logic Runner trong src/normalizers/newman.normalizer.ts. Địn
 Người dùng đã xác nhận GĐ 6 tại commit `f209c94`.
 
 ## 7. Result Sanitizer
-Xây dựng src/sanitizers/result.sanitizer.ts. Kiểm thử URL, query, header, cookie, token, OTP, mật khẩu giả, assertion error, stack trace và giới hạn báo cáo. Xác minh cả log lẫn kết quả trả ra đều an toàn.
+Xây dựng src/results/result.sanitizer.ts. Kiểm thử URL, query, header, cookie, token, OTP, mật khẩu giả, assertion error, stack trace và giới hạn báo cáo. Xác minh cả log lẫn kết quả trả ra đều an toàn.
 
 **Kết quả ngày 17/12/2026** · Đã kiểm thử chính sách đầu ra Newman trên nền GĐ 6 tại `f209c94`.
 
@@ -103,10 +103,10 @@ Chỉ phân tích tĩnh bản normalized trên máy. Hai bản JSON cục bộ t
 |---|---|
 | 10.1 · Target Contract & Approved Scope Model | [Hợp đồng nội bộ](TARGET-CONTRACT.md), kiểu Target, Approved Scope và Execution Policy, trách nhiệm các bên, vòng đời và danh mục ca 10.2–10.4. Đã nghiệm thu tại `06ba7bc` |
 | 10.2 · Nguồn phê duyệt giả lập | Interface chỉ đọc, hai dự án giả, bản chụp dữ liệu, xử lý mất nguồn, mâu thuẫn, đổi phiên bản và thu hồi. [Sáu ca TC-TS](../tests/e2e/test-approval-source.ts) đã nghiệm thu tại `6002a04` |
-| 10.3 · Target Validator | [Validator ngoại tuyến](../src/validators/target.validator.ts) kiểm tra cấu trúc, origin chuẩn, dự án và phiên bản với nguồn hiện hành. [TC-TV](../tests/e2e/test-target-validator.ts) đạt 7/7 tại `d46acd4` |
-| 10.4 · Scope Policy Validator | [Validator ngoại tuyến](../src/validators/scope-policy.validator.ts) đối chiếu quyền chủ thể độc lập, bản duyệt, hiệu lực, thu hồi, revision, cặp method và path, hạn mức. [TC-SP](../tests/e2e/test-scope-policy-validator.ts) đạt 11/11, cục bộ 238/238 tại `81d43ec` |
-| 10.5 · Input Integration | [Kiểm tra đầu vào](../src/validators/input-integration.validator.ts) theo [hợp đồng nội bộ](TARGET-CONTRACT.md#8-input-integration). Giữ biến Target cho Engine, đối chiếu origin sau phân giải và xét toàn lô qua GĐ 10.4. [TC-II](../tests/e2e/test-input-integration.ts) đạt 12/12, cục bộ 250/250 tại `bfdde02` |
-| 10.6 · Execution Plan | [Lập kế hoạch ngoại tuyến](../src/services/execution-plan.ts) từ cùng lô đã xét, gắn một Policy và một Target với phiên. [Hợp đồng](TARGET-CONTRACT.md#9-execution-plan) giữ thứ tự và từng tuyến, kiểm tra hạn mức, khóa bản sao, từ chối plan tự khai. [TC-EP](../tests/e2e/test-execution-plan.ts) đạt 13/13, cục bộ 263/263, đầy đủ 279/279 tại `f3e01c5` |
+| 10.3 · Target Validator | [Validator ngoại tuyến](../src/security/target.validator.ts) kiểm tra cấu trúc, origin chuẩn, dự án và phiên bản với nguồn hiện hành. [TC-TV](../tests/e2e/test-target-validator.ts) đạt 7/7 tại `d46acd4` |
+| 10.4 · Scope Policy Validator | [Validator ngoại tuyến](../src/security/scope-policy.validator.ts) đối chiếu quyền chủ thể độc lập, bản duyệt, hiệu lực, thu hồi, revision, cặp method và path, hạn mức. [TC-SP](../tests/e2e/test-scope-policy-validator.ts) đạt 11/11, cục bộ 238/238 tại `81d43ec` |
+| 10.5 · Input Integration | [Kiểm tra đầu vào](../src/engines/newman/input-integration.validator.ts) theo [hợp đồng nội bộ](TARGET-CONTRACT.md#8-input-integration). Giữ biến Target cho Engine, đối chiếu origin sau phân giải và xét toàn lô qua GĐ 10.4. [TC-II](../tests/e2e/test-input-integration.ts) đạt 12/12, cục bộ 250/250 tại `bfdde02` |
+| 10.6 · Execution Plan | [Lập kế hoạch ngoại tuyến](../src/core/execution-plan.ts) từ cùng lô đã xét, gắn một Policy và một Target với phiên. [Hợp đồng](TARGET-CONTRACT.md#9-execution-plan) giữ thứ tự và từng tuyến, kiểm tra hạn mức, khóa bản sao, từ chối plan tự khai. [TC-EP](../tests/e2e/test-execution-plan.ts) đạt 13/13, cục bộ 263/263, đầy đủ 279/279 tại `f3e01c5` |
 | 10.7.1 · Runtime Policy Contract & Session Binding | [Hợp đồng ngoại tuyến](TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding), plan gốc, Policy độc lập, HMAC theo phiên và sổ ID. TC-GR-01–07 và 10 đạt 8/8, cục bộ 271/271, đầy đủ 287/287 tại `c32a834` |
 | 10.7.2 · Runtime Authorization | [Host kiểm tra quyền ngoại tuyến](TARGET-CONTRACT.md#11-runtime-authorization) trước mỗi quyết định, xử lý thu hồi, revision, mất nguồn, giới hạn thời gian, nonce và phát lại. [TC-GR-08 và 09](../tests/e2e/test-gateway-runtime.ts) đạt 2/2 trong 10/10 ca Gateway Runtime. Cục bộ 273/273, đầy đủ 289/289 tại `d0806c9` |
 | 10.7.3 · Docker Control Channel PoC | [Kênh hai chiều](TARGET-CONTRACT.md#12-docker-control-channel-poc) qua Docker Exec tới tiến trình riêng trong Gateway mock. [TC-CC-01–07](../tests/e2e/test-docker-channel.ts) đạt 7/7 cho bootstrap, HMAC, lỗi, ngắt kênh và cleanup. Chỉ thử DENY. Xem [kết quả hồi quy](PROGRESS.md). Đã nghiệm thu tại `b135964` |

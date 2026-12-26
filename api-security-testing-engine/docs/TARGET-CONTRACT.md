@@ -32,7 +32,7 @@ flowchart TD
 
 ## 2. Hợp đồng dữ liệu
 
-Các trường bắt buộc nằm trong [target.types.ts](../src/types/target.types.ts) và [execution-policy.types.ts](../src/types/execution-policy.types.ts). Kiểu `readonly` giúp tránh ghi nhầm khi biên dịch. JSON bên ngoài vẫn cần được kiểm tra nghiêm ngặt, sao chép độc lập và xác minh nguồn trước khi dùng. Ép kiểu TypeScript không cung cấp các bảo đảm đó.
+Các trường bắt buộc nằm trong [target.types.ts](../src/shared/target.types.ts) và [execution-policy.types.ts](../src/shared/execution-policy.types.ts). Kiểu `readonly` giúp tránh ghi nhầm khi biên dịch. JSON bên ngoài vẫn cần được kiểm tra nghiêm ngặt, sao chép độc lập và xác minh nguồn trước khi dùng. Ép kiểu TypeScript không cung cấp các bảo đảm đó.
 
 ### Target và tham chiếu
 
@@ -91,7 +91,7 @@ Ví dụ tham chiếu cần đối chiếu khi có yêu cầu thực thi.
 
 Mỗi `ApprovedRoute` là một cặp không thể tách rời. GĐ 10.4 so khớp path chính xác, phân biệt hoa thường. Ví dụ trên cho phép xét `GET /api/demo` và `POST /api/sample`. Từ chối `POST /api/demo`, `GET /api/sample`, `GET /api/demo/child` và cùng path ở Target khác. API mock vẫn chỉ chạy GET.
 
-- Mô hình ban đầu dùng năm method trong [báo cáo Newman](../src/normalizers/newman.normalizer.ts) gồm GET, POST, PUT, PATCH, DELETE. Mỗi method phải được duyệt riêng và còn phải nằm trong khả năng của profile thực thi.
+- Mô hình ban đầu dùng năm method trong [báo cáo Newman](../src/results/newman.normalizer.ts) gồm GET, POST, PUT, PATCH, DELETE. Mỗi method phải được duyệt riêng và còn phải nằm trong khả năng của profile thực thi.
 - Danh sách gồm ít nhất một cặp, không trùng. Dùng path tuyệt đối bắt đầu bằng một dấu `/`. Chưa hỗ trợ wildcard, mẫu động, segment tương đối, dấu phân cách mơ hồ, path mã hóa, query hoặc fragment trong mô hình ban đầu. Từ chối dữ liệu ngoài hợp đồng trước khi phép chuẩn hóa URL có thể làm mất khác biệt.
 - Mọi trường ngoài schema đều bị từ chối tại biên dữ liệu của mô hình mới. Không âm thầm cắt bỏ phần chưa hỗ trợ để khớp quyền. Thay đổi route hoặc khoảng hiệu lực cần một `scopeRevision` mới.
 
@@ -144,14 +144,14 @@ Không đưa khóa, token, cookie, dữ liệu đăng nhập, mã JavaScript ho�
 
 ## 3. Tương thích và điểm cần chốt
 
-- Giữ nguyên [TestingScope](../src/types/scope.types.ts), [profile mock](../src/isolation/contract.ts), `defaultScope`, `runNewman()` và `ExecutionResult`. Không tách các cặp thành ba danh sách của TestingScope vì có thể tạo tổ hợp quyền chưa duyệt. Quy tắc path chính xác của mô hình mới không đổi cách khớp prefix của mock.
+- Giữ nguyên [TestingScope](../src/shared/scope.types.ts), [profile mock](../src/isolation/contract.ts), `defaultScope`, `runNewman()` và `ExecutionResult`. Không tách các cặp thành ba danh sách của TestingScope vì có thể tạo tổ hợp quyền chưa duyệt. Quy tắc path chính xác của mô hình mới không đổi cách khớp prefix của mock.
 - Kế hoạch mở rộng sẽ kiểm tra cùng một bản duyệt ở preflight và runtime, giữ giới hạn đầu vào, mã request một lần, bằng chứng phía nhận và cleanup. Việc lập Policy không cấp kết nối mạng. Các biến `url`, `url_mail` và thông tin tự khai trong HTTP không được ghi đè đích đã duyệt.
 - **Cần chốt với Cặp 1 và chủ sở hữu lab** về định dạng ID, nguồn cấp và thu hồi quyền, xác thực dịch vụ và chủ thể, ràng buộc phiên bản input, cửa sổ hiệu lực, quy tắc query và path động, xử lý lặp `runId`, mất kết nối, lưu báo cáo và hợp đồng HTTP nội bộ. Chưa chốt endpoint hay mã lỗi v2.
 - **Cần phê duyệt riêng** cho Target Connector, giới hạn địa chỉ và cổng, DNS, TLS, cơ chế xác nhận phía nhận và môi trường lab. Runner và Gateway vẫn cô lập. Không có Host Network hoặc fallback về host.
 
 ## 4. Đọc bản hiện hành trong thử nghiệm GĐ 10.2
 
-[TrustedApprovalSource](../src/types/approval-source.types.ts) chỉ có `readCurrent(reference)` trả về `Promise<ApprovalLookup>`. [Bộ dữ liệu mẫu](../tests/fixtures/approved-targets.ts) có hai dự án cố ý trùng targetId, scopeId và revision. [Nguồn giả](../tests/fixtures/mock-approval-source.ts) chỉ dùng bộ nhớ của từng ca. Không cần tài khoản, DNS, HTTP, Docker hoặc đồng hồ hệ thống.
+[TrustedApprovalSource](../src/shared/approval-source.types.ts) chỉ có `readCurrent(reference)` trả về `Promise<ApprovalLookup>`. [Bộ dữ liệu mẫu](../tests/fixtures/approved-targets.ts) có hai dự án cố ý trùng targetId, scopeId và revision. [Nguồn giả](../tests/fixtures/mock-approval-source.ts) chỉ dùng bộ nhớ của từng ca. Không cần tài khoản, DNS, HTTP, Docker hoặc đồng hồ hệ thống.
 
 1. Bộ kiểm thử tạo nguồn từ một bản chụp gồm danh sách Target và Scope hiện hành. Chỉ bộ kiểm thử giữ `replaceSnapshot` để thay cả hai danh sách hoặc mô phỏng mất nguồn bằng `null`. Không có thao tác ghi trên interface đọc.
 2. Nguồn chỉ nhận đúng năm trường chuỗi của ScopeReference. Dữ liệu có thêm `status`, `baseUrl`, `routes` hoặc trường tự khai khác bị từ chối ngay cả khi các ID đúng. Quy tắc cấu trúc và chuẩn hóa Target chi tiết thuộc 10.3.
@@ -172,7 +172,7 @@ Năm trạng thái lỗi chỉ mang mã. Đây là trạng thái đọc nội b�
 
 ## 5. Target Validator ngoại tuyến · GĐ 10.3
 
-[validateTarget](../src/validators/target.validator.ts) nhận `input: unknown` và một `TrustedApprovalSource` do bên gọi nội bộ cung cấp. Chỉ bộ kiểm thử truyền [nguồn giả](../tests/fixtures/mock-approval-source.ts). API mock không gọi hàm này. Validator không thực hiện DNS, HTTP hoặc đọc cấu hình môi trường.
+[validateTarget](../src/security/target.validator.ts) nhận `input: unknown` và một `TrustedApprovalSource` do bên gọi nội bộ cung cấp. Chỉ bộ kiểm thử truyền [nguồn giả](../tests/fixtures/mock-approval-source.ts). API mock không gọi hàm này. Validator không thực hiện DNS, HTTP hoặc đọc cấu hình môi trường.
 
 Ví dụ đối số `input` ghép hai bản ghi ở mục 2, khớp dữ liệu mẫu của dự án đầu tiên.
 
@@ -194,8 +194,8 @@ Ví dụ đối số `input` ghép hai bản ghi ở mục 2, khớp dữ liệu
 }
 ```
 
-1. [strictBoundedJson](../src/validators/input-limits.ts) kiểm tra trước khi đọc trường và tạo bản sao độc lập. Giới hạn mỗi phía (input và phản hồi nguồn) là 2 MiB JSON gọn, độ sâu 64 và 50.000 nút. Từ chối dữ liệu vòng, getter, proxy và thuộc tính ẩn. Zod kiểm tra đúng các khóa bắt buộc. ID và revision phân biệt hoa thường, không rỗng, không có khoảng trắng ở hai biên hoặc ký tự điều khiển C0/C1 và DEL.
-2. Dùng [isStaticHttpUrl](../src/validators/postman-url.validator.ts) và giới hạn 8 KiB, sau đó yêu cầu chuỗi khớp từng ký tự với `URL.origin`. Chỉ nhận HTTP(S) chuẩn. Nếu ghi cổng, giá trị phải từ 1 đến 65535, không ghi cổng mặc định hay số 0 ở đầu. IPv4 phải đủ bốn phần thập phân. IPv6 phải ở dạng chuẩn trong ngoặc vuông. Tên host ASCII dài tối đa 253 ký tự, mỗi nhãn 1–63 ký tự gồm chữ thường, số và dấu gạch ngang ở giữa. Không nhận dấu chấm cuối. Ví dụ `https://demo.test` đúng cú pháp, `https://demo.test/` và `https://demo.test:443` không đúng dạng chuẩn đã chọn.
+1. [strictBoundedJson](../src/shared/input-limits.ts) kiểm tra trước khi đọc trường và tạo bản sao độc lập. Giới hạn mỗi phía (input và phản hồi nguồn) là 2 MiB JSON gọn, độ sâu 64 và 50.000 nút. Từ chối dữ liệu vòng, getter, proxy và thuộc tính ẩn. Zod kiểm tra đúng các khóa bắt buộc. ID và revision phân biệt hoa thường, không rỗng, không có khoảng trắng ở hai biên hoặc ký tự điều khiển C0/C1 và DEL.
+2. Dùng [isStaticHttpUrl](../src/engines/newman/postman-url.validator.ts) và giới hạn 8 KiB, sau đó yêu cầu chuỗi khớp từng ký tự với `URL.origin`. Chỉ nhận HTTP(S) chuẩn. Nếu ghi cổng, giá trị phải từ 1 đến 65535, không ghi cổng mặc định hay số 0 ở đầu. IPv4 phải đủ bốn phần thập phân. IPv6 phải ở dạng chuẩn trong ngoặc vuông. Tên host ASCII dài tối đa 253 ký tự, mỗi nhãn 1–63 ký tự gồm chữ thường, số và dấu gạch ngang ở giữa. Không nhận dấu chấm cuối. Ví dụ `https://demo.test` đúng cú pháp, `https://demo.test/` và `https://demo.test:443` không đúng dạng chuẩn đã chọn.
 3. So sánh `projectId`, `targetId` và `targetRevision` giữa hai object trước khi gọi nguồn. Truyền một bản sao của năm trường tham chiếu vào `readCurrent` đúng một lần. Không chuyển địa chỉ do người gọi đề xuất cho nguồn phê duyệt.
 4. Kiểm tra cấu trúc phản hồi kể cả khi có trạng thái FOUND. Đối chiếu ba trường Target ở cả hai bản nguồn, `scopeId` và `scopeRevision` của Scope, cùng `baseUrl` ở cả ba nơi. Nếu chỉ đổi địa chỉ trong ví dụ sang `http://127.0.0.1:30082` mà bản duyệt vẫn giữ cổng cũ, kết quả là `{"valid":false,"code":"BASE_URL_MISMATCH"}`.
 
@@ -214,7 +214,7 @@ Chỉ kiểm tra hình dạng các trường thời gian và route trong bản d
 
 ## 6. Scope Policy Validator ngoại tuyến · GĐ 10.4
 
-[validateScopePolicy](../src/validators/scope-policy.validator.ts) nhận hai đối số nội bộ. Hàm không tạo phiên, gọi Runner, kết nối Target hay cập nhật Gateway. Hợp đồng `ExecutionPolicy`, `ApprovedScope`, `ScopeReference` và `TrustedApprovalSource` giữ nguyên.
+[validateScopePolicy](../src/security/scope-policy.validator.ts) nhận hai đối số nội bộ. Hàm không tạo phiên, gọi Runner, kết nối Target hay cập nhật Gateway. Hợp đồng `ExecutionPolicy`, `ApprovedScope`, `ScopeReference` và `TrustedApprovalSource` giữ nguyên.
 
 ### Dữ liệu cần xét
 
@@ -249,7 +249,7 @@ const input = {
 
 `context: ScopePolicyContext` do mã tin cậy của Engine cung cấp. `subjectId` trong Policy cần đối chiếu, không đủ để xác thực chủ thể. `TrustedApprovalSource` chỉ biết Target và Scope nên không thể tự xác nhận quyền của chủ thể.
 
-- `source` cung cấp bản hiện hành qua `readCurrent(reference)`. Mỗi lần xét hợp lệ về cấu trúc và khóa Target đọc đúng một lần. [readValidatedScope](../src/validators/target.validator.ts) dùng chung bước đối chiếu của GĐ 10.3. Không gọi `validateTarget` rồi đọc nguồn lần thứ hai.
+- `source` cung cấp bản hiện hành qua `readCurrent(reference)`. Mỗi lần xét hợp lệ về cấu trúc và khóa Target đọc đúng một lần. [readValidatedScope](../src/security/target.validator.ts) dùng chung bước đối chiếu của GĐ 10.3. Không gọi `validateTarget` rồi đọc nguồn lần thứ hai.
 - `readSubjectGrant()` là hàm đồng bộ gắn với chủ thể đã được xác minh bên ngoài validator. Hàm không nhận ID từ input. Chỉ trả quyền chạy hiện hành của chủ thể này hoặc `null`. Bằng chứng dùng lại các trường của `ScopeReference`, `subjectId`, `validFrom`, `expiresAt` và `limits`. Mọi khóa đều bắt buộc. Quyền khớp đúng năm trường tham chiếu, kể cả hai revision. Thiếu, sai, hết hạn hoặc không đọc được đều từ chối.
 - `now()` trả mili giây Unix nguyên trong miền thời gian của JavaScript. Lấy thời điểm sau khi đọc nguồn. Bài thử có thể đổi giờ giữa hai lần gọi, không cần thay đồng hồ hệ thống.
 
@@ -350,7 +350,7 @@ Các ca 10.4 chỉ đánh giá dữ liệu và quyết định ngoại tuyến. 
 
 ## 8. Input Integration
 
-[validateIntegratedInput(input, context)](../src/validators/input-integration.validator.ts) kiểm tra toàn bộ Collection trong bộ nhớ. Không đọc đường dẫn file, phân giải DNS, gọi mạng, chạy Newman hoặc tạo Execution Plan. Không gắn hàm này vào [Execution API mock](API-CONTRACT.md).
+[validateIntegratedInput(input, context)](../src/engines/newman/input-integration.validator.ts) kiểm tra toàn bộ Collection trong bộ nhớ. Không đọc đường dẫn file, phân giải DNS, gọi mạng, chạy Newman hoặc tạo Execution Plan. Không gắn hàm này vào [Execution API mock](API-CONTRACT.md).
 
 ### Đầu vào nội bộ
 
@@ -405,9 +405,9 @@ flowchart TD
 
 1. Dùng `strictBoundedJson` cho input và Policy. Mỗi phần tối đa 2 MiB JSON gọn, sâu 64, tối đa 50.000 nút. Từ chối vòng tham chiếu, getter, proxy và trường ngoài schema gốc. Dùng lại `collectionSchema` và `environmentSchema` để kiểm tra cấu trúc, URL và tối đa 16 cấp folder. Metadata Postman được phép giữ dưới dạng dữ liệu, không cấp quyền.
 2. Từ chối khai báo `url` hoặc `url_mail` trong biến Collection, Environment, folder, item và URL, kể cả giá trị trùng hay bị tắt. So tên bảo vệ sau khi bỏ khoảng trắng biên và không phân biệt hoa thường. Tên biến khi phân giải vẫn phân biệt hoa thường. `{{url}}` lấy origin từ Policy cần đối chiếu. Không gán `{{url_mail}}` vì Target mail cần quyền riêng.
-3. [Variable Resolver](../src/utils/variable-resolver.ts) ưu tiên Environment hơn Collection. Trong cùng nguồn, giá trị hợp lệ bật cuối cùng thắng. Bỏ qua biến bị tắt và null. Object hay mảng không thay thế được biến tĩnh và che giá trị trước. Chỉ thay một lượt trong method và URL. Không hỗ trợ nguồn biến cục bộ, biến động, script, proxy, chứng thư hay auth ngoài `noauth`. Giữ header tĩnh trong danh sách của Engine và body raw tĩnh theo schema hiện hành. Bỏ qua header và body đã tắt.
+3. [Variable Resolver](../src/engines/newman/variable-resolver.ts) ưu tiên Environment hơn Collection. Trong cùng nguồn, giá trị hợp lệ bật cuối cùng thắng. Bỏ qua biến bị tắt và null. Object hay mảng không thay thế được biến tĩnh và che giá trị trước. Chỉ thay một lượt trong method và URL. Không hỗ trợ nguồn biến cục bộ, biến động, script, proxy, chứng thư hay auth ngoài `noauth`. Giữ header tĩnh trong danh sách của Engine và body raw tĩnh theo schema hiện hành. Bỏ qua header và body đã tắt.
 4. Kiểm tra URL tối đa 8 KiB trước và sau phân giải. Nếu URL có cấu trúc, kiểm tra `raw` khớp trước và sau thay biến. Khi host chứa cả giao thức, host và cổng đã phân giải chỉ được biểu diễn origin. Dùng `URL.parse` và so sánh nguyên chuỗi với origin chuẩn hoặc origin cộng pathname. Origin đứng riêng tương ứng path `/`, vẫn cần duyệt cặp cụ thể. Không bỏ qua credentials, query hay fragment, kể cả dấu phân cách rỗng. Từng origin phải bằng `policy.scope.baseUrl`.
-5. Chỉ gửi danh sách nội bộ gồm Target, method và path sang [Scope Policy Validator](../src/validators/scope-policy.validator.ts). Giữ nguyên chữ hoa thường của method. Không dùng quy tắc prefix của `TestingScope` mock. Dừng sớm nếu input sai. Nếu tới bước tra cứu, xét cả lô với đúng một lần đọc bản hiện hành. Áp dụng điều kiện và trần ở mục 6, kể cả ngân sách JSON của dữ liệu sau phân giải.
+5. Chỉ gửi danh sách nội bộ gồm Target, method và path sang [Scope Policy Validator](../src/security/scope-policy.validator.ts). Giữ nguyên chữ hoa thường của method. Không dùng quy tắc prefix của `TestingScope` mock. Dừng sớm nếu input sai. Nếu tới bước tra cứu, xét cả lô với đúng một lần đọc bản hiện hành. Áp dụng điều kiện và trần ở mục 6, kể cả ngân sách JSON của dữ liệu sau phân giải.
 
 ### Kết quả, ví dụ và mã lỗi
 
@@ -435,16 +435,16 @@ Chạy [TC-II-01–12](../tests/e2e/test-input-integration.ts) bằng `npm run t
 
 ## 9. Execution Plan
 
-[createExecutionPlan(input, context)](../src/services/execution-plan.ts) dùng cùng hai đối số như mục 8. Chỉ Engine cung cấp `context`. Hàm trả `Promise<ExecutionPlanResult>` với một trong hai dạng sau.
+[createExecutionPlan(input, context)](../src/core/execution-plan.ts) dùng cùng hai đối số như mục 8. Chỉ Engine cung cấp `context`. Hàm trả `Promise<ExecutionPlanResult>` với một trong hai dạng sau.
 
 | Kết quả | Nội dung |
 |---|---|
-| `{ valid: true, plan: ExecutionPlan }` | Bản chụp [Policy và danh sách tuyến](../src/types/execution-policy.types.ts) bất biến trong bộ nhớ của Engine |
+| `{ valid: true, plan: ExecutionPlan }` | Bản chụp [Policy và danh sách tuyến](../src/shared/execution-policy.types.ts) bất biến trong bộ nhớ của Engine |
 | `{ valid: false, code }` | Một mã cố định từ mục 5, 6 hoặc 8. Nếu gặp ngoại lệ khi lập kế hoạch, hàm trả `UNAVAILABLE`. Không có plan từng phần, dữ liệu đầu vào hoặc exception |
 
 ### Từ đầu vào đến kế hoạch
 
-`validateIntegratedInput` vẫn chỉ trả quyết định GĐ 10.5. Hai điểm vào dùng chung [readValidatedInput](../src/validators/input-integration.validator.ts) để mỗi lần lập plan chỉ phân giải một lượt và đọc bản phê duyệt tối đa một lần. Bước nội bộ này giữ riêng Policy và lô request trước khi chờ nguồn. Chỉ khi GĐ 10.4 chấp nhận toàn lô, hàm lập plan mới nhận lại chính các bản sao đã xét. Hàm không nhận cờ hợp lệ, Policy trong input, danh sách tuyến do người gọi dựng sẵn hoặc lựa chọn profile.
+`validateIntegratedInput` vẫn chỉ trả quyết định GĐ 10.5. Hai điểm vào dùng chung [readValidatedInput](../src/engines/newman/input-integration.validator.ts) để mỗi lần lập plan chỉ phân giải một lượt và đọc bản phê duyệt tối đa một lần. Bước nội bộ này giữ riêng Policy và lô request trước khi chờ nguồn. Chỉ khi GĐ 10.4 chấp nhận toàn lô, hàm lập plan mới nhận lại chính các bản sao đã xét. Hàm không nhận cờ hợp lệ, Policy trong input, danh sách tuyến do người gọi dựng sẵn hoặc lựa chọn profile.
 
 ```mermaid
 flowchart TD
@@ -482,12 +482,12 @@ Chạy [TC-EP-01–13](../tests/e2e/test-execution-plan.ts) bằng `npm run test
 
 ## 10. Runtime Policy Contract & Session Binding
 
-GĐ 10.7.1 mô phỏng hai đầu đăng ký trong **cùng tiến trình**. [Host](../src/services/runtime-session.ts) giữ khóa riêng. [Hợp đồng thông điệp](../src/isolation/runtime-policy.ts) định nghĩa định dạng cho ba mục đích. Mục 10 mô tả REGISTER. Mục 11 mô tả VERIFY và DECISION. Không nhận thông điệp này qua HTTP, không chuyển cho Runner và không thay thế đăng ký Docker GĐ 5.
+GĐ 10.7.1 mô phỏng hai đầu đăng ký trong **cùng tiến trình**. [Host](../src/core/runtime-session.ts) giữ khóa riêng. [Hợp đồng thông điệp](../src/isolation/runtime-policy.ts) định nghĩa định dạng cho ba mục đích. Mục 10 mô tả REGISTER. Mục 11 mô tả VERIFY và DECISION. Không nhận thông điệp này qua HTTP, không chuyển cho Runner và không thay thế đăng ký Docker GĐ 5.
 
 ### Điều kiện lập phiên
 
 - `bindRuntimeSession(plan, expected)` cần plan gốc và một `ExecutionPolicy` dự kiến mà Engine đã giữ độc lập trước khi lập plan. `expected` phải qua kiểm tra JSON, schema và so khớp sâu với `plan.policy`. Host đối chiếu `executionId`, `runId`, `subjectId`, `projectId`, `targetId`, `targetRevision`, `scopeId`, `scopeRevision`, cả origin, trạng thái, thời hạn, danh sách cặp method/path có thứ tự và giới hạn. Không chấp nhận truyền chính tham chiếu `plan.policy`. Chỉ bên gọi tin cậy đảm bảo xuất xứ của bản dự kiến. So sánh dữ liệu không thể chứng minh một bản sao khác tham chiếu đến từ nguồn độc lập.
-- [Input Integration](../src/validators/input-integration.validator.ts) ghi nhận lô không có payload từ bản sao đã kiểm tra trước khi chờ nguồn. [Execution Plan](../src/services/execution-plan.ts) giữ dấu đó trong WeakSet riêng. Header có phần tử hoặc body khác null, kể cả bị tắt, đều loại lô khỏi đăng ký. Không thêm trường, lưu giá trị header, body hay đọc lại Collection. Bản sao JSON không có cả hai dấu.
+- [Input Integration](../src/engines/newman/input-integration.validator.ts) ghi nhận lô không có payload từ bản sao đã kiểm tra trước khi chờ nguồn. [Execution Plan](../src/core/execution-plan.ts) giữ dấu đó trong WeakSet riêng. Header có phần tử hoặc body khác null, kể cả bị tắt, đều loại lô khỏi đăng ký. Không thêm trường, lưu giá trị header, body hay đọc lại Collection. Bản sao JSON không có cả hai dấu.
 - Chỉ xét các tuyến **đã có trong plan**. Mỗi tuyến phải là GET ở `http://127.0.0.1:30080`, path `/api` hoặc dưới `/api/` theo cú pháp tĩnh mục 6 và `query: ""`. Không nhận `profile` và không dùng `defaultScope`. Bản đầy đủ có POST ở mục 9 không đăng ký được. Lô chỉ dùng GET đã duyệt có thể đăng ký kể cả khi Scope còn tuyến khác. Không thêm các tuyến còn lại vào frame.
 - Cửa sổ `validFrom`, `expiresAt` lấy từ Scope. Chỉ kiểm tra dạng UTC, khoảng tăng và độ dài đủ chứa timeout đã khai. Giữ nguyên giới hạn mục 6. Chưa đọc lại đồng hồ, nguồn hoặc quyền chủ thể khi đăng ký. Chưa tính deadline thực thi.
 
@@ -561,8 +561,8 @@ GĐ 10.7.2 mô phỏng một yêu cầu xác minh và quyết định tương �
 
 ### Dữ liệu và vòng đời
 
-- [activateRuntimeSession(session, context)](../src/services/runtime-session.ts) tra đối tượng gốc trong WeakMap của host, chỉ nhận phiên REGISTERED một lần. Bản sao, proxy và phiên đã đóng không kích hoạt được. Phiên giữ plan gốc bất biến, registration đã xác thực và khóa riêng của mục 10.
-- [RuntimeContext](../src/services/runtime-authorization.ts) kế thừa InputIntegrationContext ở mục 8, gồm `policy`, `source`, `readSubjectGrant()`, `now()`. Bổ sung `monotonic()` trả thời gian đơn điệu theo mili giây. Không lấy các giá trị này từ Collection hoặc thông điệp. Nguồn Scope có thể bất đồng bộ. Hàm lấy Subject Grant là đồng bộ theo mục 6.
+- [activateRuntimeSession(session, context)](../src/core/runtime-session.ts) tra đối tượng gốc trong WeakMap của host, chỉ nhận phiên REGISTERED một lần. Bản sao, proxy và phiên đã đóng không kích hoạt được. Phiên giữ plan gốc bất biến, registration đã xác thực và khóa riêng của mục 10.
+- [RuntimeContext](../src/security/runtime-authorization.ts) kế thừa InputIntegrationContext ở mục 8, gồm `policy`, `source`, `readSubjectGrant()`, `now()`. Bổ sung `monotonic()` trả thời gian đơn điệu theo mili giây. Không lấy các giá trị này từ Collection hoặc thông điệp. Nguồn Scope có thể bất đồng bộ. Hàm lấy Subject Grant là đồng bộ theo mục 6.
 - Từ chối kích hoạt trả `null`. Khi thành công, host trả ba thao tác được đóng băng. Chỉ một vị trí được xử lý tại một thời điểm, đánh dấu trạng thái trước khi chờ. Bên gọi phải `close()` trong `finally` kể cả khi có lỗi. `abort()` hoặc `close()` vô hiệu hóa chờ, xóa nội dung Buffer khóa và ngăn mọi lần cấp phép tiếp theo.
 
 | Thao tác | Điều kiện và kết quả |
@@ -618,7 +618,7 @@ flowchart TD
 
 1. Host đối chiếu Policy độc lập với Policy của plan. Kiểm tra cả executionId, runId, subjectId, các ID dự án, Target, Scope, hai revision, origin, thời gian, routes và hạn mức. Không lấy Policy mới từ thông điệp.
 2. Khi kích hoạt và với mỗi VERIFY đúng, còn thời gian và khớp Policy, thực hiện một lần `readValidatedScope` bằng Target và tham chiếu của plan. Không dùng lại kết quả đọc trước. Mất nguồn, phản hồi mâu thuẫn, không tìm thấy, trạng thái khác FOUND hoặc dữ liệu sai đều không thể tạo ALLOW.
-3. [assessCurrentScope](../src/validators/scope-policy.validator.ts) dùng chung với mục 6. Đối chiếu toàn bộ Scope kể cả thứ tự tuyến và nội dung cùng revision. Đọc bằng chứng chủ thể sau khi chờ nguồn. Xét lại cửa sổ hiệu lực, định danh, hai revision, hạn mức và các cặp method/path. Khi kích hoạt xét cả lô. Khi chạy chỉ xét request ở vị trí hiện tại trong lô đã ràng buộc.
+3. [assessCurrentScope](../src/security/scope-policy.validator.ts) dùng chung với mục 6. Đối chiếu toàn bộ Scope kể cả thứ tự tuyến và nội dung cùng revision. Đọc bằng chứng chủ thể sau khi chờ nguồn. Xét lại cửa sổ hiệu lực, định danh, hai revision, hạn mức và các cặp method/path. Khi kích hoạt xét cả lô. Khi chạy chỉ xét request ở vị trí hiện tại trong lô đã ràng buộc.
 4. Mỗi lần nhận VERIFY hoặc DECISION phải khớp loại, phiên bản, sessionId, challenge, executionId và planDigest. Phát lại, sai HMAC, sai nonce hoặc gửi hai lần khi còn yêu cầu đang chờ khiến phiên dừng. Chỉ quyết định do đúng phiên cấp cho đúng vị trí mới có thể được tiêu thụ.
 
 ### Thời hạn
@@ -675,7 +675,7 @@ sequenceDiagram
 
 ### Phạm vi và nguồn dữ liệu
 
-[Runtime Session](../src/services/runtime-session.ts) giữ đường v1 cho các mục 10–11. [Codec v2](../src/isolation/runtime-contract.ts) tái sử dụng schema tuyến, giới hạn đăng ký, canonical JSON và các ràng buộc ID từ [runtime-policy](../src/isolation/runtime-policy.ts). Không tự chuyển phiên bản khi giải mã thất bại.
+[Runtime Session](../src/core/runtime-session.ts) giữ đường v1 cho các mục 10–11. [Codec v2](../src/isolation/runtime-contract.ts) tái sử dụng schema tuyến, giới hạn đăng ký, canonical JSON và các ràng buộc ID từ [runtime-policy](../src/isolation/runtime-policy.ts). Không tự chuyển phiên bản khi giải mã thất bại.
 
 - `reserveRuntimeSessionV2(plan, expected)` chỉ nhận plan gốc có dấu route-only. Engine giữ Policy dự kiến riêng trước khi lập plan. Đối chiếu toàn bộ Policy, kể cả runId, executionId, subjectId, Project, Target, Scope, revision, thời hạn, giới hạn và các tuyến. Chỉ GET, đúng origin mock, exact path từ `/api` hoặc dưới `/api/`, query rỗng và không có payload nghiệp vụ.
 - Host sinh sessionId và một requestKey riêng cho mỗi vị trí, kể cả tuyến lặp. V1 và v2 dùng chung sổ tối đa 4.096 executionId trong một tiến trình. V2 giữ cả ID đã hủy, ID đã đóng và challenge đã nhận. Không tự loại mục cũ khi đầy. Khởi động lại Host làm mất sổ này.
@@ -739,7 +739,7 @@ Chỉ RESPONSE mới chuyển sang lượt tiếp theo hoặc COMPLETE. Sau kế
 GĐ 10.7.4.2 kiểm tra phương án B trên Docker Linux cục bộ. Chỉ bộ kiểm thử tạo project mới ở chế độ `runtime-mock`. Ba container, mạng `none`, hai volume IPC và quyền mount giữ nguyên.
 
 1. [Supervisor](../src/isolation/gateway.ts) kiểm tra sandbox và yêu cầu thư mục edge trống. Nó tạo vé dùng một lần chứa PID trong tmpfs riêng của Gateway và ghi `[]` vào `plan.json` cho healthcheck. Supervisor không mở socket. Giới hạn sống của container vẫn là 180 giây.
-2. [Host](../src/services/docker-channel.ts) kiểm tra project, service, image, lệnh, lần khởi động và cấu hình cô lập trước khi dùng `docker exec -i` không TTY. [Tiến trình runtime](../src/isolation/runtime-gateway.ts) nhận vé bằng thao tác đổi tên nguyên tử, kiểm tra lệnh của supervisor, manifest và yêu cầu socket chưa tồn tại. Không xóa socket cũ để chiếm chỗ.
+2. [Host](../src/core/docker-channel.ts) kiểm tra project, service, image, lệnh, lần khởi động và cấu hình cô lập trước khi dùng `docker exec -i` không TTY. [Tiến trình runtime](../src/isolation/runtime-gateway.ts) nhận vé bằng thao tác đổi tên nguyên tử, kiểm tra lệnh của supervisor, manifest và yêu cầu socket chưa tồn tại. Không xóa socket cũ để chiếm chỗ.
 3. Sau khi listen trên `/ipc/edge/gateway.sock`, tiến trình mở đầu bằng `HELLO` theo schema v2 qua stdout riêng. Host kiểm tra lại container, PID, lệnh và thời điểm khởi động trong `/proc`. Host đối chiếu thêm inode socket với descriptor của tiến trình. Không ghi frame hoặc challenge vào log.
 4. Trước READY, socket đóng ngay mọi kết nối. Sau READY, xem mục 16. Healthcheck và HELLO chưa xác nhận READY. Các kiểm tra riêng RL dừng ở HELLO hoặc gửi dữ liệu sai.
 
@@ -755,7 +755,7 @@ Vé không phải khóa và không xác thực Host. Mô hình dựa vào daemon
 
 ## 15. Host Control Channel Integration
 
-[`checkRuntimeChannelV2(tools, plan, context)`](../src/services/runtime-session.ts) chỉ kiểm tra bắt tay trên project `runtime-mock` do `withProject` quản lý. Đầu vào gồm handle Docker nội bộ, Execution Plan gốc và RuntimeContext của Host. Đầu ra là `"READY"` sau khi **đã đóng kênh sạch** hoặc `null` nếu có lỗi. Không trả frame, seed, khóa hay handle cấp quyền. Không nối Runner hoặc Execution API.
+[`checkRuntimeChannelV2(tools, plan, context)`](../src/core/runtime-session.ts) chỉ kiểm tra bắt tay trên project `runtime-mock` do `withProject` quản lý. Đầu vào gồm handle Docker nội bộ, Execution Plan gốc và RuntimeContext của Host. Đầu ra là `"READY"` sau khi **đã đóng kênh sạch** hoặc `null` nếu có lỗi. Không trả frame, seed, khóa hay handle cấp quyền. Không nối Runner hoặc Execution API.
 
 ```mermaid
 sequenceDiagram
@@ -815,7 +815,7 @@ evidenceId = HMAC-SHA-256(channelKey, "vnpt/runtime/v2/EVIDENCE\n" +
 
 Mã là hex chữ thường 64 ký tự. Nó chỉ phục vụ đối chiếu, không phải quyền truy cập. [Mock Backend](../src/isolation/runtime-evidence.ts) chỉ ghi nhận các lần gọi thực nhận, theo thứ tự, trong tmpfs riêng. Mỗi mục gồm evidenceId từ đúng một header nội bộ `x-engine-evidence-id` và `routeFingerprint(method, path)` tính tại nơi nhận. Thiếu ID, ID sai hoặc lọt requestKey tạo mục không hợp lệ. Ghi bằng đổi tên nguyên tử, tối đa 256 mục và đánh dấu nếu tràn. Ở bước 10.7.4.4, chỉ đối chứng dương RQ-09 tự gọi socket ngay trong Backend của project thử riêng.
 
-[Host](../src/services/backend-evidence.ts) kiểm tra project, service, mode, ID container, lần khởi động, mã instance và trạng thái ban đầu rỗng. Sau phiên, đối chiếu cả bản ghi v2 lẫn bộ đếm cũ của cùng Backend. Mở nguồn thất bại trả `null`. Khi đọc lại, kết quả gồm bốn trạng thái.
+[Host](../src/security/backend-evidence.ts) kiểm tra project, service, mode, ID container, lần khởi động, mã instance và trạng thái ban đầu rỗng. Sau phiên, đối chiếu cả bản ghi v2 lẫn bộ đếm cũ của cùng Backend. Mở nguồn thất bại trả `null`. Khi đọc lại, kết quả gồm bốn trạng thái.
 
 | Trạng thái | Điều kiện |
 |---|---|
@@ -828,7 +828,7 @@ Chỉ NO_REQUESTS cùng phiên điều khiển kết thúc sạch mới cho `che
 
 ## 17. Runtime Authorization & Controlled Forwarding
 
-GĐ 10.7.4.5 chỉ dùng project Docker `runtime-mock` mới, được `withProject` kiểm tra và dọn dẹp. [Host](../src/services/runtime-session.ts) gọi `runControlledMockV2(tools, plan, context)` với plan gốc chỉ có route và Policy độc lập. Luồng này dùng chung sổ executionId, kiểm tra tiến trình, seed riêng và codec ở mục 11–15. ACTIVATE có chữ ký chọn `mode` bằng `CONTROLLED_MOCK`. Thiếu trường này thì giữ chế độ thụ động ở mục 16. Mọi giá trị khác bị từ chối.
+GĐ 10.7.4.5 chỉ dùng project Docker `runtime-mock` mới, được `withProject` kiểm tra và dọn dẹp. [Host](../src/core/runtime-session.ts) gọi `runControlledMockV2(tools, plan, context)` với plan gốc chỉ có route và Policy độc lập. Luồng này dùng chung sổ executionId, kiểm tra tiến trình, seed riêng và codec ở mục 11–15. ACTIVATE có chữ ký chọn `mode` bằng `CONTROLLED_MOCK`. Thiếu trường này thì giữ chế độ thụ động ở mục 16. Mọi giá trị khác bị từ chối.
 
 ```mermaid
 sequenceDiagram
@@ -862,7 +862,7 @@ sequenceDiagram
 ### Quyền và thời gian
 
 - [Client tổng hợp](../src/isolation/runtime-client.ts) dùng `socket.end(request)` để gửi FIN rồi đọc phản hồi. Gateway dùng `allowHalfOpen: true` và vẫn bắt buộc nhận EOF sau đúng các byte ở mục 16. Client không đóng chiều ghi sẽ hết hạn. Chưa xác nhận client HTTP của Newman đáp ứng hợp đồng này.
-- Sau READY, giữ mốc REGISTER tại Gateway và mốc bắt đầu kích hoạt tại Host. Gateway tính timeout request từ khi nhận socket và giữ chỗ qua xác minh và gọi Backend. Host gọi `begin` và `review(index)` cho từng VERIFY hợp lệ. [Bộ kiểm tra quyền](../src/services/runtime-authorization.ts) đối chiếu lại Policy, Scope, Target, revision, method/path, hạn quyền, Subject Grant và hạn mức. Không dùng lại quyết định cũ.
+- Sau READY, giữ mốc REGISTER tại Gateway và mốc bắt đầu kích hoạt tại Host. Gateway tính timeout request từ khi nhận socket và giữ chỗ qua xác minh và gọi Backend. Host gọi `begin` và `review(index)` cho từng VERIFY hợp lệ. [Bộ kiểm tra quyền](../src/security/runtime-authorization.ts) đối chiếu lại Policy, Scope, Target, revision, method/path, hạn quyền, Subject Grant và hạn mức. Không dùng lại quyết định cũ.
 - [Gateway](../src/isolation/runtime-forwarding.ts) lấy quyết định đúng phiên, nonce, vị trí và requestKey ra một lần. Tính hai ngân sách ALLOW từ lúc phát VERIFY, kết hợp với hạn socket, phiên và Scope. Chừa 100 ms cho báo kết quả. Ngân sách quá nhỏ làm dừng sớm.
 - Chỉ khi `consume(...) === "ALLOW"` mới mở một GET đến `/ipc/backend/mock.sock`. Gateway dựng lại path từ REGISTER, Host cố định, Connection close và một header bằng chứng. Không chuyển requestKey, body hoặc header của client. Không theo redirect, thử lại, chuyển profile, kết nối lại hoặc dùng Host dự phòng.
 - Theo dõi kênh kể cả khi chờ HTTP. Sai HMAC, phát lại, thêm kết nối lúc đang bận, mất kênh hoặc hết hạn làm dừng xử lý và hủy thao tác đang chờ. Thu hồi hoặc mất kênh sau khi đã gửi request không thể hoàn tác tác động tại Backend.
@@ -921,7 +921,7 @@ Phạm vi đã cho phép là Mock Backend đang chạy trong cùng project Docke
 
 ## 20. Independent Receiver Evidence
 
-[Receiver](../src/isolation/runtime-evidence.ts) là tiến trình Mock Backend, ghi dấu vết trước khi trả HTTP. [Host](../src/services/backend-evidence.ts) xác nhận đúng project, service, container, thời điểm khởi động và instanceId. Mỗi lần mở cần hai bản ghi ban đầu rỗng. Mã trên từng lượt gắn với session, execution, plan, chỉ số và requestKey theo mục 16. Dấu vết route ở Backend tính từ method và path thực nhận. Quyết định của Gateway không thay thế biên nhận.
+[Receiver](../src/isolation/runtime-evidence.ts) là tiến trình Mock Backend, ghi dấu vết trước khi trả HTTP. [Host](../src/security/backend-evidence.ts) xác nhận đúng project, service, container, thời điểm khởi động và instanceId. Mỗi lần mở cần hai bản ghi ban đầu rỗng. Mã trên từng lượt gắn với session, execution, plan, chỉ số và requestKey theo mục 16. Dấu vết route ở Backend tính từ method và path thực nhận. Quyết định của Gateway không thay thế biên nhận.
 
 - Dùng bốn trạng thái ở mục 16. Mọi lần đọc kiểm tra cấu trúc và đối chiếu thứ tự, số lượng, dấu vết và tính duy nhất. Một observer ghi nhớ các biên nhận từng thấy. Xóa hoặc sửa phần đã quan sát sẽ trả MISMATCH kể cả khi cả hai tệp hiện đều rỗng. Đổi instance hoặc mất nguồn trả UNAVAILABLE.
 - Phạm vi tin cậy gồm Docker daemon, image, Host và bộ ghi Backend. Cơ chế này không phát hiện mọi trường hợp giả mạo đồng thời cả hai tệp trước lần đọc đầu tiên. Không coi nó là biên nhận có chữ ký của lab ngoài Docker mock.
@@ -930,7 +930,7 @@ Phạm vi đã cho phép là Mock Backend đang chạy trong cùng project Docke
 
 ## 21. Adapter Newman v2 trên Docker mock
 
-`runNewmanMockV2(tools, plan, context)` là điểm vào nội bộ riêng trong [Host](../src/services/runtime-session.ts). Cùng điều kiện `isRouteOnlyPlan`, sổ ID, xác minh Docker, bắt tay, REGISTER, kiểm tra quyền từng lượt, ký DECISION, đối chiếu REQUEST_RESULT và kiểm tra kết thúc như mục 17. Không đưa client này vào `runNewman()` hay Execution API.
+`runNewmanMockV2(tools, plan, context)` là điểm vào nội bộ riêng trong [Host](../src/core/runtime-session.ts). Cùng điều kiện `isRouteOnlyPlan`, sổ ID, xác minh Docker, bắt tay, REGISTER, kiểm tra quyền từng lượt, ký DECISION, đối chiếu REQUEST_RESULT và kiểm tra kết thúc như mục 17. Không đưa client này vào `runNewman()` hay Execution API.
 
 `Plan gốc → Host → worker Newman trong Runner → adapter loopback → socket Gateway → VERIFY và DECISION với Host → Connector mock → Backend`
 
@@ -947,19 +947,19 @@ Phạm vi đã cho phép là Mock Backend đang chạy trong cùng project Docke
 
 | Bước | Điều kiện |
 |---|---|
-| Nguồn quyền | [Local Approval](../src/services/local-approval.ts) chỉ đọc `scope-N` với N từ 3 đến 9999, chỉ mục khớp revision và SHA-256 bản duyệt, lịch sử liên tục. Ghim Target Revision 1, chủ thể Windows, quyền, image, tuyến và dấu nội dung từ lập plan đến VERIFY. Scope 30 phút. Grant từ T+2 tới trước T+27 phút. |
+| Nguồn quyền | [Local Approval](../src/security/local-approval.ts) chỉ đọc `scope-N` với N từ 3 đến 9999, chỉ mục khớp revision và SHA-256 bản duyệt, lịch sử liên tục. Ghim Target Revision 1, chủ thể Windows, quyền, image, tuyến và dấu nội dung từ lập plan đến VERIFY. Scope 30 phút. Grant từ T+2 tới trước T+27 phút. |
 | Chuyển bản duyệt | Chỉ [chủ lab](CRAPI-LAB-APPROVAL.md#cấp-vé-bằng-c-khi-windows-giữ-restricted) xác nhận N+1. Chấp nhận R2 cũ chỉ để chuyển đổi. Cả hai thời hạn phải kết thúc, vé còn nguyên, chưa thu hồi. Khóa độc quyền, niêm phong kho cho Administrators và SYSTEM, công bố thư mục mới với chỉ mục và UUID mới bằng đổi tên. Dừng nếu chuyển dở. |
 | Kế hoạch | `createExecutionPlan` chỉ nhận GET cố định. Xác minh plan, cấu hình, hồ sơ, danh tính, mã vé và Grant còn ít nhất 120 giây trước khi lấy vé. Khóa độc quyền hồ sơ xuyên suốt kiểm tra và mở vé với `DeleteOnClose`. Không khôi phục sau lỗi. |
 | Phiên | Host và tiến trình Gateway cùng chọn profile riêng. `REGISTER` ràng buộc origin, thứ tự, ID, giới hạn và planDigest. Chỉ chấp nhận `CONTROLLED_LAB` trong `runtime-lab`. Mọi đường cũ mặc định mock. Đọc lại nguồn tại REGISTERED và VERIFY. Chỉ sau ALLOW đúng phiên mới lấy được một lượt dispatch đúng origin. |
 | Transport | [Target Connector](../src/isolation/target-connector.ts) dùng socket Unix cố định. Không phân giải DNS. Runner và Gateway không có đường ra IP. Transport TCP/HTTPS sau này cần duyệt riêng endpoint, egress, DNS/IP, TLS và bằng chứng. Không tự chọn transport theo URL. |
-| Receiver | [Bộ đối chiếu cục bộ](../src/services/lab-receiver.ts) đọc log riêng bên nhận qua Docker theo đúng ID. Đóng Gateway trước mốc cuối. Yêu cầu đúng một biên nhận 200, không thay instance, socket, inode log hoặc thành viên volume. Xem [cách kiểm tra và hoàn nguyên](CRAPI-LAB-APPROVAL.md). Cơ chế Nginx chỉ dành cho receiver này. |
+| Receiver | [Bộ đối chiếu cục bộ](../src/security/lab-receiver.ts) đọc log riêng bên nhận qua Docker theo đúng ID. Đóng Gateway trước mốc cuối. Yêu cầu đúng một biên nhận 200, không thay instance, socket, inode log hoặc thành viên volume. Xem [cách kiểm tra và hoàn nguyên](CRAPI-LAB-APPROVAL.md). Cơ chế Nginx chỉ dành cho receiver này. |
 | Đầu ra | So khớp DECISION, REQUEST_RESULT, COMPLETE, EOF và kết quả SDK. `normalizeVerifiedProbe` giữ thời gian response do Newman đo và thời gian kênh do Host đo. `sanitizeResult` trả null thì dừng. CLI chỉ in bốn giá trị đã giới hạn sau kiểm tra cleanup. Không phát hành kết quả từng phần. |
 
 TC-LL dùng đầu vào tổng hợp và TC-LT chỉ dùng Docker không mạng. Không lấy hai bộ này thay biên nhận thật. G10.11 cần chính kết quả của phiên duy nhất cùng hồi quy trên mock. Portal chỉ dùng [REST hiện hành](API-CONTRACT.md), không có endpoint lab.
 
 ## G11 · Kịch bản Postman trên Docker mock
 
-Điểm vào nội bộ là [`runNewmanScenarioMockV2(tools, input, context)`](../src/services/runtime-session.ts). Bên gọi dùng `withProject` và `dockerProject("runtime-mock")`, giữ kết quả đến khi kết thúc cleanup. Chỉ dùng dữ liệu tổng hợp. Không cấp quyền qua REST, Local Lab hoặc một tệp Postman.
+Điểm vào nội bộ là [`runNewmanScenarioMockV2(tools, input, context)`](../src/core/runtime-session.ts). Bên gọi dùng `withProject` và `dockerProject("runtime-mock")`, giữ kết quả đến khi kết thúc cleanup. Chỉ dùng dữ liệu tổng hợp. Không cấp quyền qua REST, Local Lab hoặc một tệp Postman.
 
 | Nguồn | Dữ liệu | Điều kiện |
 |---|---|---|
@@ -970,7 +970,7 @@ TC-LL dùng đầu vào tổng hợp và TC-LT chỉ dùng Docker không mạng.
 
 `inputDigest` là SHA-256 trên UTF-8 của `canonicalJson` cho input nguyên vẹn. Giá trị này chỉ ràng buộc nội dung. Host vẫn phải đối chiếu nguồn cấp quyền riêng. [Fixture](../tests/fixtures/postman-scenario.ts) tạo dữ liệu tổng hợp cho cả hai phía để kiểm thử. Không dùng cách tự tính digest từ dữ liệu người dùng rồi tự phê duyệt trong tích hợp sau này.
 
-[`prepareScenario`](../src/services/postman-scenario.ts) đưa danh sách method và path cụ thể của bản duyệt qua `createExecutionPlan`. Dấu nhận diện trong tiến trình ngăn việc dùng lại phần plan này ở đường tĩnh. Host giữ riêng mẫu, biến theo phiên và ràng buộc query. Giá trị phát sinh ở bước trước chỉ được điền vào vị trí của mẫu đã duyệt. Đối chiếu URL cuối với origin mock, path và query nguyên vẹn trước khi tạo worker cho lượt đó. Không chuyển toàn bộ Collection, Environment hay mã tải lên cho Runner.
+[`prepareScenario`](../src/engines/newman/postman-scenario.ts) đưa danh sách method và path cụ thể của bản duyệt qua `createExecutionPlan`. Dấu nhận diện trong tiến trình ngăn việc dùng lại phần plan này ở đường tĩnh. Host giữ riêng mẫu, biến theo phiên và ràng buộc query. Giá trị phát sinh ở bước trước chỉ được điền vào vị trí của mẫu đã duyệt. Đối chiếu URL cuối với origin mock, path và query nguyên vẹn trước khi tạo worker cho lượt đó. Không chuyển toàn bộ Collection, Environment hay mã tải lên cho Runner.
 
 ```mermaid
 sequenceDiagram
@@ -1005,7 +1005,7 @@ sequenceDiagram
 
 **Bằng chứng.** Backend tự tính dấu nội dung từ HTTP nhận được. Host kiểm tra instance, thứ tự, số lượt, mã từng lượt, fingerprint của method và path kèm query, cùng dấu nội dung. ID dùng chung với Backend chỉ để đối chiếu, không thay thế xác thực kênh hay chứng minh an toàn nếu chính Backend bị chiếm quyền. `NO_REQUESTS` đòi hỏi hai bản ghi rỗng hợp lệ. Khi mất hoặc sai bằng chứng, không kết luận không có request.
 
-**Kết quả.** Đối chiếu `REQUEST_RESULT.fields` với phản hồi mà Newman đọc được, kiểm tra từng assertion theo thứ tự, chỉ nhận `id`, `ok` và `method`. Lượt bị Gateway chặn không sinh kết quả assertion của Backend. `COMPLETED` vẫn có thể chứa assertion `FAILED`. `FAILED` có thể kết thúc lô trước hạn do chặn hoặc lỗi. `INCOMPLETE` dùng khi không đối chiếu đủ bằng chứng. [Sanitizer](../src/sanitizers/result.sanitizer.ts) kiểm tra thêm chuỗi method và độ dài theo plan. Nếu trả `null`, không xuất báo cáo.
+**Kết quả.** Đối chiếu `REQUEST_RESULT.fields` với phản hồi mà Newman đọc được, kiểm tra từng assertion theo thứ tự, chỉ nhận `id`, `ok` và `method`. Lượt bị Gateway chặn không sinh kết quả assertion của Backend. `COMPLETED` vẫn có thể chứa assertion `FAILED`. `FAILED` có thể kết thúc lô trước hạn do chặn hoặc lỗi. `INCOMPLETE` dùng khi không đối chiếu đủ bằng chứng. [Sanitizer](../src/results/result.sanitizer.ts) kiểm tra thêm chuỗi method và độ dài theo plan. Nếu trả `null`, không xuất báo cáo.
 
 Xem [giới hạn và cú pháp G11](POSTMAN-FEATURE-MATRIX.md), [ca ngoại tuyến](../tests/e2e/test-postman-scenario.ts) và [ca Docker](../tests/e2e/test-newman-scenario.ts).
 
@@ -1015,7 +1015,7 @@ Xem [giới hạn và cú pháp G11](POSTMAN-FEATURE-MATRIX.md), [ca ngoại tuy
 
 - **Bên gọi** chỉ gửi định danh, Base URL, Collection, Environment và tham chiếu Scope. Token dịch vụ xác thực một chủ thể đã cấu hình trên Host. Không cho client chọn chủ thể bằng body hoặc header bổ sung.
 - **Chủ môi trường** xác minh quyền, Project, tài khoản thử, phiên bản Target, tập hành động, dữ liệu có thể phục hồi, quyền dùng Bearer, điểm nhận bằng chứng, thời hạn và hạn mức. Phê duyệt trên một nguồn khác với HTTP request. Bản duyệt bao gồm cả mẫu, thứ tự từng bước và giá trị query cuối cùng. Khi đổi địa chỉ, container, pin, CA hoặc template, phải ghi nhận lại các revision và duyệt lại trước khi chạy.
-- **Host** đọc [ApprovalDirectory](../src/services/tcp-approval.ts). Adapter mặc định đọc một tệp JSON tại đường dẫn tuyệt đối ngoài repository. Tệp do bên quản trị cấp và bảo vệ bằng quyền hệ điều hành. Hạn chế ghi tệp và thư mục cha cho bên cấp quyền, cấp quyền đọc cho tài khoản Engine. Không đặt trong thư mục upload của Portal. Đây là ranh giới tin cậy vận hành. Engine không ký, tạo, sửa, kiểm tra ACL hay chống rollback hồ sơ thay cho quản trị viên.
+- **Host** đọc [ApprovalDirectory](../src/security/tcp-approval.ts). Adapter mặc định đọc một tệp JSON tại đường dẫn tuyệt đối ngoài repository. Tệp do bên quản trị cấp và bảo vệ bằng quyền hệ điều hành. Hạn chế ghi tệp và thư mục cha cho bên cấp quyền, cấp quyền đọc cho tài khoản Engine. Không đặt trong thư mục upload của Portal. Đây là ranh giới tin cậy vận hành. Engine không ký, tạo, sửa, kiểm tra ACL hay chống rollback hồ sơ thay cho quản trị viên.
 - **Engine** tra một bản duyệt duy nhất cho chủ thể, Target và Scope. Từ chối bản mâu thuẫn hoặc sai revision. So khớp Base URL, digest và toàn bộ bản duyệt khi chạy. Thiếu quyền, thay đổi bản duyệt, sai hạn mức hoặc mất nguồn đều không cấp lượt mới. Để thu hồi, gỡ bản ghi và công bố nguyên tử tệp mới. Không gửi lệnh thu hồi từ Collection. Tích hợp Portal sau này có thể cung cấp adapter đọc snapshot tin cậy thay thế.
 
 ### Điều kiện mạng
@@ -1079,7 +1079,7 @@ unset ENGINE_V2_EXECUTION_TOKEN ENGINE_V2_SUBJECT ENGINE_APPROVAL_FILE
 
 ### Bằng chứng phía nhận
 
-`DOCKER_V1` yêu cầu Target cung cấp bản ghi từ chính HTTP handler và cho phép Host đọc qua Docker cục bộ. Xem [Backend tham chiếu](../src/isolation/demo-receiver.ts), [recorder](../src/isolation/runtime-evidence.ts) và [đối chiếu](../src/services/tcp-receiver.ts). Chỉ truyền định danh đối chiếu, không truyền khóa phiên. Target dùng header kỹ thuật `x-engine-evidence-id` và `x-engine-scenario` cùng byte thực nhận để tạo dấu nội dung. Không ghi header nghiệp vụ, token, URL hoặc body vào biên nhận.
+`DOCKER_V1` yêu cầu Target cung cấp bản ghi từ chính HTTP handler và cho phép Host đọc qua Docker cục bộ. Xem [Backend tham chiếu](../src/isolation/demo-receiver.ts), [recorder](../src/isolation/runtime-evidence.ts) và [đối chiếu](../src/security/tcp-receiver.ts). Chỉ truyền định danh đối chiếu, không truyền khóa phiên. Target dùng header kỹ thuật `x-engine-evidence-id` và `x-engine-scenario` cùng byte thực nhận để tạo dấu nội dung. Không ghi header nghiệp vụ, token, URL hoặc body vào biên nhận.
 
 - `/tmp/runtime-evidence.json` có `instanceId`, `overflow` và `entries` gồm `evidenceId`, `fingerprint`, `content`. `/tmp/counts.json` ghi chuỗi fingerprint. Đầu đọc yêu cầu JSON đúng schema, định dạng gọn của recorder và ID không lặp.
 - Host đọc trước và sau phiên, đối chiếu instance, bộ đếm, toàn bộ tiền tố cũ và từng bản ghi phát sinh. Chỉ rõ sự khác biệt giữa `NO_REQUESTS`, `MATCH`, `MISMATCH` và `UNAVAILABLE`. Mất, sai hoặc không hỗ trợ bằng chứng không được coi là thành công. Bộ ghi tham chiếu giới hạn 256 biên nhận trên mỗi instance.

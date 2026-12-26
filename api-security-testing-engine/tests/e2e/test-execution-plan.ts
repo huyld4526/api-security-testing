@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { createExecutionPlan, isExecutionPlan, type ExecutionPlanResult } from "../../src/services/execution-plan.js";
+import { createExecutionPlan, isExecutionPlan, type ExecutionPlanResult } from "../../src/core/execution-plan.js";
 import {
   validateIntegratedInput, type InputIntegrationContext,
-} from "../../src/validators/input-integration.validator.js";
+} from "../../src/engines/newman/input-integration.validator.js";
 import { integratedExample, postmanItem } from "../fixtures/integrated-input.js";
 
 type Failure = Extract<ExecutionPlanResult, { valid: false }>["code"];

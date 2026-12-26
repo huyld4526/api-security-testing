@@ -4,7 +4,7 @@ import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import { contentProof, payloadSchema, scenarioHeader } from "./scenario-wire.js";
 import { origin } from "./contract.js";
-import { SESSION_HEADER } from "../gateways/scope.gateway.js";
+import { SESSION_HEADER } from "../security/scope.gateway.js";
 import { maxRequests, routeFingerprint } from "./plan.js";
 
 export const evidenceFile = "/tmp/runtime-evidence.json";

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { PostmanCollection, PostmanEnvironment } from "../../src/types/collection.types.js";
+import type { PostmanCollection, PostmanEnvironment } from "../../src/engines/newman/collection.types.js";
 
 // Dữ liệu độc lập, chỉ kiểm tra schema, bảo toàn JSON và preflight.
 // Không chuyển collection này hoặc bản cục bộ sang Runner.

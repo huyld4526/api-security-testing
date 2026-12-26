@@ -3,9 +3,9 @@ import { randomUUID } from "node:crypto";
 import type { DockerProject } from "../../src/isolation/docker-project.js";
 import { backendSocket } from "../../src/isolation/contract.js";
 import { evidenceFile } from "../../src/isolation/runtime-evidence.js";
-import { createExecutionPlan } from "../../src/services/execution-plan.js";
-import { runControlledMockV2, runNewmanMockV2 } from "../../src/services/runtime-session.js";
-import type { ApprovedScope } from "../../src/types/target.types.js";
+import { createExecutionPlan } from "../../src/core/execution-plan.js";
+import { runControlledMockV2, runNewmanMockV2 } from "../../src/core/runtime-session.js";
+import type { ApprovedScope } from "../../src/shared/target.types.js";
 import { integratedExample, postmanItem } from "./integrated-input.js";
 import { windowUtc } from "./runtime-gateway.js";
 

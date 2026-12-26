@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { origin } from "../../src/isolation/contract.js";
-import { scenarioDigest } from "../../src/services/postman-scenario.js";
-import type { PostmanItem } from "../../src/types/collection.types.js";
-import type { ApprovedScope } from "../../src/types/target.types.js";
+import { scenarioDigest } from "../../src/engines/newman/postman-scenario.js";
+import type { PostmanItem } from "../../src/engines/newman/collection.types.js";
+import type { ApprovedScope } from "../../src/shared/target.types.js";
 import { integratedExample } from "./integrated-input.js";
 import { windowUtc } from "./runtime-gateway.js";
 

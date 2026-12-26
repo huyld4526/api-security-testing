@@ -1,7 +1,7 @@
 import { isIP } from "node:net";
 import { z } from "zod";
-import { targetSchema } from "../validators/target.validator.js";
-import { isExactPath } from "../validators/scope-policy.validator.js";
+import { targetSchema } from "../security/target.validator.js";
+import { isExactPath } from "../security/scope-policy.validator.js";
 
 // The only permitted address is loopback INSIDE an approved networkless
 // target container. A caller cannot select an IP literal or a Docker name.

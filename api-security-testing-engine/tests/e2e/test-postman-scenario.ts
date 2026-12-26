@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { normalizeNewmanScenario } from "../../src/normalizers/newman.normalizer.js";
-import { sanitizeResult, sanitizeScenarioResult } from "../../src/sanitizers/result.sanitizer.js";
-import { reserveRuntimeSessionV2 } from "../../src/services/runtime-session.js";
+import { normalizeNewmanScenario } from "../../src/results/newman.normalizer.js";
+import { sanitizeResult, sanitizeScenarioResult } from "../../src/results/result.sanitizer.js";
+import { reserveRuntimeSessionV2 } from "../../src/core/runtime-session.js";
 import { origin } from "../../src/isolation/contract.js";
 import { scenarioRoute, contentProof, scenarioBytes, readScenarioBytes, payloadSchema } from "../../src/isolation/scenario-wire.js";
 import { test } from "node:test";
 import { scenarioFixture } from "../fixtures/postman-scenario.js";
-import { prepareScenario, scenarioDigest } from "../../src/services/postman-scenario.js";
-import { scenarioVariables } from "../../src/services/scenario-variables.js";
-import { compileRules } from "../../src/services/scenario-rules.js";
+import { prepareScenario, scenarioDigest } from "../../src/engines/newman/postman-scenario.js";
+import { scenarioVariables } from "../../src/engines/newman/scenario-variables.js";
+import { compileRules } from "../../src/engines/newman/scenario-rules.js";
 
 test("TC-NS-01 variable precedence, session separation and destruction", () => {
   const a = scenarioVariables([{ key: "x", value: 1 }], [{ key: "x", value: 2 }]);

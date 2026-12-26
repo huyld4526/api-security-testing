@@ -4,10 +4,10 @@ import { test } from "node:test";
 import { localLab } from "../../src/isolation/lab-profile.js";
 import { createRuntimeCodecV2, planDigestV2, takeDispatch, takeMockDispatch } from "../../src/isolation/runtime-contract.js";
 import { matchesRuntimeRequest } from "../../src/isolation/runtime-request.js";
-import { labDiagnostic, LabError, parseLocalApproval, receiverImage } from "../../src/services/local-approval.js";
-import { matchesLabReceipt } from "../../src/services/lab-receiver.js";
-import { normalizeVerifiedProbe } from "../../src/normalizers/newman.normalizer.js";
-import { sanitizeResult } from "../../src/sanitizers/result.sanitizer.js";
+import { labDiagnostic, LabError, parseLocalApproval, receiverImage } from "../../src/security/local-approval.js";
+import { matchesLabReceipt } from "../../src/security/lab-receiver.js";
+import { normalizeVerifiedProbe } from "../../src/results/newman.normalizer.js";
+import { sanitizeResult } from "../../src/results/result.sanitizer.js";
 
 // Chỉ dùng dữ liệu tổng hợp trong bộ nhớ. Không đọc quyền Windows hoặc kết nối Target.
 const time = Date.UTC(2026, 0, 1);

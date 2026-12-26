@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { TrustedApprovalSource } from "../../src/types/approval-source.types.js";
-import type { ScopeRecord, ScopeReference, Target } from "../../src/types/target.types.js";
-import { strictBoundedJson } from "../../src/validators/input-limits.js";
+import type { TrustedApprovalSource } from "../../src/shared/approval-source.types.js";
+import type { ScopeRecord, ScopeReference, Target } from "../../src/shared/target.types.js";
+import { strictBoundedJson } from "../../src/shared/input-limits.js";
 
 // Chỉ bộ kiểm thử cung cấp bản chụp này. Không nhận bản ghi phê duyệt từ Portal.
 export interface MockApprovalSnapshot {

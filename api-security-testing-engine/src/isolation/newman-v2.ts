@@ -1,6 +1,6 @@
 import newman, { type NewmanRunSummary } from "newman";
 import { z } from "zod";
-import { SESSION_HEADER } from "../gateways/scope.gateway.js";
+import { SESSION_HEADER } from "../security/scope.gateway.js";
 import { withNewmanAdapter } from "./newman-v2-adapter.js";
 import { scenarioJob, scenarioResponse, tcpFields, type AssertionRule } from "./scenario-wire.js";
 import { limits, readMessage } from "./plan.js";

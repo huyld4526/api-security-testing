@@ -1,5 +1,5 @@
-import { runStaticCollection } from "../runners/newman-runtime.js";
-import { RunnerError } from "../types/newman.types.js";
+import { runStaticCollection } from "../engines/newman/newman-runtime.js";
+import { RunnerError } from "../engines/newman/newman.types.js";
 import { batch, limits, readMessage } from "./plan.js";
 
 // Chỉ một execution cho mỗi tiến trình. Không nhận SDK options hoặc mã script.

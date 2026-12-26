@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ScopeRecord, ScopeReference } from "../../src/types/target.types.js";
+import type { ScopeRecord, ScopeReference } from "../../src/shared/target.types.js";
 import { createApprovalFixture } from "../fixtures/approved-targets.js";
 import { createMockApprovalSource } from "../fixtures/mock-approval-source.js";
 

@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { Readable, Writable } from "node:stream";
 import { z } from "zod";
-import { MAX_INPUT_BYTES } from "../validators/input-limits.js";
+import { MAX_INPUT_BYTES } from "../shared/input-limits.js";
 import { canonicalJson, runtimeBindingSchema } from "./runtime-policy.js";
 
 // Chỉ hai cấu trúc khởi động. Sau đó dùng nguyên codec runtime v1.

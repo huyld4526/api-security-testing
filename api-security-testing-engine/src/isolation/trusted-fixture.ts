@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { withRelay } from "./relay.js";
 import newman, { type NewmanRunSummary } from "newman";
 
-import { SESSION_HEADER } from "../gateways/scope.gateway.js";
+import { SESSION_HEADER } from "../security/scope.gateway.js";
 import { approvedPlan } from "./contract.js";
 
 // Chỉ dùng script cố định do Engine cung cấp, không nhận mã từ collection ngoài.

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { dockerProject } from "../../src/isolation/docker-project.js";
 import { withProject } from "../../src/isolation/execution.js";
 import { evidenceFile } from "../../src/isolation/runtime-evidence.js";
-import { openBackendEvidence } from "../../src/services/backend-evidence.js";
+import { openBackendEvidence } from "../../src/security/backend-evidence.js";
 import { checkCleanup } from "../fixtures/docker-state.js";
 import { execute } from "../fixtures/runtime-forwarding.js";
 import { checkOwner } from "../fixtures/runtime-gateway.js";

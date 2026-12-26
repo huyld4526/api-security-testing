@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ApprovalLookup } from "../../src/types/approval-source.types.js";
-import type { ExecutionPolicy } from "../../src/types/execution-policy.types.js";
-import type { ApprovedScope, ScopeRecord } from "../../src/types/target.types.js";
-import { MAX_RESOLVED_BYTES } from "../../src/utils/variable-resolver.js";
-import { MAX_INPUT_BYTES, MAX_JSON_DEPTH, MAX_JSON_NODES } from "../../src/validators/input-limits.js";
+import type { ApprovalLookup } from "../../src/shared/approval-source.types.js";
+import type { ExecutionPolicy } from "../../src/shared/execution-policy.types.js";
+import type { ApprovedScope, ScopeRecord } from "../../src/shared/target.types.js";
+import { MAX_RESOLVED_BYTES } from "../../src/engines/newman/variable-resolver.js";
+import { MAX_INPUT_BYTES, MAX_JSON_DEPTH, MAX_JSON_NODES } from "../../src/shared/input-limits.js";
 import {
   validateScopePolicy, type ScopePolicyContext, type ScopePolicyValidationResult,
-} from "../../src/validators/scope-policy.validator.js";
+} from "../../src/security/scope-policy.validator.js";
 import { createApprovalFixture } from "../fixtures/approved-targets.js";
 import { createMockApprovalSource } from "../fixtures/mock-approval-source.js";
 

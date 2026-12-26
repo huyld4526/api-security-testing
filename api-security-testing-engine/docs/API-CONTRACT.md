@@ -129,7 +129,7 @@ Scope do Engine cấp từ `src/isolation/contract.ts`, chỉ GET tới origin l
 
 ## Response schema
 
-HTTP 200 trả đúng một trường `result` theo `ExecutionResult` trong `src/types/execution.types.ts`, được lọc bởi `src/sanitizers/result.sanitizer.ts`. Kích thước phần result tối đa 128 KiB khi viết gọn. Số đếm và chỉ số là số nguyên không âm. Trường null thể hiện thiếu dữ liệu.
+HTTP 200 trả đúng một trường `result` theo `ExecutionResult` trong `src/results/execution.types.ts`, được lọc bởi `src/results/result.sanitizer.ts`. Kích thước phần result tối đa 128 KiB khi viết gọn. Số đếm và chỉ số là số nguyên không âm. Trường null thể hiện thiếu dữ liệu.
 
 | Trường của result | Quy tắc |
 |---|---|
@@ -142,7 +142,7 @@ HTTP 200 trả đúng một trường `result` theo `ExecutionResult` trong `src
 |`requests[]`|index từ 0, method, status, response, scope, assertions. Lô tĩnh có assertions rỗng. Khi không có báo cáo, requests có thể rỗng|
 |`requests[].response`|null hoặc object gồm statusCode quan sát được và timeMs có thể null|
 |`requests[].scope`|null hoặc object gồm decision thuộc ALLOWED, BLOCKED, REDIRECT_BLOCKED và backendStatusCode có thể null|
-|`errors[]`|requestIndex từ 0 hoặc null nếu là lỗi tổng, code thuộc `newmanResultCodes` trong `src/normalizers/newman.normalizer.ts`|
+|`errors[]`|requestIndex từ 0 hoặc null nếu là lỗi tổng, code thuộc `newmanResultCodes` trong `src/results/newman.normalizer.ts`|
 
 ### Ví dụ HTTP 200
 

@@ -5,9 +5,9 @@ import { isDeepStrictEqual } from "node:util";
 import { origin } from "../../src/isolation/contract.js";
 import { createRuntimeCodecV2, planDigestV2, type RuntimeCodecV2 } from "../../src/isolation/runtime-contract.js";
 import { canonicalJson, decodeRuntimeFrame, encodeRuntimeFrame, planDigest } from "../../src/isolation/runtime-policy.js";
-import { createExecutionPlan } from "../../src/services/execution-plan.js";
-import { bindRuntimeSession, reserveRuntimeSessionV2 } from "../../src/services/runtime-session.js";
-import { MAX_INPUT_BYTES } from "../../src/validators/input-limits.js";
+import { createExecutionPlan } from "../../src/core/execution-plan.js";
+import { bindRuntimeSession, reserveRuntimeSessionV2 } from "../../src/core/runtime-session.js";
+import { MAX_INPUT_BYTES } from "../../src/shared/input-limits.js";
 import { integratedExample, postmanItem } from "../fixtures/integrated-input.js";
 
 const hex = () => randomBytes(32).toString("hex");

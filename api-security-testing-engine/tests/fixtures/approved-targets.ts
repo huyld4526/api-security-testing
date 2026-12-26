@@ -1,4 +1,4 @@
-import type { ApprovedScope, Target } from "../../src/types/target.types.js";
+import type { ApprovedScope, Target } from "../../src/shared/target.types.js";
 import type { MockApprovalSnapshot } from "./mock-approval-source.js";
 
 // Tạo dữ liệu mới cho từng ca. Hai dự án cố ý trùng ID cục bộ và revision.

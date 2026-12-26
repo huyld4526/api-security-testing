@@ -4,9 +4,9 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { dockerProject } from "../../src/isolation/docker-project.js";
-import { scenarioDigest } from "../../src/services/postman-scenario.js";
-import type { TcpApproval } from "../../src/services/tcp-approval.js";
-import type { PostmanCollection } from "../../src/types/collection.types.js";
+import { scenarioDigest } from "../../src/engines/newman/postman-scenario.js";
+import type { TcpApproval } from "../../src/security/tcp-approval.js";
+import type { PostmanCollection } from "../../src/engines/newman/collection.types.js";
 import { scenarioFixture } from "./postman-scenario.js";
 
 export function certificate(host = "backend.test") {

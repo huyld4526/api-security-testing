@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ApprovalLookup, TrustedApprovalSource } from "../../src/types/approval-source.types.js";
-import { MAX_INPUT_BYTES, MAX_JSON_DEPTH, MAX_JSON_NODES } from "../../src/validators/input-limits.js";
-import { validateTarget } from "../../src/validators/target.validator.js";
+import type { ApprovalLookup, TrustedApprovalSource } from "../../src/shared/approval-source.types.js";
+import { MAX_INPUT_BYTES, MAX_JSON_DEPTH, MAX_JSON_NODES } from "../../src/shared/input-limits.js";
+import { validateTarget } from "../../src/security/target.validator.js";
 import { createApprovalFixture } from "../fixtures/approved-targets.js";
 import { createMockApprovalSource } from "../fixtures/mock-approval-source.js";
 

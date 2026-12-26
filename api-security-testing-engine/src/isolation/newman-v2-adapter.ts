@@ -1,8 +1,8 @@
 import { once } from "node:events";
 import { Agent, type ClientRequest, type RequestOptions } from "node:http";
 import { createConnection, createServer, type Socket } from "node:net";
-import { SESSION_HEADER } from "../gateways/scope.gateway.js";
-import { MAX_RESOLVED_BYTES } from "../utils/variable-resolver.js";
+import { SESSION_HEADER } from "../security/scope.gateway.js";
+import { MAX_RESOLVED_BYTES } from "../engines/newman/variable-resolver.js";
 import { scenarioBytes, scenarioMaxBytes, scenarioResponse, tcpFields, type ScenarioPayload } from "./scenario-wire.js";
 import { edgeSocket } from "./contract.js";
 import { localLab } from "./lab-profile.js";

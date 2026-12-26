@@ -5,9 +5,9 @@ import { existsSync, mkdirSync, mkdtempSync, rmdirSync, unlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
-import { parseLocalApproval } from "../../src/services/local-approval.js";
-import { createExecutionPlan, isRouteOnlyPlan } from "../../src/services/execution-plan.js";
-import { createRuntimeChecks, type RuntimeContext } from "../../src/services/runtime-authorization.js";
+import { parseLocalApproval } from "../../src/security/local-approval.js";
+import { createExecutionPlan, isRouteOnlyPlan } from "../../src/core/execution-plan.js";
+import { createRuntimeChecks, type RuntimeContext } from "../../src/security/runtime-authorization.js";
 import { localLab } from "../../src/isolation/lab-profile.js";
 import { withWindowsFixture } from "../fixtures/lab-windows.js";
 

@@ -6,6 +6,25 @@ Nhánh feature/newman-engine · **G12 đạt 439/439 ca tự động** trên Doc
 
 **Đường dẫn hiện hành** · Dùng [lệnh npm của GĐ 9](../README.md#kiểm-thử). Các lệnh và đường dẫn src/scripts, dist/scripts của GĐ 0–8 dưới đây là lịch sử trước khi tách thư mục kiểm thử. Không chạy các lệnh cũ hoặc glob toàn bộ script.
 
+## Nghiệm thu sau refactor Newman Engine Prototype
+
+**26/12/2026 · 452/452 ca có kết quả PASS tổng hợp qua nhiều lượt.** Chưa có một lượt Full Regression liền mạch đạt sau refactor. Mốc so sánh là `e7f18f6`. Đã đối chiếu 126 file mã nguồn và kiểm thử với baseline sau khi quy đổi đường dẫn. Không phát hiện thay đổi logic. Image Docker trùng ID của lượt build sau di chuyển.
+
+| Bằng chứng | Ca đạt, không cộng lặp |
+|---|---:|
+| Đầu lượt `test:all` ngày 22/12, 65 ca unit và 40 ca Gateway | 105 |
+| 10 bộ ngoại tuyến chạy riêng, gồm 19 ca `target-v2` | 107 |
+| Phần `test:docker` đã đạt trước `newman-v2`, từ `runtime-enforcement` đến `receiver-evidence` | 191 |
+| Bốn bộ riêng `newman-v2` 10, `lab-transport` 1, `newman-scenario` 9 và `execution-v2` 15 | 35 |
+| `test:e2e` Portal | 3 |
+| `lab-owner` trên Windows bằng tài khoản thường | 11 |
+
+Ngày 22/12, `test:all` dừng ở Docker Isolation. Lượt chẩn đoán ghi nhận `EXECUTION_TIMEOUT`. Các lượt tiếp theo gặp lỗi ở TC-RE-19–20 và các ca Windows TC-LO-08–11. Ngày 26/12, `runtime-enforcement` đạt 20/20 và `lab-owner` đạt 11/11. Lượt `test:docker` dừng ở TC-NV-05, sau đó `newman-v2` đạt 10/10 khi chạy riêng. Chưa xác định nguyên nhân duy nhất. Không sửa test, tăng timeout hay nới quyền khi chạy lại.
+
+Typecheck, clean build, Docker Build, kiểm tra mạng và Docker Isolation đạt. Preflight 49/49 và assertion fixture 5/5 được ghi riêng. Sau kiểm thử còn 0 container, 0 volume và 0 mạng thử nghiệm Engine. Không gọi lab thật hoặc chạy Collection cá nhân.
+
+Đã chuyển 40 file theo [bảng thư mục](../README.md#kiến-trúc), giữ 32 file trong `src/isolation/`, điều chỉnh import và các đường dẫn cố định. Docker nhận đúng 51 file nguồn tương ứng baseline. Git cho phép theo dõi file TypeScript tại `src/engines/newman/`. Đã dọn 15 thư mục trống. Giữ nguyên 7 file cá nhân, gồm hai script ngoài build còn tham chiếu đường dẫn cũ.
+
 ## Baseline Newman Engine Prototype trước refactor
 
 **Đạt 452/452 sau bản sửa vòng đời socket Ingress.** Lượt nghiệm thu ngày 22/12/2026 từ 07:11:22 đến 07:47:32 UTC trên workspace nhánh `feature/newman-engine`, HEAD `eb2735b` cùng các thay đổi chưa commit. Typecheck, Build, Docker Build và Docker Isolation đạt. `npm run test:all` đạt 441/441, gồm 19/19 `target-v2` và 15/15 `execution-v2` với TC-IN-02 HTTPS. `npm run test:suite -- lab-owner` chạy riêng đạt 11/11 trên Windows. Không cộng lặp preflight 49/49, assertion fixture 5/5 hoặc các tiêu chí Gateway. Trước và sau lượt chạy đều có 0 container, 0 volume và 0 mạng thử nghiệm của Engine. Dùng dữ liệu tổng hợp, không thực thi Collection crAPI cá nhân.
@@ -59,10 +78,10 @@ Header định danh nguồn chỉ thuộc hạ tầng tin cậy. Không chuyển
 
 - [x] 10.1 · Phân định Portal, bên phê duyệt, Engine. Mô tả Target, Approved Scope, Execution Policy và vòng đời. Có kiểu TypeScript riêng, ví dụ giả và 24 ca trong kế hoạch.
 - [x] 10.2 · Nguồn phê duyệt giả lập và 6/6 ca TC-TS. Chỉ tra cứu bản hiện hành, chưa cấp quyền thực thi.
-- [x] 10.3 · [Target Validator](../src/validators/target.validator.ts) ngoại tuyến, 7/7 TC-TV. Kết quả không cấp quyền thực thi.
-- [x] 10.4 · [Scope Policy Validator](../src/validators/scope-policy.validator.ts) ngoại tuyến, 11/11 TC-SP. Chỉ xét quyền giả tại thời điểm kiểm tra.
-- [x] 10.5 · [Input Integration](../src/validators/input-integration.validator.ts) ngoại tuyến, 12/12 TC-II. Đối chiếu toàn lô, không lập kế hoạch thực thi.
-- [x] 10.6 · [Execution Plan](../src/services/execution-plan.ts) ngoại tuyến, 13/13 TC-EP. Giữ Policy và thứ tự tuyến đã xác thực, chưa cấp quyền chạy.
+- [x] 10.3 · [Target Validator](../src/security/target.validator.ts) ngoại tuyến, 7/7 TC-TV. Kết quả không cấp quyền thực thi.
+- [x] 10.4 · [Scope Policy Validator](../src/security/scope-policy.validator.ts) ngoại tuyến, 11/11 TC-SP. Chỉ xét quyền giả tại thời điểm kiểm tra.
+- [x] 10.5 · [Input Integration](../src/engines/newman/input-integration.validator.ts) ngoại tuyến, 12/12 TC-II. Đối chiếu toàn lô, không lập kế hoạch thực thi.
+- [x] 10.6 · [Execution Plan](../src/core/execution-plan.ts) ngoại tuyến, 13/13 TC-EP. Giữ Policy và thứ tự tuyến đã xác thực, chưa cấp quyền chạy.
 - [x] 10.7.1 · [Hợp đồng và phiên](TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding) trong bộ nhớ. TC-GR-01–07 và 10 đạt 8/8.
 - [x] 10.7.2 · [Runtime Authorization](TARGET-CONTRACT.md#11-runtime-authorization) trong cùng host. TC-GR-08 và 09 đạt 2/2, toàn bộ TC-GR ngoại tuyến đạt 10/10.
 - [x] 10.7.3 · [Docker Control Channel PoC](TARGET-CONTRACT.md#12-docker-control-channel-poc). TC-CC-01–07 đạt 7/7. Tiến trình thử nghiệm riêng, chỉ dùng DENY.
@@ -136,8 +155,8 @@ Mốc trước khi triển khai là `c78f12d`. Chỉ dùng Backend kiểm thử 
 | Nhóm | Tạo mới | Chỉnh sửa |
 |---|---|---|
 | Gốc và tài liệu | `compose.tcp.yaml`, `docs/Newman-Engine-v2.postman_collection.json` | `AGENTS.md`, `README.md`, `package.json`, `docs/API-CONTRACT.md`, `docs/TARGET-CONTRACT.md`, `docs/POSTMAN-FEATURE-MATRIX.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md` |
-| REST và vận hành | `src/input-digest.ts` | `src/app.ts`, `src/server.ts`, `src/controllers/execution.controller.ts`, `src/routes/execution.routes.ts` |
-| `src/services/` | `tcp-approval.ts`, `tcp-receiver.ts` | `backend-evidence.ts`, `docker-channel.ts`, `execution.service.ts`, `postman-scenario.ts`, `runtime-session.ts`, `scenario-variables.ts` |
+| REST và vận hành | `src/input-digest.ts` | `src/api/app.ts`, `src/server.ts`, `src/api/execution.controller.ts`, `src/api/execution.routes.ts` |
+| `src/security/`, `src/core/`, `src/engines/newman/` | `tcp-approval.ts`, `tcp-receiver.ts` | `backend-evidence.ts`, `docker-channel.ts`, `execution.service.ts`, `postman-scenario.ts`, `runtime-session.ts`, `scenario-variables.ts` |
 | `src/isolation/` | `demo-receiver.ts`, `tcp-connector.ts`, `tcp-guard.ts`, `tcp-policy.ts`, `tcp-provision.ts` | `docker-project.ts`, `execution.ts`, `gateway.ts`, `newman-v2-adapter.ts`, `newman-v2.ts`, `runtime-contract.ts`, `runtime-evidence.ts`, `runtime-forwarding.ts`, `runtime-gateway.ts`, `runtime-request.ts`, `scenario-wire.ts`, `target-connector.ts` |
 | Kiểm thử | `tests/e2e/test-target-v2.ts`, `tests/e2e/test-execution-v2.ts`, `tests/fixtures/demo-service.ts`, `tests/fixtures/tcp-target.ts` | `tests/run.ts` |
 
@@ -263,7 +282,7 @@ GĐ 0 đạt typecheck, Scope 8/8, Collection 9/9, Input 13/13, Preflight 49/49 
 
 - Điền src/scripts/test-scope-gateway.ts bằng node:test, node:http và node:assert/strict. Chỉ dùng 127.0.0.1, cổng động, dữ liệu giả. Đóng server trong finally.
 - Lần đầu 18/20. TC-GW-18 hết thời gian chờ client 3 giây khi Backend ngắt giữa response. Request phục hồi không chạy nên TC-GW-20 nhận 15/16.
-- Sửa src/gateways/scope.gateway.ts dùng pipeline để đóng stream dở dang. TC-GW-20 đối chiếu toàn bộ danh sách đường dẫn sau khi đóng server.
+- Sửa src/security/scope.gateway.ts dùng pipeline để đóng stream dở dang. TC-GW-20 đối chiếu toàn bộ danh sách đường dẫn sau khi đóng server.
 - Sau sửa, typecheck và bốn bộ GĐ 0 đạt lại. Gateway đạt 20/20 trong 4 lần liên tiếp, mỗi lần Backend nhận đúng 16 request dự kiến và đích redirect nhận 0. git diff --check đạt.
 
 | TC-GW | Kết quả quan sát |
@@ -308,10 +327,10 @@ flowchart TD
     C -. Lưu dưới dạng dữ liệu .-> H[Event và script]
 ```
 
-- `src/types/collection.types.ts` mô tả trường Postman mở rộng và inputErrors. `src/validators/input.validator.ts` dùng z.looseObject cho dữ liệu Postman, kiểm tra các trường đã hỗ trợ. Trường mở rộng được giữ nguyên, không cấp quyền thực thi.
-- `src/validators/input-limits.ts` kiểm tra trước Zod đệ quy, kể cả metadata. Mặc định tự chọn cho GĐ 2 là 2 MiB JSON UTF-8 viết gọn cho toàn input, 50.000 nút, độ sâu JSON 64 tính từ gốc 0, tối đa 16 folder. Đây là giới hạn trên dữ liệu đã đọc, chưa phải giới hạn tải lên HTTP.
-- `src/validators/postman-url.validator.ts` và `src/validators/collection.validator.ts` kiểm tra URL string, raw đơn hoặc raw có cấu trúc. Yêu cầu dựng lại khớp chính xác cả trước và sau khi thay biến. Từ chối URL mơ hồ, thiếu thành phần định tuyến hoặc biến chưa xác định. Nếu sai schema, trả allowed=false kèm inputErrors và không duyệt request.
-- `src/utils/variable-resolver.ts` hỗ trợ Collection rồi Environment, giá trị bật cuối cùng trong cùng nguồn. Bỏ qua null, undefined và biến tắt. Chỉ thay một lượt. Không tự dùng biến cấp thấp khi gặp object hoặc biến cục bộ che khuất. Giới hạn URL 8 KiB trước và sau thay biến. Các mặc định này cần đối chiếu lại khi có yêu cầu giới hạn chính thức.
+- `src/engines/newman/collection.types.ts` mô tả trường Postman mở rộng và inputErrors. `src/engines/newman/input.validator.ts` dùng z.looseObject cho dữ liệu Postman, kiểm tra các trường đã hỗ trợ. Trường mở rộng được giữ nguyên, không cấp quyền thực thi.
+- `src/shared/input-limits.ts` kiểm tra trước Zod đệ quy, kể cả metadata. Mặc định tự chọn cho GĐ 2 là 2 MiB JSON UTF-8 viết gọn cho toàn input, 50.000 nút, độ sâu JSON 64 tính từ gốc 0, tối đa 16 folder. Đây là giới hạn trên dữ liệu đã đọc, chưa phải giới hạn tải lên HTTP.
+- `src/engines/newman/postman-url.validator.ts` và `src/engines/newman/collection.validator.ts` kiểm tra URL string, raw đơn hoặc raw có cấu trúc. Yêu cầu dựng lại khớp chính xác cả trước và sau khi thay biến. Từ chối URL mơ hồ, thiếu thành phần định tuyến hoặc biến chưa xác định. Nếu sai schema, trả allowed=false kèm inputErrors và không duyệt request.
+- `src/engines/newman/variable-resolver.ts` hỗ trợ Collection rồi Environment, giá trị bật cuối cùng trong cùng nguồn. Bỏ qua null, undefined và biến tắt. Chỉ thay một lượt. Không tự dùng biến cấp thấp khi gặp object hoặc biến cục bộ che khuất. Giới hạn URL 8 KiB trước và sau thay biến. Các mặc định này cần đối chiếu lại khi có yêu cầu giới hạn chính thức.
 
 **Hai file test mới**
 
@@ -383,10 +402,10 @@ flowchart TD
 
 #### Thay đổi và giới hạn
 
-- `src/runners/newman.runner.ts` giữ runNewman và API đường dẫn, hỗ trợ object. Scope mặc định từ config hoặc đối số do mã Engine tin cậy cung cấp, không được lấy từ payload khi có Portal. Chỉ đọc file cục bộ một lần. Preflight phải cho phép toàn bộ collection. Dùng method và URL đã resolve, giữ prefix của url_mail. Không đưa file, Environment, URL gốc hoặc event cho Newman.
+- `src/engines/newman/newman.runner.ts` giữ runNewman và API đường dẫn, hỗ trợ object. Scope mặc định từ config hoặc đối số do mã Engine tin cậy cung cấp, không được lấy từ payload khi có Portal. Chỉ đọc file cục bộ một lần. Preflight phải cho phép toàn bộ collection. Dùng method và URL đã resolve, giữ prefix của url_mail. Không đưa file, Environment, URL gốc hoặc event cho Newman.
 - Chỉ chạy HTTP trên 127.0.0.1 với header tĩnh thuộc danh sách hỗ trợ và body raw tĩnh. Từ chối script, proxy, auth khác noauth, file và tùy chọn chưa hỗ trợ. Từ chối khi có biến môi trường HTTP_PROXY, HTTPS_PROXY hoặc ALL_PROXY. Không chạy collection crAPI thật. Giới hạn mỗi request 30 giây, cả lượt Newman 120 giây để tránh giữ Gateway vô thời hạn. Chưa triển khai cô lập Docker hoặc chính sách tài nguyên GĐ 4–5.
-- `src/gateways/gateway-session.ts` tạo listener cổng động riêng cho từng origin trong phiên, dùng lại trong cùng phiên. Giải phóng listener và kết nối trong finally, hủy HTTP Agent của Newman kể cả khi lỗi. `src/gateways/scope.gateway.ts` kiểm tra lại scope, method, path và query với mã ngẫu nhiên dùng một lần. Loại header nội bộ trước khi chuyển tiếp. API Gateway độc lập hai đối số vẫn dùng cho bộ test GĐ 1, không có bảng mã phiên.
-- `src/types/gateway.types.ts` định nghĩa quyết định, mã HTTP gốc và vị trí request. Dữ liệu quyết định đi trong bộ nhớ. Không dựa vào header hoặc body do Backend trả. ALLOWED là được phép chuyển tiếp. Nếu Backend ngắt trước response, backendStatusCode là null, Gateway trả 502 và execution thất bại. BLOCKED và REDIRECT_BLOCKED cũng làm execution thất bại. 403 thật có thể là ALLOWED và NO_TESTS. PASSED không chứng minh assertion nghiệp vụ đạt. Kết quả chỉ dùng nhãn theo thứ tự và url=null để tránh lộ dữ liệu. Chưa có sanitizer tổng quát GĐ 7.
+- `src/security/gateway-session.ts` tạo listener cổng động riêng cho từng origin trong phiên, dùng lại trong cùng phiên. Giải phóng listener và kết nối trong finally, hủy HTTP Agent của Newman kể cả khi lỗi. `src/security/scope.gateway.ts` kiểm tra lại scope, method, path và query với mã ngẫu nhiên dùng một lần. Loại header nội bộ trước khi chuyển tiếp. API Gateway độc lập hai đối số vẫn dùng cho bộ test GĐ 1, không có bảng mã phiên.
+- `src/shared/gateway.types.ts` định nghĩa quyết định, mã HTTP gốc và vị trí request. Dữ liệu quyết định đi trong bộ nhớ. Không dựa vào header hoặc body do Backend trả. ALLOWED là được phép chuyển tiếp. Nếu Backend ngắt trước response, backendStatusCode là null, Gateway trả 502 và execution thất bại. BLOCKED và REDIRECT_BLOCKED cũng làm execution thất bại. 403 thật có thể là ALLOWED và NO_TESTS. PASSED không chứng minh assertion nghiệp vụ đạt. Kết quả chỉ dùng nhãn theo thứ tự và url=null để tránh lộ dữ liệu. Chưa có sanitizer tổng quát GĐ 7.
 
 #### Kết quả đã chạy
 
@@ -406,7 +425,7 @@ TC-NG-05/06 chỉ sửa đường dẫn loopback tại ranh giới Newman trong 
 
 #### Rà soát file để nhóm tái hiện
 
-- GĐ 3 dùng độc lập `src/scripts/test-newman-gateway.ts`, hai module Gateway, Runner và `src/types/gateway.types.ts`. Mock tự tạo trong bộ nhớ hoặc thư mục tạm, không phụ thuộc crAPI. Có thể bổ sung các file này, tài liệu đã cập nhật và `tests/environments/crAPI.postman_environment.example.json` chỉ chứa hai URL loopback.
+- GĐ 3 dùng độc lập `src/scripts/test-newman-gateway.ts`, hai module Gateway, Runner và `src/shared/gateway.types.ts`. Mock tự tạo trong bộ nhớ hoặc thư mục tạm, không phụ thuộc crAPI. Có thể bổ sung các file này, tài liệu đã cập nhật và `tests/environments/crAPI.postman_environment.example.json` chỉ chứa hai URL loopback.
 - Có thể bổ sung `src/scripts/test-scope.ts`, `test-collection-cases.ts`, `test-input.ts`, `test-collection.ts` sau khi rà soát diff. Hai script cuối dùng fixture cục bộ, không ghi log lỗi thô hoặc tên request từ fixture nhạy cảm khi chia sẻ. Các test Resolver, Postman và Gateway độc lập đã được Git theo dõi.
 - Khoan đưa `test-newman.ts` (in toàn kết quả) và `test-newman-events.ts` (gọi Newman trực tiếp, bỏ qua luồng Gateway) vào bộ chạy chung. Không chạy hai script này. Không đưa .env hoặc Environment thật vào Git.
 - Hai JSON crAPI untracked có nội dung tương đương sau bỏ lớp collection. Có 35 request dùng bearer, 26 body raw không rỗng và 72 dòng có lời gọi console trong script. Đây là dấu hiệu cần rà soát, chưa phải bằng chứng chứa bí mật thật. Không đưa hai bản thô vào Git. Muốn tái hiện đủ 85 ca cũ cần bản normalized đã rà soát, loại dữ liệu nhạy cảm và xác nhận quyền chia sẻ, vẫn giữ 49 request, 97 event, 58 pm.test. Chỉ tạo bản sao Environment mẫu theo tên file local nếu chưa có, không ghi đè file cá nhân.
@@ -446,7 +465,7 @@ flowchart LR
 
 - `Dockerfile`, `.dockerignore`, `compose.yaml` build từ lockfile, chỉ lấy source cần thiết, không đưa fixtures thật, .env, .git, báo cáo, node_modules máy host hoặc Docker socket vào container. Không publish port. Mỗi dịch vụ chạy UID 1000, bỏ capability, no-new-privileges, rootfs chỉ đọc, tmpfs 16 MiB noexec, 0,5 CPU, RAM 256 MiB, 64 PID. Đây là giá trị mặc định cho mock.
 - `src/isolation/contract.ts` định nghĩa scope và bốn đường dẫn giả lập. Dùng validateCollection của GĐ 2, kiểm tra namespace và quyền của tiến trình. `backend.ts` mở socket nội bộ, giữ bộ đếm riêng tại Backend. TCP 30080 chỉ lắng nghe trong namespace Backend để kiểm tra kết nối trực tiếp từ Runner.
-- `src/isolation/gateway.ts` giữ danh sách mã một lần và quyết định riêng mỗi lần khởi động. `src/gateways/scope.gateway.ts` hỗ trợ thêm socket Backend do hệ thống chỉ định. GĐ 3 giữ cách gọi cũ. Runner chỉ đọc volume edge-ipc, Gateway chỉ đọc volume backend-ipc. Quyền đọc volume vẫn cho phép kết nối tới socket tương ứng.
+- `src/isolation/gateway.ts` giữ danh sách mã một lần và quyết định riêng mỗi lần khởi động. `src/security/scope.gateway.ts` hỗ trợ thêm socket Backend do hệ thống chỉ định. GĐ 3 giữ cách gọi cũ. Runner chỉ đọc volume edge-ipc, Gateway chỉ đọc volume backend-ipc. Quyền đọc volume vẫn cho phép kết nối tới socket tương ứng.
 - `src/isolation/runner.ts` thực hiện probe, kiểm tra lại khi Gateway dừng và sau khi khởi động lại. Chỉ nạp `src/isolation/trusted-fixture.ts` khi đã qua các bước trên trong cùng phiên. Relay loopback chuyển byte tới một socket cố định. Không chấp nhận script hoặc collection từ người dùng. Giới hạn 180 giây cho dịch vụ, 35 giây cho tiến trình kiểm tra, 22 giây Newman, 15 giây script, 3 giây mỗi request.
 - `src/scripts/test-docker-isolation.ts` tạo project Compose riêng, kiểm tra Docker inspect, so sánh kết quả Gateway và Backend, gọi down --volumes trong finally. Chỉ dùng Docker Engine cục bộ. Không truyền quyền điều khiển Docker vào container.
 
@@ -507,14 +526,14 @@ Host   đối chiếu Newman + Gateway + Backend → hạ phiên → trả kết
 
 | File | Thay đổi và mục đích |
 |---|---|
-|`src/runners/newman.runner.ts`|Giữ chữ ký `runNewman`, nhận object hoặc đường dẫn JSON cục bộ từ nguồn tin cậy. Tách chuẩn bị dữ liệu và tổng hợp kết quả. Chỉ đi qua Docker, không có tùy chọn chạy trực tiếp khi lỗi.|
-|`src/runners/newman-runtime.ts`, `src/types/newman.types.ts`|Đóng gói lệnh gọi Newman, kiểm tra quan sát, giới hạn thời gian, đóng HTTP Agent, trả kiểu riêng và mã lỗi giới hạn. So sánh id, method và URL trong tiến trình. Không trả URL, query, body, mã phiên hoặc lỗi thô.|
+|`src/engines/newman/newman.runner.ts`|Giữ chữ ký `runNewman`, nhận object hoặc đường dẫn JSON cục bộ từ nguồn tin cậy. Tách chuẩn bị dữ liệu và tổng hợp kết quả. Chỉ đi qua Docker, không có tùy chọn chạy trực tiếp khi lỗi.|
+|`src/engines/newman/newman-runtime.ts`, `src/engines/newman/newman.types.ts`|Đóng gói lệnh gọi Newman, kiểm tra quan sát, giới hạn thời gian, đóng HTTP Agent, trả kiểu riêng và mã lỗi giới hạn. So sánh id, method và URL trong tiến trình. Không trả URL, query, body, mã phiên hoặc lỗi thô.|
 |`src/isolation/plan.ts`, `install.ts`, `worker.ts`|Kiểm tra lại dữ liệu ở từng đầu nhận bằng Zod. Bản đăng ký Gateway gồm profile, method, path kèm query và mã một lần. Worker nhận thêm header được phép và raw body tĩnh. Không truyền collection, Environment nguyên bản hay mã script.|
 |`src/isolation/docker-project.ts`, `execution.ts`|Chỉ dùng Docker cục bộ, tên project ngẫu nhiên. Kiểm tra namespace, volume, tài nguyên, không publish cổng. Truyền dữ liệu qua stdin, thu kết quả độc lập, gọi `down --volumes` trong `finally`. Lỗi dọn dẹp trả `CLEANUP_FAILED`.|
 |`src/isolation/verify-runner.ts`, `relay.ts`, `runner.ts`, `trusted-fixture.ts`|Dùng chung kiểm tra mạng và relay tới socket Gateway cố định. Script nội bộ chỉ thuộc bài GĐ 4.|
 |`src/isolation/gateway.ts`, `backend.ts`|Gateway nạp đăng ký một lần. Mock ghi dấu SHA-256 của method và path kèm query theo thứ tự trong tmpfs. Host đối chiếu từng request được chuyển tiếp, gồm cả request gốc bị chặn redirect. Dấu này không xác minh nội dung body hoặc header.|
-|`src/gateways/scope.gateway.ts`, `src/types/gateway.types.ts`|Kiểm tra thứ tự trong phiên GĐ 5, tiêu thụ mã ngay khi nhận. Phân biệt Gateway timeout 504 và mất kết nối 502 với HTTP do Backend trả.|
-|`src/gateways/gateway-session.ts`, `src/scripts/test-newman-gateway.ts`|Giữ 20 ca TCP loopback GĐ 3 bằng hàm riêng trong bộ test. Chỉ lấy được đích từ route do listener đang mở cấp. Các ca này kiểm tra thành phần dùng chung, đường vào Docker được kiểm tra riêng ở TC-RE-16–17.|
+|`src/security/scope.gateway.ts`, `src/shared/gateway.types.ts`|Kiểm tra thứ tự trong phiên GĐ 5, tiêu thụ mã ngay khi nhận. Phân biệt Gateway timeout 504 và mất kết nối 502 với HTTP do Backend trả.|
+|`src/security/gateway-session.ts`, `src/scripts/test-newman-gateway.ts`|Giữ 20 ca TCP loopback GĐ 3 bằng hàm riêng trong bộ test. Chỉ lấy được đích từ route do listener đang mở cấp. Các ca này kiểm tra thành phần dùng chung, đường vào Docker được kiểm tra riêng ở TC-RE-16–17.|
 |`src/scripts/test-docker-isolation.ts`, `src/scripts/test-runtime-enforcement.ts`|Tái sử dụng điều phối Docker cho GĐ 4, thêm bộ kiểm thử GĐ 5 và kiểm tra lỗi tại ranh giới giữa các container.|
 |`compose.yaml`, `.dockerignore`|Image `vnpt-engine-stage5:local`, chọn chế độ fixture, engine hoặc mock. Build lần đầu lỗi TS2307 do quy tắc bao gồm cả thư mục cha đưa mã điều phối host vào build nhưng thiếu module phụ thuộc. Thu hẹp danh sách file, build lại thành công.|
 |`AGENTS.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md`|Đồng bộ kiến trúc, phạm vi và bằng chứng kiểm thử.|
@@ -593,9 +612,9 @@ flowchart TD
 
 | File | Nhiệm vụ |
 |---|---|
-|`src/types/execution.types.ts`|Kiểu chung `ExecutionResult<Engine, Code>`, request, response, assertion và thống kê. Từng adapter giới hạn tên engine và mã lỗi của mình.|
-|`src/types/newman.types.ts`|Dùng `failureCodes` làm nguồn chung cho kiểu `FailureCode` và Zod. Giữ nguyên 12 mã lỗi GĐ 5.|
-|`src/normalizers/newman.normalizer.ts`|Dùng lại `boundedJson`, `maxRequests`, trường status của `observationSchema` và dữ liệu từ `summarize`. Xác thực, đối chiếu và dựng đầu ra theo danh sách trường cho phép.|
+|`src/results/execution.types.ts`|Kiểu chung `ExecutionResult<Engine, Code>`, request, response, assertion và thống kê. Từng adapter giới hạn tên engine và mã lỗi của mình.|
+|`src/engines/newman/newman.types.ts`|Dùng `failureCodes` làm nguồn chung cho kiểu `FailureCode` và Zod. Giữ nguyên 12 mã lỗi GĐ 5.|
+|`src/results/newman.normalizer.ts`|Dùng lại `boundedJson`, `maxRequests`, trường status của `observationSchema` và dữ liệu từ `summarize`. Xác thực, đối chiếu và dựng đầu ra theo danh sách trường cho phép.|
 |`src/scripts/test-newman-normalizer.ts`|Dùng `summarize` tạo fixture bằng dữ liệu giả. Hai ca Docker lấy kết quả trực tiếp từ `runNewman`.|
 |`AGENTS.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md`|Cập nhật nguyên tắc diễn giải, tiến độ, cách chạy và giới hạn.|
 
@@ -745,9 +764,9 @@ flowchart TD
 
 | File | Nhiệm vụ |
 |---|---|
-|`src/sanitizers/result.sanitizer.ts`|Định nghĩa schema đầu ra, kiểm tra tính nhất quán và kích thước. Chỉ đăng ký chính sách NEWMAN. Các engine khác cần đăng ký schema, tập giá trị và quy tắc riêng.|
-|`src/validators/input-limits.ts`|Tái sử dụng ngân sách JSON. Thêm chế độ `strictBoundedJson` cho báo cáo, kiểm tra Proxy, khóa ẩn, symbol, getter và mảng bất thường trước khi sao chép. Collection vẫn dùng chế độ `boundedJson` cũ.|
-|`src/normalizers/newman.normalizer.ts`|Chia sẻ danh sách method, mã lỗi và phép kiểm tra thời gian, HTTP và mã lỗi. Dùng lại `normalizeNewmanAssertions` để đối chiếu số đếm với từng assertion.|
+|`src/results/result.sanitizer.ts`|Định nghĩa schema đầu ra, kiểm tra tính nhất quán và kích thước. Chỉ đăng ký chính sách NEWMAN. Các engine khác cần đăng ký schema, tập giá trị và quy tắc riêng.|
+|`src/shared/input-limits.ts`|Tái sử dụng ngân sách JSON. Thêm chế độ `strictBoundedJson` cho báo cáo, kiểm tra Proxy, khóa ẩn, symbol, getter và mảng bất thường trước khi sao chép. Collection vẫn dùng chế độ `boundedJson` cũ.|
+|`src/results/newman.normalizer.ts`|Chia sẻ danh sách method, mã lỗi và phép kiểm tra thời gian, HTTP và mã lỗi. Dùng lại `normalizeNewmanAssertions` để đối chiếu số đếm với từng assertion.|
 |`src/scripts/test-result-sanitizer.ts`|Kiểm thử cục bộ và tích hợp trên Docker mock. Chỉ dùng dấu thử tổng hợp cho dữ liệu nhạy cảm.|
 |`AGENTS.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md`|Ghi lại nguyên tắc an toàn, kết quả, trường hợp còn giới hạn và cách chạy lại.|
 
@@ -891,11 +910,11 @@ Chọn POST đồng bộ vì Runner đã đợi kết quả, đối chiếu bằ
 
 | File | Mục đích |
 |---|---|
-|`src/services/execution.service.ts` mới|Kiểm tra JSON và input Postman, cấp một UUID v4 khi nhận phiên. Dùng scope phía host, gọi runNewman, Normalizer và Sanitizer. Một chỗ thực thi, đợi tối đa 150 giây ở HTTP. Khóa lượt sau khi cleanup thất bại|
-|`src/controllers/execution.controller.ts` mới|Ánh xạ kết quả và lỗi sang HTTP. Chỉ trả result đã lọc hoặc error gồm code và executionId. Bỏ qua socket đã đóng|
-|`src/routes/execution.routes.ts` mới|Kiểm tra loopback, khóa và quyền trước khi đọc JSON. Chặn body nén, query và body vượt 2 MiB. Chuyển lỗi parser về mã tĩnh|
-|`src/app.ts`, `src/server.ts`|Mount route, giữ health, giới hạn thời gian nhận HTTP, bỏ khóa khỏi môi trường dùng cho tiến trình con|
-|`src/normalizers/newman.normalizer.ts`|Nhận ID tùy chọn từ Service trên cả đường thành công và lỗi. Giữ cách tự cấp ID khi gọi độc lập|
+|`src/core/execution.service.ts` mới|Kiểm tra JSON và input Postman, cấp một UUID v4 khi nhận phiên. Dùng scope phía host, gọi runNewman, Normalizer và Sanitizer. Một chỗ thực thi, đợi tối đa 150 giây ở HTTP. Khóa lượt sau khi cleanup thất bại|
+|`src/api/execution.controller.ts` mới|Ánh xạ kết quả và lỗi sang HTTP. Chỉ trả result đã lọc hoặc error gồm code và executionId. Bỏ qua socket đã đóng|
+|`src/api/execution.routes.ts` mới|Kiểm tra loopback, khóa và quyền trước khi đọc JSON. Chặn body nén, query và body vượt 2 MiB. Chuyển lỗi parser về mã tĩnh|
+|`src/api/app.ts`, `src/server.ts`|Mount route, giữ health, giới hạn thời gian nhận HTTP, bỏ khóa khỏi môi trường dùng cho tiến trình con|
+|`src/results/newman.normalizer.ts`|Nhận ID tùy chọn từ Service trên cả đường thành công và lỗi. Giữ cách tự cấp ID khi gọi độc lập|
 |`src/scripts/test-execution-api.ts` mới|TC-EX-01–34 với khóa ngẫu nhiên, HTTP cổng động, dữ liệu giả, 4 ca Docker. Kiểm tra container và volume trước và sau từng ca tích hợp|
 |`docs/API-CONTRACT.md` mới, `AGENTS.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md`|Ghi phạm vi local, quy tắc bảo mật, hợp đồng cho Cặp 1, lệnh kiểm thử và bằng chứng|
 
@@ -1038,7 +1057,7 @@ Trên workspace GĐ 9, `npm run typecheck` chỉ định tường minh `tsconfig
 
 ### GĐ 10.1 · 18/12/2026 · Target Contract & Approved Scope Model
 
-Người dùng xác nhận mốc GĐ 9 tại `216de52`. Đợt này chỉ thêm [hợp đồng Target](TARGET-CONTRACT.md), [kiểu Target và Scope](../src/types/target.types.ts), [kiểu Execution Policy](../src/types/execution-policy.types.ts) và cập nhật quy tắc, lộ trình, tiến độ. Không sửa 19 chức năng cũ. Chưa thay đổi API, Docker, Gateway, Validator, Runner, kiểm thử hoặc dependency.
+Người dùng xác nhận mốc GĐ 9 tại `216de52`. Đợt này chỉ thêm [hợp đồng Target](TARGET-CONTRACT.md), [kiểu Target và Scope](../src/shared/target.types.ts), [kiểu Execution Policy](../src/shared/execution-policy.types.ts) và cập nhật quy tắc, lộ trình, tiến độ. Không sửa 19 chức năng cũ. Chưa thay đổi API, Docker, Gateway, Validator, Runner, kiểm thử hoặc dependency.
 
 Đề xuất cho mô hình mới dùng tham chiếu dự án và phiên bản Target, Scope. Bản duyệt gắn một origin với từng cặp method và path chính xác. Engine còn phải kiểm tra quyền chủ thể và hiệu lực của nguồn. Kiểu tĩnh không quyết định quyền runtime. API nội bộ, cơ chế cấp và thu hồi quyền, Target Connector và môi trường lab còn chờ thống nhất.
 
@@ -1063,7 +1082,7 @@ git status --short --branch
 
 ### GĐ 10.2 · 18/12/2026 · Trusted Approval Source Mock
 
-Người dùng xác nhận GĐ 10.1 tại `06ba7bc`. Đã thêm [interface chỉ đọc](../src/types/approval-source.types.ts), [nguồn giả lập trong bộ nhớ](../tests/fixtures/mock-approval-source.ts), [dữ liệu hai dự án](../tests/fixtures/approved-targets.ts) và [sáu ca ngoại tuyến](../tests/e2e/test-approval-source.ts). Không gắn nguồn giả vào API, Runner, Gateway hoặc Docker. Hai project cùng dùng ID cục bộ và revision, khác địa chỉ và route.
+Người dùng xác nhận GĐ 10.1 tại `06ba7bc`. Đã thêm [interface chỉ đọc](../src/shared/approval-source.types.ts), [nguồn giả lập trong bộ nhớ](../tests/fixtures/mock-approval-source.ts), [dữ liệu hai dự án](../tests/fixtures/approved-targets.ts) và [sáu ca ngoại tuyến](../tests/e2e/test-approval-source.ts). Không gắn nguồn giả vào API, Runner, Gateway hoặc Docker. Hai project cùng dùng ID cục bộ và revision, khác địa chỉ và route.
 
 | Mã | Kết quả | Bằng chứng |
 |---|---|---|
@@ -1095,7 +1114,7 @@ npm run docker:build && npm run test:all
 
 ### GĐ 10.3 · 18/12/2026 · Target Validator
 
-Người dùng xác nhận GĐ 10.2 tại `6002a04`. [validateTarget](../src/validators/target.validator.ts) nhận `{ target, scopeReference }` và một TrustedApprovalSource tách riêng. Tái sử dụng strictBoundedJson, isStaticHttpUrl, MAX_RESOLVED_BYTES và kiểu GĐ 10.1–10.2. Chỉ đọc nguồn sau khi kiểm tra cấu trúc, origin và các trường chung. Kiểm tra độc lập phản hồi FOUND. Không xuất dữ liệu nguồn hoặc lỗi gốc. Xem [hợp đồng](TARGET-CONTRACT.md) và [mã kiểm thử](../tests/e2e/test-target-validator.ts).
+Người dùng xác nhận GĐ 10.2 tại `6002a04`. [validateTarget](../src/security/target.validator.ts) nhận `{ target, scopeReference }` và một TrustedApprovalSource tách riêng. Tái sử dụng strictBoundedJson, isStaticHttpUrl, MAX_RESOLVED_BYTES và kiểu GĐ 10.1–10.2. Chỉ đọc nguồn sau khi kiểm tra cấu trúc, origin và các trường chung. Kiểm tra độc lập phản hồi FOUND. Không xuất dữ liệu nguồn hoặc lỗi gốc. Xem [hợp đồng](TARGET-CONTRACT.md) và [mã kiểm thử](../tests/e2e/test-target-validator.ts).
 
 | Mã | Kết quả | Nội dung đã quan sát |
 |---|---|---|
@@ -1126,7 +1145,7 @@ git status --short --branch
 
 ### GĐ 10.4 · 18/12/2026 · Scope Policy Validator
 
-Nền GĐ 10.3 tại `d46acd4`. [Target Validator](../src/validators/target.validator.ts) tách `readValidatedScope` và dùng chung schema với [Scope Policy Validator](../src/validators/scope-policy.validator.ts). Mỗi lần xét đến bước tra cứu chỉ đọc nguồn một lần. `validateTarget` vẫn trả đúng kết quả GĐ 10.3, không xuất bản chụp. Giữ nguyên kiểu dữ liệu GĐ 10.1–10.3 và các ca cũ.
+Nền GĐ 10.3 tại `d46acd4`. [Target Validator](../src/security/target.validator.ts) tách `readValidatedScope` và dùng chung schema với [Scope Policy Validator](../src/security/scope-policy.validator.ts). Mỗi lần xét đến bước tra cứu chỉ đọc nguồn một lần. `validateTarget` vẫn trả đúng kết quả GĐ 10.3, không xuất bản chụp. Giữ nguyên kiểu dữ liệu GĐ 10.1–10.3 và các ca cũ.
 
 `validateScopePolicy(input, context)` kiểm tra tham chiếu, Policy và lô request. Bên gọi tin cậy cung cấp nguồn, hàm đọc quyền độc lập với ID trong input và đồng hồ. Thiếu bằng chứng hoặc có mâu thuẫn thì từ chối cả lô bằng mã cố định. Xem [hợp đồng, ví dụ và mã lỗi](TARGET-CONTRACT.md) và [11 ca ngoại tuyến](../tests/e2e/test-scope-policy-validator.ts).
 
@@ -1166,7 +1185,7 @@ git status --short --branch
 
 ### GĐ 10.5 · 18/12/2026 · Input Integration
 
-GĐ 10.4 đã được nghiệm thu tại `81d43ec`. [Validator mới](../src/validators/input-integration.validator.ts) kiểm tra dữ liệu theo [hợp đồng nội bộ](TARGET-CONTRACT.md#8-input-integration). Chỉ xuất thêm `policySchema` từ Scope Policy Validator để kiểm tra Policy của Engine trước khi lấy origin. Giữ nguyên API mock, profile, Runner, Gateway, Docker và các ca cũ.
+GĐ 10.4 đã được nghiệm thu tại `81d43ec`. [Validator mới](../src/engines/newman/input-integration.validator.ts) kiểm tra dữ liệu theo [hợp đồng nội bộ](TARGET-CONTRACT.md#8-input-integration). Chỉ xuất thêm `policySchema` từ Scope Policy Validator để kiểm tra Policy của Engine trước khi lấy origin. Giữ nguyên API mock, profile, Runner, Gateway, Docker và các ca cũ.
 
 - Preflight mock dùng `TestingScope` với các danh sách rời, đổi method sang chữ hoa và cho phép path con. GĐ 10.5 dùng lại schema Postman, ngân sách JSON, bộ phân giải biến và kiểm tra URL. Chỉ chuyển Target, method và path của toàn bộ lô cho GĐ 10.4. Mỗi quyết định có tối đa một lần đọc bản phê duyệt.
 - Không chấp nhận Postman khai báo `url` và `url_mail`. Chỉ Engine gán `url` theo Policy cần xác minh. Dừng khi có lỗi, không trả dữ liệu từng request. `valid: true` không cho phép chạy Newman.
@@ -1208,10 +1227,10 @@ git status --short --branch
 
 ### GĐ 10.6 · 18/12/2026 · Execution Plan
 
-**Phạm vi** · SCRUM-12 trên nền `bfdde02`. [Hợp đồng](TARGET-CONTRACT.md#9-execution-plan) mô tả đầu vào, kết quả và giới hạn. [Hàm lập plan](../src/services/execution-plan.ts) chỉ chạy trong bộ nhớ. Giữ nguyên API đồng bộ, Runner, Gateway, `defaultScope`, Docker và các ca đã nghiệm thu.
+**Phạm vi** · SCRUM-12 trên nền `bfdde02`. [Hợp đồng](TARGET-CONTRACT.md#9-execution-plan) mô tả đầu vào, kết quả và giới hạn. [Hàm lập plan](../src/core/execution-plan.ts) chỉ chạy trong bộ nhớ. Giữ nguyên API đồng bộ, Runner, Gateway, `defaultScope`, Docker và các ca đã nghiệm thu.
 
 - GĐ 10.5 chỉ trả quyết định. Dùng chung `readValidatedInput` để lập plan từ đúng lô và Policy đã xét. Mỗi lần lập mới đọc bản hiện hành tối đa một lần. Không tin kết quả `valid: true` truyền vào hoặc đọc lại Collection sau khi chờ nguồn.
-- Mỗi [ExecutionPlan](../src/types/execution-policy.types.ts) giữ một bản sao Policy đầy đủ. Danh sách request chỉ có index, method, origin, path và query rỗng. URL chứa query bị từ chối ngay tại GĐ 10.5. Khóa sâu từng cấp và nhận diện đối tượng gốc trong bộ nhớ. Không ghép profile hoặc đưa payload vào plan.
+- Mỗi [ExecutionPlan](../src/shared/execution-policy.types.ts) giữ một bản sao Policy đầy đủ. Danh sách request chỉ có index, method, origin, path và query rỗng. URL chứa query bị từ chối ngay tại GĐ 10.5. Khóa sâu từng cấp và nhận diện đối tượng gốc trong bộ nhớ. Không ghép profile hoặc đưa payload vào plan.
 - [Bộ ngoại tuyến](../tests/e2e/test-execution-plan.ts) gồm 12 nhóm theo yêu cầu và một nhóm riêng cho dữ liệu nhạy cảm. [Trình chạy](../tests/run.ts) kiểm tra đủ mã và đúng số lượng.
 
 | Mã | Kết quả | Bằng chứng |
@@ -1246,8 +1265,8 @@ git status --short --branch
 
 SCRUM-12 trên nền `f3e01c5`. Người dùng xác nhận GĐ 10.6 đã nghiệm thu 263/263 cục bộ và 279/279 đầy đủ. Đợt này chỉ kiểm tra bằng bộ nhớ. Không sửa API, Runner, Gateway đang chạy, Docker hoặc dependency.
 
-- [Input Integration](../src/validators/input-integration.validator.ts) ghi nhận lô không có payload từ bản sao đã xét. [Execution Plan](../src/services/execution-plan.ts) thêm dấu WeakSet riêng vì plan GĐ 10.6 đã bỏ header và body. Giữ nguyên hình dạng và tính bất biến của plan. [Scope Policy Validator](../src/validators/scope-policy.validator.ts) chia sẻ kiểm tra path, UTC và giới hạn.
-- [Hợp đồng thông điệp](../src/isolation/runtime-policy.ts) kiểm tra schema, dung lượng, dạng JSON, digest và HMAC. [Phiên host](../src/services/runtime-session.ts) chỉ nhận plan gốc đúng Policy độc lập, giữ ID, cấp và nhận frame đăng ký một lần, xóa nội dung Buffer khóa khi hủy hoặc đóng. Xem [quy tắc và giới hạn](TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding).
+- [Input Integration](../src/engines/newman/input-integration.validator.ts) ghi nhận lô không có payload từ bản sao đã xét. [Execution Plan](../src/core/execution-plan.ts) thêm dấu WeakSet riêng vì plan GĐ 10.6 đã bỏ header và body. Giữ nguyên hình dạng và tính bất biến của plan. [Scope Policy Validator](../src/security/scope-policy.validator.ts) chia sẻ kiểm tra path, UTC và giới hạn.
+- [Hợp đồng thông điệp](../src/isolation/runtime-policy.ts) kiểm tra schema, dung lượng, dạng JSON, digest và HMAC. [Phiên host](../src/core/runtime-session.ts) chỉ nhận plan gốc đúng Policy độc lập, giữ ID, cấp và nhận frame đăng ký một lần, xóa nội dung Buffer khóa khi hủy hoặc đóng. Xem [quy tắc và giới hạn](TARGET-CONTRACT.md#10-runtime-policy-contract--session-binding).
 - [Trình chạy](../tests/run.ts) đối chiếu tường minh tám mã trong [bộ ngoại tuyến](../tests/e2e/test-gateway-runtime.ts). Không thay đổi kết quả mong đợi của ca cũ.
 
 | Mã | Kết quả | Bằng chứng |
@@ -1285,9 +1304,9 @@ git status --short --branch
 
 **Mốc nghiệm thu trước** · Người dùng xác nhận `c32a834`, Gateway Runtime 8/8, cục bộ 271/271, đầy đủ 287/287, cô lập và cleanup Docker đạt. Đợt này chỉ bổ sung kiểm tra quyền trong cùng tiến trình. [Hợp đồng mục 11](TARGET-CONTRACT.md#11-runtime-authorization) ghi đầu vào, thời hạn, trạng thái và giới hạn.
 
-- [Runtime Session](../src/services/runtime-session.ts) nhận diện phiên gốc qua WeakMap, so lại tuyến đã đăng ký với plan bất biến. Chỉ kích hoạt một lần. Giữ chỗ trước khi chờ, kiểm tra VERIFY, phát DECISION và tiêu thụ theo thứ tự. Dừng phiên khi có cạnh tranh, hủy hoặc đóng. Giữ nguyên khóa theo phiên.
-- [Runtime Authorization](../src/services/runtime-authorization.ts) đối chiếu Policy của host, đọc Scope hiện hành, sau đó kiểm tra Subject Grant khi kích hoạt và trước mỗi quyết định hợp lệ. Dùng UTC và thời gian đơn điệu, giữ hạn execution, tính cả thời gian chờ nguồn vào request, ngừng chờ khi hết giờ hoặc phiên dừng.
-- [Scope Policy Validator](../src/validators/scope-policy.validator.ts) tách phần xét bản duyệt chung. GĐ 10.4 tiếp tục đòi đủ thời gian cho cả lô ở lúc lập kế hoạch. GĐ 10.7.2 dùng phần ngân sách còn lại và chỉ có thể rút ngắn hạn phiên. [Giao thức](../src/isolation/runtime-policy.ts) kiểm tra thêm nonce, index, requestKey của DECISION theo yêu cầu đang chờ. Không đổi schema thông điệp.
+- [Runtime Session](../src/core/runtime-session.ts) nhận diện phiên gốc qua WeakMap, so lại tuyến đã đăng ký với plan bất biến. Chỉ kích hoạt một lần. Giữ chỗ trước khi chờ, kiểm tra VERIFY, phát DECISION và tiêu thụ theo thứ tự. Dừng phiên khi có cạnh tranh, hủy hoặc đóng. Giữ nguyên khóa theo phiên.
+- [Runtime Authorization](../src/security/runtime-authorization.ts) đối chiếu Policy của host, đọc Scope hiện hành, sau đó kiểm tra Subject Grant khi kích hoạt và trước mỗi quyết định hợp lệ. Dùng UTC và thời gian đơn điệu, giữ hạn execution, tính cả thời gian chờ nguồn vào request, ngừng chờ khi hết giờ hoặc phiên dừng.
+- [Scope Policy Validator](../src/security/scope-policy.validator.ts) tách phần xét bản duyệt chung. GĐ 10.4 tiếp tục đòi đủ thời gian cho cả lô ở lúc lập kế hoạch. GĐ 10.7.2 dùng phần ngân sách còn lại và chỉ có thể rút ngắn hạn phiên. [Giao thức](../src/isolation/runtime-policy.ts) kiểm tra thêm nonce, index, requestKey của DECISION theo yêu cầu đang chờ. Không đổi schema thông điệp.
 - [Bộ kiểm thử](../tests/e2e/test-gateway-runtime.ts) và [danh sách chạy](../tests/run.ts) bổ sung đúng hai mã TC-GR-08 và 09. Giữ nguyên kỳ vọng tám ca cũ. Bảng sau ghi các nhánh trong cùng hai ca, không cộng thêm vào tổng.
 
 | Mã | Kết quả | Tình huống đã kiểm tra |
@@ -1362,7 +1381,7 @@ npm run test:all && git diff --check
 
 **Phạm vi** · Nền `b135964`. Phương án B đã được duyệt. Chỉ triển khai [hợp đồng v2 và ràng buộc khóa trong bộ nhớ](TARGET-CONTRACT.md#13-runtime-contract--key-binding-v2). Không có Gateway Runtime Process mới, không mở HTTP forwarding v2, không thay đổi Dockerfile, Compose, API, Runner hoặc scope.
 
-- [Runtime Session](../src/services/runtime-session.ts) kiểm tra nguồn gốc plan và Policy riêng. V1 và v2 giữ chỗ executionId trên cùng tiến trình. Host nhận đúng một challenge HELLO v2. Tách policyKey khỏi seed sinh channelKey để tính policyBinding và planDigest trước khi dẫn xuất khóa kênh. Handle dừng ở REGISTERED và xóa khóa.
+- [Runtime Session](../src/core/runtime-session.ts) kiểm tra nguồn gốc plan và Policy riêng. V1 và v2 giữ chỗ executionId trên cùng tiến trình. Host nhận đúng một challenge HELLO v2. Tách policyKey khỏi seed sinh channelKey để tính policyBinding và planDigest trước khi dẫn xuất khóa kênh. Handle dừng ở REGISTERED và xóa khóa.
 - [Codec v2](../src/isolation/runtime-contract.ts) kiểm tra schema, canonical JSON, HMAC, chiều gửi, thứ tự từng chiều, nonce, requestKey, route, giới hạn và thứ tự loại thông điệp. Dùng chung quy tắc REGISTER với [v1](../src/isolation/runtime-policy.ts). Không dùng frame v1 làm phương án dự phòng.
 - [Bộ kiểm tra hợp đồng](../tests/e2e/test-runtime-contract.ts) dùng fixture giả lập. [Trình chạy](../tests/run.ts) yêu cầu đủ bảy mã RC và tách khỏi số ca baseline. RC hỗ trợ chuẩn bị TC-GR-12, 13, 21, chưa phải nghiệm thu tích hợp Gateway.
 
@@ -1424,7 +1443,7 @@ git diff --check
 
 ## GĐ 10.7.4.3 · Host Control Channel Integration
 
-Baseline `18820c7`. [Kênh Host](../src/services/docker-channel.ts) dùng lại phần kiểm tra Docker Exec trước đây trong fixture. [Runtime Session](../src/services/runtime-session.ts) giữ chỗ cùng sổ executionId với v1 và cùng sổ challenge với mô phỏng v2. Host chỉ gửi seed nhị phân sau khi đối chiếu container, PID, lệnh, thời điểm khởi động và inode socket. [Gateway Runtime](../src/isolation/runtime-gateway.ts) giữ duy nhất socket nhưng đóng ngay mọi kết nối HTTP.
+Baseline `18820c7`. [Kênh Host](../src/core/docker-channel.ts) dùng lại phần kiểm tra Docker Exec trước đây trong fixture. [Runtime Session](../src/core/runtime-session.ts) giữ chỗ cùng sổ executionId với v1 và cùng sổ challenge với mô phỏng v2. Host chỉ gửi seed nhị phân sau khi đối chiếu container, PID, lệnh, thời điểm khởi động và inode socket. [Gateway Runtime](../src/isolation/runtime-gateway.ts) giữ duy nhất socket nhưng đóng ngay mọi kết nối HTTP.
 
 `HELLO → BOOTSTRAP → seed → REGISTER → REGISTERED → xét lại quyền → ACTIVATE → READY → ABORT → EOF`. [Hợp đồng mục 15](TARGET-CONTRACT.md#15-host-control-channel-integration) quy định HMAC, giới hạn thời gian và điều kiện đóng sạch. Không reconnect, không fallback.
 
@@ -1442,7 +1461,7 @@ Baseline `18820c7`. [Kênh Host](../src/services/docker-channel.ts) dùng lại 
 
 Cả 9 nhóm đối chiếu cùng Backend, thời điểm khởi động và 0 request. HC-01–03 dùng Host của Engine. HC-04–09 dùng Host thử nghiệm gửi frame đến tiến trình Gateway thật. RL, HC và RC được đếm riêng.
 
-**Lỗi đã xử lý** · Lần Docker Build đầu không tìm thấy `docker-project.js` do `.dockerignore` loại mã điều khiển Docker khỏi image. Đặt module Host mới trong `src/services/` để giữ nguyên ranh giới này. Docker Build lại thành công. Không thay đổi Dockerfile, Compose, quyền Docker, API hoặc Runner. Sandbox Windows báo `uv_os_get_passwd` khi nạp tsx, chạy lại bộ liên quan ngoài sandbox thành công.
+**Lỗi đã xử lý** · Lần Docker Build đầu không tìm thấy `docker-project.js` do `.dockerignore` loại mã điều khiển Docker khỏi image. Đặt module Host mới trong `src/services/` (hiện là `src/core/docker-channel.ts`) để giữ nguyên ranh giới này. Docker Build lại thành công. Không thay đổi Dockerfile, Compose, quyền Docker, API hoặc Runner. Sandbox Windows báo `uv_os_get_passwd` khi nạp tsx, chạy lại bộ liên quan ngoài sandbox thành công.
 
 **Đã chạy** · Typecheck, Build, Docker Build, kiểm tra cô lập mạng trước từng bộ Docker và `git diff --check` đạt. Gateway Runtime **10/10**, Runtime Contract **7/7**, Runtime Lifecycle **6/6**, Runtime Channel **9/9**, Docker Channel v1 **7/7**. Docker Linux 29.1.3 có 0 container và 0 volume thử nghiệm trước và sau. Không chạy `npm test` hoặc `npm run test:all`. Các mốc 273/273 và 296/296 là kết quả các lần trước.
 
@@ -1463,7 +1482,7 @@ git diff --check
 
 Baseline `0aa3074`. [Gateway](../src/isolation/runtime-request.ts) giữ chỗ trước khi đọc request tổng hợp trên socket sau READY. Kiểm tra byte gốc, thứ tự, hạn mức và timeout theo [hợp đồng mục 16](TARGET-CONTRACT.md#16-gateway-request-enforcement--backend-evidence). Kể cả khi MATCHED, Gateway đóng socket, không tiến sang vị trí tiếp theo vì chưa có RESPONSE. Chưa phát VERIFY, DECISION hoặc ALLOW.
 
-Hai đầu codec v2 tính evidenceId theo phiên và vị trí, giữ nguyên frame. [Mock Backend](../src/isolation/runtime-evidence.ts) ghi nhận độc lập trong tmpfs riêng. [Host](../src/services/backend-evidence.ts) xác nhận đúng instance và đối chiếu bộ đếm cũ. Chỉ kết luận NO_REQUESTS khi cả hai bản ghi hợp lệ, rỗng và không kỳ vọng lần gọi nào. Mất bằng chứng trả UNAVAILABLE, đối chiếu sai trả MISMATCH.
+Hai đầu codec v2 tính evidenceId theo phiên và vị trí, giữ nguyên frame. [Mock Backend](../src/isolation/runtime-evidence.ts) ghi nhận độc lập trong tmpfs riêng. [Host](../src/security/backend-evidence.ts) xác nhận đúng instance và đối chiếu bộ đếm cũ. Chỉ kết luận NO_REQUESTS khi cả hai bản ghi hợp lệ, rỗng và không kỳ vọng lần gọi nào. Mất bằng chứng trả UNAVAILABLE, đối chiếu sai trả MISMATCH.
 
 | [Kiểm tra](../tests/e2e/test-runtime-request.ts) | Kết quả |
 |---|---|
@@ -1497,7 +1516,7 @@ git diff --check
 
 ## GĐ 10.7.4.5 · Runtime Authorization & Controlled Forwarding
 
-Baseline `3437b2d`. [Host](../src/services/runtime-session.ts) chọn chế độ trên ACTIVATE đã ký, kiểm tra lại quyền cho từng VERIFY và đối chiếu phản hồi fixture với REQUEST_RESULT cùng hai bản ghi tại Backend. [Gateway](../src/isolation/runtime-forwarding.ts) chỉ chuyển tiếp sau khi nhận và tiêu thụ ALLOW còn hạn. Xem [luồng và điều kiện kết thúc](TARGET-CONTRACT.md#17-runtime-authorization--controlled-forwarding).
+Baseline `3437b2d`. [Host](../src/core/runtime-session.ts) chọn chế độ trên ACTIVATE đã ký, kiểm tra lại quyền cho từng VERIFY và đối chiếu phản hồi fixture với REQUEST_RESULT cùng hai bản ghi tại Backend. [Gateway](../src/isolation/runtime-forwarding.ts) chỉ chuyển tiếp sau khi nhận và tiêu thụ ALLOW còn hạn. Xem [luồng và điều kiện kết thúc](TARGET-CONTRACT.md#17-runtime-authorization--controlled-forwarding).
 
 **Đóng chiều ghi** · Đã kiểm chứng FIN rồi nhận HTTP 200 qua socket Unix trong image cục bộ cô lập trước khi bật chuyển tiếp. [Client tổng hợp](../src/isolation/runtime-client.ts) đóng chiều ghi sau header, Gateway giữ chiều phản hồi mở. RF-01 kiểm tra lại trên hai socket thật của project. Giữ kiểm tra EOF để phát hiện byte thừa.
 
@@ -1576,7 +1595,7 @@ Lượt chẩn đoán trên nền `a9f4dda`. Typecheck, Build, Docker Build và 
 
 Trước và sau thử nghiệm có 12 container, 10 volume có sẵn, không còn container, volume hay mạng `vnpt-g`. Không khởi động lab, không mở đường mạng mới. Chờ xác nhận theo [mục 6 của hồ sơ](CRAPI-LAB-APPROVAL.md#6-điều-kiện-trước-g1010). Chưa có kết quả lab hoặc bằng chứng phía crAPI. G10.11 và Full Regression nghiệm thu cuối chưa chạy.
 
-**Adapter Newman v2 trên mock, 20/12/2026.** [Host](../src/services/runtime-session.ts) dùng chung plan, quyền hiện hành, hạn phiên, kênh xác thực và bằng chứng độc lập. Một [worker](../src/isolation/newman-v2.ts) cho mỗi lượt. [Adapter](../src/isolation/newman-v2-adapter.ts) nhận đủ byte đến khi đóng chiều ghi rồi mới đổi định dạng GET. Không sửa Gateway, Connector, Docker, API hay đường thực thi v1. [Hợp đồng mục 21](TARGET-CONTRACT.md#21-adapter-newman-v2-trên-docker-mock).
+**Adapter Newman v2 trên mock, 20/12/2026.** [Host](../src/core/runtime-session.ts) dùng chung plan, quyền hiện hành, hạn phiên, kênh xác thực và bằng chứng độc lập. Một [worker](../src/isolation/newman-v2.ts) cho mỗi lượt. [Adapter](../src/isolation/newman-v2-adapter.ts) nhận đủ byte đến khi đóng chiều ghi rồi mới đổi định dạng GET. Không sửa Gateway, Connector, Docker, API hay đường thực thi v1. [Hợp đồng mục 21](TARGET-CONTRACT.md#21-adapter-newman-v2-trên-docker-mock).
 
 Lượt đầu TC-NV-03 trượt. Đo riêng hai tiến trình Docker Exec thành công mất 4.410 và 4.326 ms, gần hạn 5.000 ms của fixture tổng hợp. Không đủ thông tin để kết luận nguyên nhân duy nhất của lần trượt. Dùng ngân sách fixture Newman riêng 10.000 ms mỗi lượt và 25.000 ms mỗi phiên, nằm trong Grant giả lập, chốt trước khi lập plan. Không tăng giới hạn Engine, không thay đổi fixture cũ. TC-NV-06 chủ động đẩy đồng hồ qua deadline để kiểm tra từ chối.
 

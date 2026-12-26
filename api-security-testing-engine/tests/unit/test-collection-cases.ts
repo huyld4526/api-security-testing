@@ -1,12 +1,12 @@
-import { validateCollection } from "../../src/validators/collection.validator.js";
+import { validateCollection } from "../../src/engines/newman/collection.validator.js";
 
-import { defaultScope } from "../../src/config/scope.config.js";
+import { defaultScope } from "../../src/security/scope.config.js";
 
 import type {
   PostmanCollection,
   PostmanEnvironment,
   PostmanItem,
-} from "../../src/types/collection.types.js";
+} from "../../src/engines/newman/collection.types.js";
 
 // 1. Environment giả lập
 const environment: PostmanEnvironment = {

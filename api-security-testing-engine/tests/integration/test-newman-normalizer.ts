@@ -4,10 +4,10 @@ import { origin, scope } from "../../src/isolation/contract.js";
 import { maxRequests, type Batch } from "../../src/isolation/plan.js";
 import {
   normalizeNewmanAssertions, normalizeNewmanResult,
-} from "../../src/normalizers/newman.normalizer.js";
-import { runNewman, summarize } from "../../src/runners/newman.runner.js";
-import type { GatewayEvent } from "../../src/types/gateway.types.js";
-import { failureCodes, RunnerError, type NewmanResult, type StaticReport } from "../../src/types/newman.types.js";
+} from "../../src/results/newman.normalizer.js";
+import { runNewman, summarize } from "../../src/engines/newman/newman.runner.js";
+import type { GatewayEvent } from "../../src/shared/gateway.types.js";
+import { failureCodes, RunnerError, type NewmanResult, type StaticReport } from "../../src/engines/newman/newman.types.js";
 
 // Tạo dữ liệu từ chính summarize của GĐ 5. Không gọi SDK hoặc mạng ở các ca cục bộ.
 function fixture(...codes: number[]) {

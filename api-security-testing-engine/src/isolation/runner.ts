@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { verifyIsolation } from "./verify-runner.js";
-import { SESSION_HEADER } from "../gateways/scope.gateway.js";
+import { SESSION_HEADER } from "../security/scope.gateway.js";
 import {
   approvedPlan, edgeSocket, manifest,
 } from "./contract.js";

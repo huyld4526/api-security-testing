@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { limits, profiles, registration } from "./plan.js";
-import { createScopeGateway } from "../gateways/scope.gateway.js";
-import type { GatewaySession } from "../types/gateway.types.js";
+import { createScopeGateway } from "../security/scope.gateway.js";
+import type { GatewaySession } from "../shared/gateway.types.js";
 import {
   approvedPlan, backendSocket, checkSandbox, deadline, edgeSocket, manifest, origin, runtimeTicket, scope,
 } from "./contract.js";

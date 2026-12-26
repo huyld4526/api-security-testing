@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmdirSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { parseLocalApproval } from "../../src/services/local-approval.js";
+import { parseLocalApproval } from "../../src/security/local-approval.js";
 
 // Windows PowerShell thực, tài khoản thường. Không gọi CLI, không dùng ProgramData.
 // Bản ghi từ Fixture.cs mang SID tổng hợp và đã hết hạn từ năm 2001.
@@ -25,7 +25,7 @@ if ($base.Name -cnotmatch '^n52-win-[A-Za-z0-9]{6}$' -or
 // Bản kiểm thử thay đường dẫn, chủ sở hữu, SID tổng hợp và đồng hồ. Cả ba nhánh
 // check/claim/current, kiểm tra ACE, thử mở ghi và FileStream lấy từ cùng nguồn.
 function reader(owner: "admin" | "fixture") {
-  const source = readFileSync("src/services/local-approval.ts", "utf8");
+  const source = readFileSync("src/security/local-approval.ts", "utf8");
   const script = /const inspect = String\.raw\x60([^\x60]+)\x60;/.exec(source)?.[1];
   assert(script);
   const parent = "$parent = [Environment]::GetFolderPath('CommonApplicationData')";

@@ -1,5 +1,5 @@
-import { validateScope } from "../../src/validators/scope.validator.js";
-import { defaultScope } from "../../src/config/scope.config.js";
+import { validateScope } from "../../src/security/scope.validator.js";
+import { defaultScope } from "../../src/security/scope.config.js";
 
 const testCases = [
   {

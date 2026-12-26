@@ -1,8 +1,8 @@
 import { dockerProject } from "./isolation/docker-project.js";
-import { verifyLabConfig } from "./services/lab-receiver.js";
-import { labDiagnostic, LabError, openLocalApproval } from "./services/local-approval.js";
-import { runLocalLabV2 } from "./services/runtime-session.js";
-import { RunnerError } from "./types/newman.types.js";
+import { verifyLabConfig } from "./security/lab-receiver.js";
+import { labDiagnostic, LabError, openLocalApproval } from "./security/local-approval.js";
+import { runLocalLabV2 } from "./core/runtime-session.js";
+import { RunnerError } from "./engines/newman/newman.types.js";
 
 // CLI ngoài API. Lệnh check không tạo phiên Docker hoặc tiêu thụ vé.
 try {

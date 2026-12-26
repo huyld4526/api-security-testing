@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { defaultScope } from "../config/scope.config.js";
-import { validateScope } from "../validators/scope.validator.js";
-import { isStaticHttpUrl } from "../validators/postman-url.validator.js";
-import { MAX_INPUT_BYTES } from "../validators/input-limits.js";
-import { MAX_RESOLVED_BYTES } from "../utils/variable-resolver.js";
+import { defaultScope } from "../security/scope.config.js";
+import { validateScope } from "../security/scope.validator.js";
+import { isStaticHttpUrl } from "../engines/newman/postman-url.validator.js";
+import { MAX_INPUT_BYTES } from "../shared/input-limits.js";
+import { MAX_RESOLVED_BYTES } from "../engines/newman/variable-resolver.js";
 import { origin, scope } from "./contract.js";
 
 // Hai tập quyền có sẵn. Không hợp nhất method và path giữa hai tập quyền.

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { reportSchema, RunnerError } from "../types/newman.types.js";
+import { reportSchema, RunnerError } from "../engines/newman/newman.types.js";
 import { dockerProject, isLabProject, tcpReceiver, verifyProject, type DockerProject } from "./docker-project.js";
 import { limits, registration, routeFingerprint, type Batch, type Profile } from "./plan.js";
 

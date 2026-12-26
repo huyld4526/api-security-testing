@@ -12,7 +12,7 @@ import { withProject } from "../../src/isolation/execution.js";
 import {
   canonicalJson, decodeRuntimeFrame, encodeRuntimeFrame, planDigest,
 } from "../../src/isolation/runtime-policy.js";
-import { MAX_INPUT_BYTES } from "../../src/validators/input-limits.js";
+import { MAX_INPUT_BYTES } from "../../src/shared/input-limits.js";
 import { checkSurfaces, identifyGateway, withPeer } from "../fixtures/docker-channel.js";
 import { checkCleanup } from "../fixtures/docker-state.js";
 

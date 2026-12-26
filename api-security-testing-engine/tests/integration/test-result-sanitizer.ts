@@ -5,12 +5,12 @@ import { origin, scope } from "../../src/isolation/contract.js";
 import { maxRequests, type Batch } from "../../src/isolation/plan.js";
 import {
   normalizeNewmanAssertions, normalizeNewmanResult, type NormalizedNewmanResult,
-} from "../../src/normalizers/newman.normalizer.js";
-import { runNewman, summarize } from "../../src/runners/newman.runner.js";
-import { MAX_RESULT_ASSERTIONS, MAX_RESULT_BYTES, sanitizeResult } from "../../src/sanitizers/result.sanitizer.js";
-import type { GatewayEvent } from "../../src/types/gateway.types.js";
-import { RunnerError } from "../../src/types/newman.types.js";
-import { MAX_INPUT_BYTES, MAX_JSON_DEPTH, MAX_JSON_NODES } from "../../src/validators/input-limits.js";
+} from "../../src/results/newman.normalizer.js";
+import { runNewman, summarize } from "../../src/engines/newman/newman.runner.js";
+import { MAX_RESULT_ASSERTIONS, MAX_RESULT_BYTES, sanitizeResult } from "../../src/results/result.sanitizer.js";
+import type { GatewayEvent } from "../../src/shared/gateway.types.js";
+import { RunnerError } from "../../src/engines/newman/newman.types.js";
+import { MAX_INPUT_BYTES, MAX_JSON_DEPTH, MAX_JSON_NODES } from "../../src/shared/input-limits.js";
 
 // Chỉ dùng dấu thử giả. Không đưa object chứa dấu thử vào thông báo lỗi test.
 const marker = "synthetic-only-rs-marker";

@@ -1,6 +1,6 @@
 import type { Socket } from "node:net";
-import { SESSION_HEADER } from "../gateways/scope.gateway.js";
-import { MAX_RESOLVED_BYTES } from "../utils/variable-resolver.js";
+import { SESSION_HEADER } from "../security/scope.gateway.js";
+import { MAX_RESOLVED_BYTES } from "../engines/newman/variable-resolver.js";
 import { readScenarioBytes, scenarioMaxBytes, type ScenarioPayload, type ScenarioResponse } from "./scenario-wire.js";
 import { origin } from "./contract.js";
 import { localLab } from "./lab-profile.js";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { RunnerError } from "../types/newman.types.js";
+import { RunnerError } from "../engines/newman/newman.types.js";
 
 type ChannelMode = "mock" | "runtime-mock" | "runtime-lab" | "runtime-tcp";
 const receivers = new WeakMap<object, string>();

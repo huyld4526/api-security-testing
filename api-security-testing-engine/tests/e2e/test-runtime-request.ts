@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { SESSION_HEADER } from "../../src/gateways/scope.gateway.js";
+import { SESSION_HEADER } from "../../src/security/scope.gateway.js";
 import { backendSocket, edgeSocket, origin } from "../../src/isolation/contract.js";
 import { pack, textFrame } from "../../src/isolation/control-channel.js";
 import { dockerProject } from "../../src/isolation/docker-project.js";
@@ -12,7 +12,7 @@ import { createRuntimeCodecV2, type RuntimeRegistrationV2 } from "../../src/isol
 import { evidenceFile, evidenceHeader } from "../../src/isolation/runtime-evidence.js";
 import { canonicalJson } from "../../src/isolation/runtime-policy.js";
 import { matchesRuntimeRequest } from "../../src/isolation/runtime-request.js";
-import { openBackendEvidence } from "../../src/services/backend-evidence.js";
+import { openBackendEvidence } from "../../src/security/backend-evidence.js";
 import { withRuntimeGateway } from "../fixtures/docker-channel.js";
 import { checkCleanup } from "../fixtures/docker-state.js";
 import { bootstrap, checkOwner, scenario } from "../fixtures/runtime-gateway.js";

@@ -7,7 +7,7 @@ import { withProject } from "../../src/isolation/execution.js";
 import { routeFingerprint } from "../../src/isolation/plan.js";
 import { createRuntimeCodecV2, type RuntimeResultV2 } from "../../src/isolation/runtime-contract.js";
 import { canonicalJson } from "../../src/isolation/runtime-policy.js";
-import { openBackendEvidence } from "../../src/services/backend-evidence.js";
+import { openBackendEvidence } from "../../src/security/backend-evidence.js";
 import { withRuntimeGateway } from "../fixtures/docker-channel.js";
 import { checkCleanup } from "../fixtures/docker-state.js";
 import { execute, type Change } from "../fixtures/runtime-forwarding.js";

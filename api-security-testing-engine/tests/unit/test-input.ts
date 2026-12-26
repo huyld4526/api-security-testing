@@ -1,8 +1,8 @@
 import { staticInput, useCrApi } from "../fixtures/static-input.js";
 
-import { validateInput } from "../../src/validators/input.validator.js";
+import { validateInput } from "../../src/engines/newman/input.validator.js";
 
-import { defaultScope } from "../../src/config/scope.config.js";
+import { defaultScope } from "../../src/security/scope.config.js";
 
 // 1. Dữ liệu đầu vào hợp lệ
 const validInput = {

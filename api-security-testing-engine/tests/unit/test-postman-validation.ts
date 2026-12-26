@@ -3,21 +3,21 @@ import { staticInput, useCrApi } from "../fixtures/static-input.js";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 
-import { defaultScope as scope } from "../../src/config/scope.config.js";
+import { defaultScope as scope } from "../../src/security/scope.config.js";
 import type {
   PostmanCollection,
   PostmanItem,
   PostmanRequest,
-} from "../../src/types/collection.types.js";
-import { MAX_RESOLVED_BYTES } from "../../src/utils/variable-resolver.js";
-import { validateCollection } from "../../src/validators/collection.validator.js";
+} from "../../src/engines/newman/collection.types.js";
+import { MAX_RESOLVED_BYTES } from "../../src/engines/newman/variable-resolver.js";
+import { validateCollection } from "../../src/engines/newman/collection.validator.js";
 import {
   MAX_FOLDER_DEPTH,
   MAX_INPUT_BYTES,
   MAX_JSON_DEPTH,
   MAX_JSON_NODES,
-} from "../../src/validators/input-limits.js";
-import { collectionSchema, validateInput } from "../../src/validators/input.validator.js";
+} from "../../src/shared/input-limits.js";
+import { collectionSchema, validateInput } from "../../src/engines/newman/input.validator.js";
 
 const base = scope.allowedOrigins[0];
 const environment = { values: [{ key: "url", value: base }] };

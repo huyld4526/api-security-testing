@@ -1,6 +1,6 @@
 import { staticInput } from "../fixtures/static-input.js";
-import { defaultScope } from "../../src/config/scope.config.js";
-import { validateCollection } from "../../src/validators/collection.validator.js";
+import { defaultScope } from "../../src/security/scope.config.js";
+import { validateCollection } from "../../src/engines/newman/collection.validator.js";
 
 const { collection, environment } = staticInput();
 const result = validateCollection(collection, environment, defaultScope);

@@ -4,8 +4,8 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { test } from "node:test";
-import { createApp } from "../../src/app.js";
-import { scenarioDigest } from "../../src/services/postman-scenario.js";
+import { createApp } from "../../src/api/app.js";
+import { scenarioDigest } from "../../src/engines/newman/postman-scenario.js";
 import { checkCleanup } from "../fixtures/docker-state.js";
 import { withTcpReceiver, type TcpFixture } from "../fixtures/tcp-target.js";
 

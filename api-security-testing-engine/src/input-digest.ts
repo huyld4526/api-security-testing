@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
-import { v2Input } from "./services/tcp-approval.js";
-import { scenarioDigest } from "./services/postman-scenario.js";
-import { MAX_INPUT_BYTES } from "./validators/input-limits.js";
+import { v2Input } from "./security/tcp-approval.js";
+import { scenarioDigest } from "./engines/newman/postman-scenario.js";
+import { MAX_INPUT_BYTES } from "./shared/input-limits.js";
 
 // Operator-only aid. No grant is created or changed by computing this hash.
 try {
