@@ -77,6 +77,7 @@ test('roles limit what each account can change', options, async () => {
   assert.deepEqual(await statuses('/users'), [403, 403, 200])
   assert.deepEqual(await statuses('/audit'), [403, 403, 200])
   assert.equal((await call(`/kiwi/${seededRun}/push`, { cookie: viewer.cookie, body: {} })).status, 403)
+  assert.equal((await call(`/kiwi/${seededRun}/cases`, { cookie: analyst.cookie, body: {} })).status, 403)
   const [{ requested_by }] = (await pool.query('SELECT requested_by FROM scan_runs WHERE requested_by=$1', [analyst.id])).rows
   assert.equal(requested_by, analyst.id)
 })

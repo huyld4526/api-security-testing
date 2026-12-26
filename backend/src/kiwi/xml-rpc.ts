@@ -8,6 +8,7 @@ export type RecordValue = { [name: string]: Value };
 type Xml = { name: string; text: string; children: Xml[] };
 type Method = 'Auth.login' | 'Auth.logout' | 'TestRun.filter' | 'TestRun.create' |
   'TestCase.filter' | 'TestExecution.filter' | 'TestExecutionStatus.filter' |
+  'TestCase.create' | 'TestPlan.add_case' | 'TestPlan.filter' | 'Category.filter' | 'Priority.filter' | 'TestCaseStatus.filter' |
   'system.multicall';
 type BatchMethod = 'TestRun.add_case' | 'TestExecution.update';
 

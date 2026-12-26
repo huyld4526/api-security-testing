@@ -186,4 +186,5 @@ export const createReport = (target_version_id: string, input: ReportInput) => s
 export const fetchKiwi = (id: string, signal: AbortSignal) => request<KiwiSnapshot>(`/kiwi/${encodeURIComponent(id)}`, { signal });
 export const fetchKiwiCaseMapping = (id: string, signal: AbortSignal) =>
   request<{ id: string; endpoint: string; method: string; summary: string }[]>(`/kiwi/${encodeURIComponent(id)}/case-mapping`, { signal });
+export const createKiwiCases = (id: string) => send<{ created: number; added: number }>(`/kiwi/${encodeURIComponent(id)}/cases`, {});
 export const updateKiwi = (id: string, action: 'push' | 'pull') => send<KiwiSnapshot>(`/kiwi/${encodeURIComponent(id)}/${action}`, {});

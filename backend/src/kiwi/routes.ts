@@ -3,7 +3,8 @@ import type { Pool } from 'pg'
 import { audit } from '../audit.ts'
 import { currentUser, requireRole } from '../auth/session.ts'
 import { scanId } from '../reports/schema.ts'
-import { kiwiCaseMapping, kiwiStatus, pullKiwi, pushKiwi } from './sync.ts'
+import { createKiwiCases, kiwiCaseMapping, kiwiStatus, pullKiwi, pushKiwi } from './sync.ts'
+import { KiwiProblem } from './validate.ts'
 
 export function kiwiRoutes(pool: Pool) {
   function route(action: (pool: Pool, id: string) => Promise<unknown>): RequestHandler<{ id: string }> {
@@ -17,7 +18,8 @@ export function kiwiRoutes(pool: Pool) {
         const status = await action(pool,id.data)
         if (req.method === 'POST') await audit(pool, currentUser(res).id, `kiwi.${req.path.split('/').pop()}`, 'SCAN_RUN', id.data)
         res.json(status)
-      } catch {
+      } catch (error) {
+        if (error instanceof KiwiProblem) { res.status(409).json({ error: error.message }); return }
         res.status(502).json({ error: 'Kiwi operation failed. Check the configured instance, permitted plan and sync log.' })
       }
     }
@@ -27,5 +29,6 @@ export function kiwiRoutes(pool: Pool) {
   router.get('/:id/case-mapping', route(kiwiCaseMapping))
   router.post('/:id/push', requireRole('ANALYST'), route(pushKiwi))
   router.post('/:id/pull', requireRole('ANALYST'), route(pullKiwi))
+  router.post('/:id/cases', requireRole('ADMIN'), route(createKiwiCases))
   return router
 }

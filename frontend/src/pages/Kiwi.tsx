@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { ArrowDownToLine, ArrowUpFromLine, ExternalLink } from 'lucide-react';
-import { fetchKiwi, fetchKiwiCaseMapping, updateKiwi } from '../lib/api';
+import { createKiwiCases, fetchKiwi, fetchKiwiCaseMapping, updateKiwi } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
 import { useCan } from '../lib/session';
 import { EmptyState, PageHeading, RequestError, ResourceView, SelectedReport, useResource, type ReportSelection } from '../components/ReportUI';
@@ -52,7 +52,7 @@ function KiwiReport({ id }: { id: string }) {
           <h2>{t('Sync this report', 'Đồng bộ báo cáo này')}</h2>
           <p>{snapshot.configured
             ? t('Kiwi TCMS is configured on the server.', 'Kiwi TCMS đã được cấu hình trên máy chủ.')
-            : t('Kiwi TCMS is not configured on the server. Push and read-back are unavailable.', 'Kiwi TCMS chưa được cấu hình trên máy chủ. Không thể gửi hoặc đọc lại kết quả.')}</p>
+            : t('Kiwi TCMS is not configured for this target version. Push and read-back are unavailable.', 'Kiwi TCMS chưa được cấu hình cho phiên bản mục tiêu này. Không thể gửi hoặc đọc lại kết quả.')}</p>
         </div></div>
         <dl className="report-values">
           <dt>{t('Kiwi run', 'Lần kiểm thử Kiwi')}</dt><dd>{snapshot.run_id ?? t('Not linked', 'Chưa liên kết')}{runUrl && <> · <a className="report-link" href={runUrl} target="_blank" rel="noreferrer">{t('Open in Kiwi', 'Mở trong Kiwi')} <ExternalLink size={13} /></a></>}</dd>
@@ -82,20 +82,45 @@ function KiwiReport({ id }: { id: string }) {
           <tbody>{snapshot.cases.map(item => <tr key={item.id}><td><code>{item.id}</code></td><td>{item.case_id}</td><td>{item.status}</td></tr>)}</tbody>
         </table></div>}
       </section>
-      <CaseMapping id={id} />
+      <CaseMapping id={id} configured={snapshot.configured} />
     </>;
   }}</ResourceView>;
 }
 
-function CaseMapping({ id }: { id: string }) {
+function CaseMapping({ id, configured }: { id: string; configured: boolean }) {
   const { t } = useLanguage();
+  const isAdmin = useCan('ADMIN');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ created: number; added: number } | null>(null);
+  const [problem, setProblem] = useState<{ error: unknown } | null>(null);
+
+  async function create() {
+    setBusy(true);
+    setDone(null);
+    setProblem(null);
+    try {
+      setDone(await createKiwiCases(id));
+    } catch (error) {
+      setProblem({ error });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const load = useCallback((signal: AbortSignal) => fetchKiwiCaseMapping(id, signal), [id]);
   const { state, reload } = useResource(load);
   return <section className="flow-card">
     <div className="flow-card-head"><div>
       <h2>{t('Test case mapping', 'Ánh xạ ca kiểm thử')}</h2>
-      <p>{t('Use these exact summaries for Confirmed cases in the configured Kiwi plan before pushing a new report.', 'Trước khi gửi báo cáo mới, dùng đúng các tiêu đề dưới đây cho các ca đã xác nhận trong Test Plan đã cấu hình.')}</p>
-    </div></div>
+      <p>{t('Before pushing, each check needs a Confirmed case in the Kiwi plan of this version. Cases are matched on the [N52:…] code at the start of the summary.', 'Trước khi gửi, mỗi mục kiểm tra cần một ca đã xác nhận trong Test Plan của phiên bản này. Ca được ghép theo mã [N52:…] ở đầu tiêu đề.')}</p>
+    </div>
+      {isAdmin && configured && <button type="button" className="report-button" disabled={busy} onClick={() => void create()}>
+        {busy ? t('Creating cases…', 'Đang tạo ca…') : t('Create missing cases in Kiwi', 'Tạo ca còn thiếu trong Kiwi')}</button>}
+    </div>
+    {done && <p role="status" className="report-message report-section">{done.added
+      ? t(`Added ${done.added} case(s) to the plan, ${done.created} of them new.`, `Đã thêm ${done.added} ca vào Test Plan, trong đó ${done.created} ca mới tạo.`)
+      : t('The plan already has every case.', 'Test Plan đã có đủ ca.')}</p>}
+    {problem && <div className="report-section"><RequestError error={problem.error} /></div>}
     <ResourceView state={state} reload={reload}>{rows => !rows.length
       ? <EmptyState>{t('No checks to map.', 'Không có ca cần ánh xạ.')}</EmptyState>
       : <div className="flow-table-wrap"><table className="flow-table">

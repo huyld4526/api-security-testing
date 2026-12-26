@@ -1,3 +1,6 @@
+// Carries a message that is safe to show in the Portal; anything else stays generic.
+export class KiwiProblem extends Error {}
+
 export function requireKiwi(condition: unknown): asserts condition {
   if (!condition) throw new Error('Invalid Kiwi data');
 }

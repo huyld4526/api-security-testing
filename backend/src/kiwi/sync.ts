@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { config, type Config } from './config.ts';
-import { id, requireKiwi } from './validate.ts';
+import { id, KiwiProblem, requireKiwi } from './validate.ts';
 import { KiwiRpc, record, rows, type RecordValue } from './xml-rpc.ts';
 
 type KiwiCase = { id: string; status: string; case_id: string };
@@ -42,8 +42,15 @@ async function linkedRun(db: PoolClient, c: Config, scan: string): Promise<numbe
   return link ? id(link.kiwi_id) : null;
 }
 
+async function configFor(pool: Pool, scan: string) {
+  const { rows: [run] } = await pool.query<{ target_version_id: string }>('SELECT target_version_id FROM scan_runs WHERE id=$1', [scan]);
+  return config(run.target_version_id);
+}
+
+const notConfigured = 'Kiwi is not configured for this target version. Check KIWI_TARGETS in .env.';
+
 export async function kiwiStatus(pool: Pool, scanId: string): Promise<KiwiStatus> {
-  const c = config();
+  const c = await configFor(pool, scanId);
   if (!c) return makeStatus(null, null, null, []);
   try {
     const { rows: [state] } = await pool.query<{ run_id: string | null; job_status: string | null; cases: KiwiCase[] }>(`
@@ -70,10 +77,11 @@ async function loadFindings(db: PoolClient, c: Config, scan: string): Promise<Fi
   return result.rows;
 }
 
-function caseSummary(finding: Pick<Finding, 'fingerprint' | 'suite'>): string {
-  const digest = createHash('sha256').update(finding.fingerprint).digest('hex');
-  return `[N52:${digest}] ${finding.suite}`;
-}
+// Cases are matched on this code alone, so people may edit the rest of a summary.
+const caseCode = (finding: Pick<Finding, 'fingerprint'>) => `[N52:${createHash('sha256').update(finding.fingerprint).digest('hex')}]`;
+const codeOf = (summary: unknown) => typeof summary === 'string' ? /^\[N52:[0-9a-f]{64}\]/.exec(summary)?.[0] : undefined;
+const caseSummary = (finding: { fingerprint: string; suite: string; method: string; endpoint: string }) =>
+  `${caseCode(finding)} ${finding.suite} ${finding.method} ${finding.endpoint}`.slice(0, 255);
 
 export async function kiwiCaseMapping(pool: Pool, scan: string) {
   const { rows } = await pool.query<{ id: string; fingerprint: string; suite: string; endpoint: string; method: string }>(`
@@ -85,16 +93,19 @@ export async function kiwiCaseMapping(pool: Pool, scan: string) {
 
 async function resolveCases(rpc: KiwiRpc, plan: number, findings: Finding[]): Promise<number[]> {
   const confirmed = { plan, case_status__is_confirmed: true };
-  const lookup = findings.map(finding => finding.case_id === null ? caseSummary(finding) : id(finding.case_id));
+  const lookup = findings.map(finding => finding.case_id === null ? caseCode(finding) : id(finding.case_id));
   const names = lookup.filter((key): key is string => typeof key === 'string');
   const ids = lookup.filter((key): key is number => typeof key === 'number');
   const resolved = new Map<string | number, number>();
   if (names.length) {
-    for (const item of rows(await rpc.call('TestCase.filter', { ...confirmed, summary__in: names }))) {
-      const name = item.summary;
-      requireKiwi(typeof name === 'string' && !resolved.has(name));
-      resolved.set(name, id(item.id));
+    const byCode = new Map<string, number | null>();
+    for (const item of rows(await rpc.call('TestCase.filter', { ...confirmed, summary__startswith: '[N52:' }))) {
+      const code = codeOf(item.summary);
+      if (code) addUnique(byCode, code, id(item.id));
     }
+    const missing = names.filter(code => !byCode.get(code)).length;
+    if (missing) throw new KiwiProblem(`${missing} check(s) need exactly one Confirmed case in Test Plan ${plan}. An administrator can create the missing ones.`);
+    for (const code of names) resolved.set(code, byCode.get(code)!);
   }
   if (ids.length) {
     for (const item of rows(await rpc.call('TestCase.filter', { ...confirmed, id__in: ids }))) {
@@ -190,15 +201,16 @@ async function pushExecutions(rpc: KiwiRpc, c: Config, run: number, findings: Fi
 
 async function pullExecutions(rpc: KiwiRpc, c: Config, run: number, findings: Finding[]): Promise<KiwiCase[]> {
   const byCase = new Map<number, Execution | null>();
-  const bySummary = new Map<string, Execution | null>();
+  const byCode = new Map<string, Execution | null>();
   for (const item of await readExecutions(rpc, c, run)) {
     addUnique(byCase, item.caseId, item);
-    addUnique(bySummary, item.summary, item);
+    const code = codeOf(item.summary);
+    if (code) addUnique(byCode, code, item);
   }
   const cases: KiwiCase[] = [];
   const seen = new Set<number>();
   for (const finding of findings) {
-    const item = finding.case_id === null ? bySummary.get(caseSummary(finding)) : byCase.get(id(finding.case_id));
+    const item = finding.case_id === null ? byCode.get(caseCode(finding)) : byCase.get(id(finding.case_id));
     requireKiwi(item !== null && (!item || !seen.has(item.caseId)));
     if (!item) continue;
     seen.add(item.caseId);
@@ -236,8 +248,8 @@ async function saveSnapshots(db: PoolClient, c: Config, scan: string, run: numbe
 }
 
 async function sync(pool: Pool, scanId: string, action: 'push' | 'pull'): Promise<KiwiStatus> {
-  const c = config();
-  if (!c) throw new Error('Kiwi integration is not configured');
+  const c = await configFor(pool, scanId);
+  if (!c) throw new KiwiProblem(notConfigured);
   const failure = 'Kiwi sync failed';
   let db: PoolClient | undefined;
   let job: string | undefined;
@@ -294,6 +306,62 @@ async function sync(pool: Pool, scanId: string, action: 'push' | 'pull'): Promis
     } finally {
       db?.release(discard);
       await rpc.logout();
+    }
+  }
+}
+
+const priorities = { CRITICAL: 'P1', HIGH: 'P2', MEDIUM: 'P3', LOW: 'P4' } as const;
+
+// Adds a Confirmed case to the plan for every check of the report that has none.
+// Existing cases are reused and never edited.
+export async function createKiwiCases(pool: Pool, scan: string): Promise<{ created: number; added: number }> {
+  const c = await configFor(pool, scan);
+  if (!c) throw new KiwiProblem(notConfigured);
+  const { rows: findings } = await pool.query<{ fingerprint: string; suite: string; method: string; endpoint: string;
+    severity: keyof typeof priorities; rule_id: string | null; title: string }>(`SELECT f.fingerprint,t.suite,e.method,
+    e.path_template AS endpoint,f.severity,t.rule_id,f.title FROM findings f JOIN test_cases t ON t.id=f.test_case_id
+    JOIN endpoints e ON e.id=f.endpoint_id WHERE f.scan_run_id=$1 ORDER BY e.path_template,e.method,f.id`, [scan]);
+  const rpc = new KiwiRpc(c.base);
+  const db = await pool.connect();
+  // Reports of two versions share cases; creating them at the same time would duplicate them.
+  const lock = "hashtextextended('kiwi:cases', 0)";
+  let locked = false;
+  try {
+    locked = (await db.query<{ locked: boolean }>(`SELECT pg_try_advisory_lock(${lock}) AS locked`)).rows[0].locked;
+    if (!locked) throw new KiwiProblem('Cases are already being created. Try again shortly.');
+    await rpc.login(c);
+    const inPlan = new Set(rows(await rpc.call('TestCase.filter', { plan: c.plan, summary__startswith: '[N52:' })).map(item => codeOf(item.summary)));
+    const missing = findings.filter(finding => !inPlan.has(caseCode(finding)));
+    if (!missing.length) return { created: 0, added: 0 };
+    const known = new Map(rows(await rpc.call('TestCase.filter', { summary__startswith: '[N52:' })).map(item => [codeOf(item.summary), id(item.id)]));
+    const [plan] = rows(await rpc.call('TestPlan.filter', { id: c.plan }));
+    requireKiwi(plan);
+    const product = id(plan.product);
+    const [category] = rows(await rpc.call('Category.filter', { product }));
+    const [confirmed] = rows(await rpc.call('TestCaseStatus.filter', { is_confirmed: true }));
+    requireKiwi(category && confirmed);
+    const priority = new Map(rows(await rpc.call('Priority.filter', { value__in: Object.values(priorities) })).map(row => [row.value, id(row.id)]));
+    let created = 0;
+    for (const finding of missing) {
+      let caseId = known.get(caseCode(finding));
+      if (!caseId) {
+        const value = priority.get(priorities[finding.severity]);
+        requireKiwi(value);
+        caseId = id(record(await rpc.call('TestCase.create', { summary: caseSummary(finding), product, category: id(category.id),
+          priority: value, case_status: id(confirmed.id), is_automated: true,
+          text: `${finding.title}\n\n- Endpoint: \`${finding.method} ${finding.endpoint}\`\n- Category: ${finding.suite}\n- Rule: ${finding.rule_id ?? '-'}` })).id);
+        created++;
+      }
+      await rpc.call('TestPlan.add_case', c.plan, caseId);
+    }
+    return { created, added: missing.length };
+  } finally {
+    await rpc.logout();
+    try {
+      if (locked) await db.query(`SELECT pg_advisory_unlock(${lock})`);
+      db.release();
+    } catch {
+      db.release(true);
     }
   }
 }

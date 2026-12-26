@@ -154,9 +154,17 @@ docker compose -f infra/kiwi/compose.yaml exec web python manage.py createsuperu
 
 Tạo Classification, Product/Version, Test Plan, Build và các Test Case **CONFIRMED** trong Kiwi. Cấp quyền đọc plan/case, tạo run, thêm case và cập nhật execution cho tài khoản tích hợp. Cấu hình `KIWI_*` trong `.env`, rồi khởi động lại API.
 
+Mỗi phiên bản mục tiêu có Test Plan và Build riêng, khai báo trong `KIWI_TARGETS` dạng `<id phiên bản>:<plan>:<build>`, cách nhau bằng dấu phẩy. Ví dụ Mobile v1 và v2 của dữ liệu mẫu:
+
+```
+KIWI_TARGETS=20000000-0000-0000-0000-000000000003:2:6,20000000-0000-0000-0000-000000000004:3:8
+```
+
+Phiên bản không có trong danh sách thì Portal không gửi lên Kiwi, để kết quả không bị ghi nhầm Build.
+
 Chứng chỉ đi kèm image có thể không khớp `localhost`. Dùng Compose override để mount chứng chỉ và khóa của hostname đã cấu hình vào `/Kiwi/ssl/localhost.crt` và `/Kiwi/ssl/localhost.key` dưới dạng chỉ đọc để chúng tồn tại khi tạo lại container. Khóa phải đọc được bởi UID `1001`; không commit khóa. Với CA nội bộ, đặt `NODE_EXTRA_CA_CERTS` trỏ tới file CA PEM trong `.env` gốc hoặc môi trường shell, rồi chạy `npm run dev:api`. Lệnh này nạp biến môi trường trước khi khởi động tiến trình API. Không tắt kiểm tra TLS.
 
-Trong màn **Kiwi TCMS sync**, chọn báo cáo và mở bảng **Ánh xạ ca kiểm thử**. Sao chép tiêu đề tương ứng với mỗi endpoint và dùng cho ca **CONFIRMED** trong Test Plan đã cấu hình. Bảng này đọc từ PostgreSQL và dùng được ngay cả khi chưa kết nối Kiwi; không cần truy vấn SQL thủ công.
+Trong màn **Kiwi TCMS sync**, chọn báo cáo. Mỗi mục kiểm tra cần một ca **CONFIRMED** trong Test Plan của phiên bản đó, ghép theo mã `[N52:…]` ở đầu tiêu đề; phần sau mã sửa tùy ý. ADMIN bấm **Tạo ca còn thiếu trong Kiwi** để Portal tạo và thêm vào Test Plan (tài khoản tích hợp cần thêm quyền tạo test case và thêm case vào plan). Ca đã có được dùng lại, không bị sửa. Cũng có thể tạo tay theo tiêu đề trong bảng **Ánh xạ ca kiểm thử**.
 
 **Push** tạo hoặc dùng lại Test Run dưới plan/build đã cấu hình và ghi kết quả vào ca đã xác nhận. **Pull** đọc lại trạng thái thực thi từ Kiwi và lưu riêng trong `kiwi_execution_snapshots`; không ghi đè kết quả báo cáo gốc. Nếu sửa trạng thái trực tiếp trên Kiwi và chỉ muốn đọc lại, dùng Pull, không dùng Push.
 
