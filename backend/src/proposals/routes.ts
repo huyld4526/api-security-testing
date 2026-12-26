@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { hasRole } from '../../../shared/access.ts'
 import { proposalDecisionSchema, proposalRequestSchema } from '../../../shared/proposal.ts'
 import { currentUser, requireRole } from '../auth/session.ts'
+import { chooseProvider } from '../llm/choose.ts'
 import type { Provider } from '../llm/providers.ts'
 import { cancelBatch, decideProposal, listProposals, startBatch } from './store.ts'
 
@@ -18,14 +19,10 @@ export function proposalRoutes(pool: Pool, providers: Provider[]) {
   })
   router.post('/', requireRole('ANALYST'), async (req, res) => {
     const input = proposalRequestSchema.safeParse(req.body)
-    const provider = input.success && providers.find(item => item.id === input.data.provider)
-    if (!input.success || !provider) return res.status(400).json({ error: 'Choose a target version and a configured provider.' })
+    if (!input.success) return res.status(400).json({ error: 'Choose a target version and a configured provider.' })
     const user = currentUser(res)
-    if (provider.external && !hasRole(user.role, 'ADMIN')) return res.status(403).json({ error: 'Only an administrator can send API details to an external provider.' })
-    if (provider.external && !input.data.confirm_external) return res.status(400).json({ error: 'Confirm that API details may leave this machine.' })
-    // A provider that is down is reported. Another one is never tried in its place.
-    const problem = await provider.problem()
-    if (problem) return res.status(503).json({ error: problem })
+    const provider = await chooseProvider(providers, input.data.provider, hasRole(user.role, 'ADMIN'), input.data.confirm_external)
+    if ('error' in provider) return res.status(provider.status).json({ error: provider.error })
     const outcome = await startBatch(pool, user.id, input.data.target_version_id, provider, input.data.language)
     if (outcome === 'empty') return res.status(422).json({ error: 'There is nothing new to suggest. Import an OpenAPI file first, or everything is already covered.' })
     if (outcome === 'busy') return res.status(409).json({ error: 'Another batch is already being generated.' })

@@ -1,7 +1,9 @@
 import { Fragment, useCallback, useState } from 'react';
-import { categories, fetchReport, results, severities, type Finding, type Report } from '../lib/api';
+import { categories, explainFinding, exportUrl, fetchReport, results, severities, type Finding, type Report } from '../lib/api';
+import { ProviderPicker } from '../components/ProviderPicker';
+import { useCan } from '../lib/session';
 import { useLanguage } from '../lib/i18n';
-import { EmptyState, PageHeading, reportDate, ResourceView, ResultBadge, SelectedReport, SeverityBadge, SourceBadge, useResource, type ReportSelection } from '../components/ReportUI';
+import { EmptyState, PageHeading, reportDate, ResourceView, ResultBadge, RequestError, SelectedReport, SeverityBadge, SourceBadge, useResource, type ReportSelection } from '../components/ReportUI';
 
 function exportFindings(findings: Finding[], format: 'json' | 'csv') {
   const rows = findings.map(({ id, rule_id, title, method, endpoint, category, severity, result, expected_result, actual_result, remediation }) => ({
@@ -33,11 +35,11 @@ export function Findings(props: ReportSelection) {
 
 function ReportFindings({ id }: { id: string }) {
   const load = useCallback((signal: AbortSignal) => fetchReport(id, signal), [id]);
-  const { state, reload } = useResource(load);
-  return <ResourceView state={state} reload={reload}>{report => <FindingsTable report={report} />}</ResourceView>;
+  const { state, setState, reload } = useResource(load);
+  return <ResourceView state={state} reload={reload}>{report => <FindingsTable report={report} onChange={data => setState({ status: 'ready', data })} />}</ResourceView>;
 }
 
-function FindingsTable({ report }: { report: Report }) {
+function FindingsTable({ report, onChange }: { report: Report; onChange: (report: Report) => void }) {
   const { lang, t } = useLanguage();
   const [severity, setSeverity] = useState('');
   const [category, setCategory] = useState('');
@@ -56,7 +58,11 @@ function FindingsTable({ report }: { report: Report }) {
         <p>{report.application_type} · {reportDate(report, lang)} · {report.total} {t('checks', 'mục kiểm tra')}</p>
         {report.source_run_id && <p>{t('Source run', 'Lần chạy nguồn')}: {report.source_run_id} · {report.started_at} → {report.finished_at}</p>}
       </div>
-      <SourceBadge source={report.source} />
+      <div className="report-actions">
+        <SourceBadge source={report.source} />
+        <a className="report-button" href={exportUrl(report.id, 'html', lang)} download>{t('Report (HTML/PDF)', 'Báo cáo (HTML/PDF)')}</a>
+        <a className="report-button" href={exportUrl(report.id, 'sarif', lang)} download>SARIF</a>
+      </div>
     </div>
     {!report.findings.length ? <EmptyState>{t('This report has no findings.', 'Báo cáo này không có phát hiện nào.')}</EmptyState> : <>
       <div className="flow-filters report-actions">
@@ -87,7 +93,7 @@ function FindingsTable({ report }: { report: Report }) {
               </button></td>
               <td>{finding.category}</td><td><SeverityBadge severity={finding.severity} /></td><td><ResultBadge result={finding.result} /></td>
             </tr>
-            {expanded === finding.id && <tr><td colSpan={4} className="report-details"><FindingDetails finding={finding} /></td></tr>}
+            {expanded === finding.id && <tr><td colSpan={4} className="report-details"><FindingDetails finding={finding} reportId={report.id} onChange={onChange} /></td></tr>}
           </Fragment>)}</tbody>
         </table></div>
         <div className="report-section report-actions">
@@ -100,8 +106,18 @@ function FindingsTable({ report }: { report: Report }) {
   </section>;
 }
 
-function FindingDetails({ finding }: { finding: Finding }) {
-  const { t } = useLanguage();
+function FindingDetails({ finding, reportId, onChange }: { finding: Finding; reportId: string; onChange: (report: Report) => void }) {
+  const { lang, t } = useLanguage();
+  const canExplain = useCan('ANALYST') && (finding.result === 'FAIL' || finding.result === 'ERROR');
+  const [problem, setProblem] = useState<{ error: unknown } | null>(null);
+  async function explain(provider: string, confirmed: boolean) {
+    setProblem(null);
+    try {
+      onChange(await explainFinding(reportId, finding.id, provider, lang, confirmed));
+    } catch (error) {
+      setProblem({ error });
+    }
+  }
   return <div className="report-stack">
     {finding.description && <p>{finding.description}</p>}
     <dl className="report-values">
@@ -110,6 +126,17 @@ function FindingDetails({ finding }: { finding: Finding }) {
       {finding.actual_result && <><dt>{t('Actual result', 'Kết quả thực tế')}</dt><dd>{finding.actual_result}</dd></>}
       {finding.remediation && <><dt>{t('Remediation', 'Khắc phục')}</dt><dd>{finding.remediation}</dd></>}
     </dl>
+    {finding.explanation && <section className="flow-request report-stack">
+      <h4>{t('AI explanation', 'AI giải thích')} · {finding.explanation.model}{finding.explanation.external && ` · ${t('external', 'bên ngoài')}`}</h4>
+      <p>{finding.explanation.explanation}</p>
+      <p>{t('Impact', 'Ảnh hưởng')}: {finding.explanation.impact}</p>
+      <ol>{finding.explanation.steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
+      <p className="report-note">{t('Advice from a language model. Verify before changing code.', 'Gợi ý của mô hình ngôn ngữ. Hãy kiểm chứng trước khi sửa mã.')}</p>
+    </section>}
+    {canExplain && <ProviderPicker action={finding.explanation ? t('Explain again', 'Giải thích lại') : t('Explain with AI', 'AI giải thích và cách sửa')} busyLabel={t('Writing… about a minute', 'Đang viết… khoảng một phút')}
+      sent={t('I am allowed to send the method, path, category and outcome of this check to this service outside this machine.', 'Tôi được phép gửi phương thức, đường dẫn, loại lỗi và kết quả của mục này tới dịch vụ bên ngoài máy này.')}
+      localNote={t('Runs on this machine; nothing leaves it.', 'Chạy trên máy này, không gửi gì ra ngoài.')} onRun={explain} />}
+    {problem && <RequestError error={problem.error} />}
     <h3>{t('Stored evidence', 'Bằng chứng đã lưu')}</h3>
     {!finding.evidence.length && <p className="report-note">{t('No evidence was stored for this finding.', 'Không có bằng chứng được lưu cho phát hiện này.')}</p>}
     {finding.evidence.map((item, index) => <section key={index} className="flow-request">

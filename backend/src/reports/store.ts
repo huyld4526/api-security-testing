@@ -100,6 +100,7 @@ type FindingRow = {
   id: string; fingerprint: string; method: string; endpoint: string; category: string; severity: string;
   rule_id: string | null;
   result: string; title: string; description: string; expected_result: string; actual_result: string;
+  explanation: { explanation: string; impact: string; steps: string[]; model: string; external: boolean } | null
   remediation: string | null; evidence: { actor: string; request: string; response: string }[]
 }
 
@@ -122,7 +123,9 @@ export async function runDetails(pool: Pool, id: string) {
     f.category,f.severity,f.result,f.title,f.description,f.expected_result,f.actual_result,f.remediation,
     coalesce((SELECT jsonb_agg(jsonb_build_object('actor',x.actor,'request',x.request_sanitized,
     'response',x.response_sanitized) ORDER BY x.actor,x.created_at,x.id) FROM finding_evidence x
-    WHERE x.finding_id=f.id),'[]'::jsonb) AS evidence
+    WHERE x.finding_id=f.id),'[]'::jsonb) AS evidence,
+    (SELECT jsonb_build_object('explanation',a.explanation,'impact',a.impact,'steps',a.steps,'model',a.model,'external',a.external)
+      FROM finding_explanations a WHERE a.finding_id=f.id) AS explanation
     FROM findings f JOIN test_cases c ON c.id=f.test_case_id JOIN endpoints e ON e.id=f.endpoint_id
     WHERE f.scan_run_id=$1 ORDER BY e.path_template,e.method,f.id`, [id])
   return { ...run, findings }

@@ -12,7 +12,7 @@ from mitmproxy import http
 from traffic_redaction import backend_version, redact_body, redact_headers, safe_url
 
 OUT = Path(os.getenv("TRAFFIC_OUT", "/traffic/traffic.jsonl"))
-API_FILTER = os.getenv("API_FILTER", r"/api/|/auth/|/graphql")
+API_FILTER = os.getenv("API_FILTER", r"/api/|/auth/|/graphql|/debug")
 RUN_ID = os.getenv("TRAFFIC_RUN_ID") or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
 
 

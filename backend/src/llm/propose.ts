@@ -6,7 +6,7 @@ import { LlmError, type LlmRequest } from './providers.ts'
 export type Candidate = { endpoint_id: string; operation: ApiOperation; categories: typeof categories[number][] }
 export type Proposal = { endpoint_id: string; category: string; severity: string; title: string; reason: string; expected: string }
 
-const meaning: Record<typeof categories[number], string> = {
+export const meaning: Record<typeof categories[number], string> = {
   API1_BOLA: 'a signed-in user reaches an object that belongs to someone else',
   API3_BOPLA: 'the response exposes, or the request changes, properties the user must not see or set',
   API5_BFLA: 'a normal user reaches a function reserved for another role',

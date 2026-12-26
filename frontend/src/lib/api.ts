@@ -47,6 +47,7 @@ export type Finding = {
   actual_result: string;
   remediation: string | null;
   evidence: { actor: string; request: string; response: string }[];
+  explanation: { explanation: string; impact: string; steps: string[]; model: string; external: boolean } | null;
 };
 
 export type Report = ReportSummary & { findings: Finding[] };
@@ -128,6 +129,13 @@ export type GeneratedPlan = {
   skipped: { method: string; path: string; category: string; reason: string }[];
 };
 
+export type TrafficReport = {
+  source: { id: string; file_name: string; created_at: string } | null;
+  operations: { method: string; path: string; calls: number; statuses: number[]; documented: boolean }[];
+  unused: { method: string; path: string }[];
+  documented: boolean;
+};
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly detail: string | null) {
     super(detail ?? `HTTP ${status}`);
@@ -175,6 +183,11 @@ export const requestProposals = (target_version_id: string, provider: string, la
 export const cancelProposals = (batchId: string) => send<{ ok: true }>(`/proposals/batches/${encodeURIComponent(batchId)}/cancel`, {});
 export const decideProposal = (id: string, status: 'ACCEPTED' | 'REJECTED') => send<Proposal>(`/proposals/${encodeURIComponent(id)}`, { status }, 'PATCH');
 export const fetchGeneratedPlan = (versionId: string, signal?: AbortSignal) => request<GeneratedPlan>(`/runs/generated/${encodeURIComponent(versionId)}`, { signal });
+export const explainFinding = (run: string, finding: string, provider: string, language: 'vi' | 'en', confirm_external: boolean) =>
+  send<Report>(`/scans/${encodeURIComponent(run)}/findings/${encodeURIComponent(finding)}/explain`, { provider, language, confirm_external });
+export const exportUrl = (run: string, format: 'html' | 'sarif', lang: 'vi' | 'en') => `${API_BASE}/scans/${encodeURIComponent(run)}/export?format=${format}&lang=${lang}`;
+export const fetchTraffic = (versionId: string, signal?: AbortSignal) => request<TrafficReport>(`/traffic/${encodeURIComponent(versionId)}`, { signal });
+export const importTraffic = (target_version_id: string, file_name: string, document: unknown) => send<TrafficReport>('/traffic', { target_version_id, file_name, document });
 export const fetchRuns = (signal: AbortSignal) => request<{ runner_online: boolean; runs: TestRun[] }>('/runs', { signal });
 export const requestRun = (scope_id: string, suite: string) => send<TestRun>('/runs', { scope_id, suite });
 export const cancelRun = (id: string) => send<TestRun>(`/runs/${encodeURIComponent(id)}/cancel`, {});

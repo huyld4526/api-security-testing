@@ -4,6 +4,7 @@ import { fetchSpec, fetchTargets, importSpec, type Spec } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
 import { useCan } from '../lib/session';
 import { Proposals } from './Proposals';
+import { Traffic } from './Traffic';
 import { EmptyState, formatDate, PageHeading, RequestError, ResourceView, useResource } from '../components/ReportUI';
 
 // The API accepts 512 KiB per request, including the wrapper around the file.
@@ -42,6 +43,7 @@ function VersionCatalog({ version }: { version: Version }) {
     <ResourceView state={state} reload={reload}>{spec => spec.source
       ? <><Operations spec={spec} version={version} /><Proposals key={spec.source.id} versionId={version.id} /></>
       : <section className="flow-card"><EmptyState>{t('No OpenAPI file has been imported for this version.', 'Phiên bản này chưa có tệp OpenAPI nào được nhập.')}</EmptyState></section>}</ResourceView>
+    <Traffic key={state.status === 'ready' ? state.data.source?.id ?? '' : ''} versionId={version.id} />
   </>;
 }
 

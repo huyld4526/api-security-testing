@@ -9,6 +9,7 @@ export const proposalRequestSchema = z.strictObject({
   // Required when the provider runs outside this machine.
   confirm_external: z.boolean().optional(),
 })
+export const explanationRequestSchema = proposalRequestSchema.omit({ target_version_id: true })
 export const proposalDecisionSchema = z.strictObject({ status: z.enum(['ACCEPTED', 'REJECTED']) })
 
 type Category = typeof categories[number]

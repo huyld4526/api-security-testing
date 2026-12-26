@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import type { Pool } from 'pg'
 import { currentUser, requireRole } from '../auth/session.ts'
+import { toHtml, toSarif } from './export.ts'
 import { reportSchema, scanId } from './schema.ts'
 import { importReport, listRuns, listTargets, runDetails } from './store.ts'
 
@@ -13,6 +14,17 @@ export function reportRoutes(pool: Pool) {
     if (!id.success) return res.status(400).json({ error: 'Invalid run ID.' })
     const item = await runDetails(pool,id.data)
     return item ? res.json(item) : res.status(404).json({ error: 'Run not found.' })
+  })
+  router.get('/scans/:id/export', async (req, res) => {
+    const id = scanId.safeParse(req.params.id)
+    const { format, lang } = req.query
+    if (!id.success || (format !== 'html' && format !== 'sarif')) return res.status(400).json({ error: 'Choose format=html or format=sarif.' })
+    const report = await runDetails(pool,id.data)
+    if (!report) return res.status(404).json({ error: 'Run not found.' })
+    // Downloaded, never rendered on the Portal's own origin.
+    res.attachment(`n52-${id.data.slice(0,8)}.${format === 'html' ? 'html' : 'sarif'}`).set('X-Content-Type-Options','nosniff')
+      .set('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'")
+    return format === 'html' ? res.type('html').send(toHtml(report, lang === 'en' ? 'en' : 'vi')) : res.type('application/sarif+json').send(JSON.stringify(toSarif(report)))
   })
   router.post('/reports', requireRole('ANALYST'), async (req, res) => {
     const report = reportSchema.safeParse(req.body)

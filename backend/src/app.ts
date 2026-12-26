@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 import { listAudit } from './audit.ts'
 import { authRoutes } from './auth/routes.ts'
 import { authenticate, requireRole } from './auth/session.ts'
+import { explanationRoutes } from './explain/routes.ts'
 import { kiwiRoutes } from './kiwi/routes.ts'
 import { configuredProviders, type Provider } from './llm/providers.ts'
 import { proposalRoutes } from './proposals/routes.ts'
@@ -10,6 +11,7 @@ import { reportRoutes } from './reports/routes.ts'
 import { runRoutes } from './runs/routes.ts'
 import { scopeRoutes } from './scopes/routes.ts'
 import { specRoutes } from './specs/routes.ts'
+import { trafficRoutes } from './traffic/routes.ts'
 import { userRoutes } from './users/routes.ts'
 
 const onError: ErrorRequestHandler = (error, _req, res, _next) => {
@@ -43,7 +45,7 @@ export function createApp(pool: Pool, providers: Provider[] = configuredProvider
   app.use('/api', express.json({ limit: '512kb' }))
   app.get('/api/health', async (_req, res) => {
     try {
-      await pool.query('SELECT s.suite,c.rule_id FROM scan_runs s,test_cases c,kiwi_execution_snapshots,sessions,test_proposals LIMIT 0')
+      await pool.query('SELECT s.suite,c.rule_id FROM scan_runs s,test_cases c,kiwi_execution_snapshots,sessions,test_proposals,finding_explanations,traffic_operations LIMIT 0')
       res.json({ ok: true })
     } catch {
       res.status(503).json({ error: 'PostgreSQL or the required migrations are unavailable.' })
@@ -57,7 +59,9 @@ export function createApp(pool: Pool, providers: Provider[] = configuredProvider
   app.use('/api/proposals', proposalRoutes(pool, providers))
   app.use('/api/users', requireRole('ADMIN'), userRoutes(pool))
   app.get('/api/audit', requireRole('ADMIN'), async (_req, res) => { res.json(await listAudit(pool)) })
+  app.use('/api/traffic', trafficRoutes(pool))
   app.use('/api', reportRoutes(pool))
+  app.use('/api', explanationRoutes(pool, providers))
   app.use('/api/kiwi', kiwiRoutes(pool))
   app.use('/api', (_req, res) => { res.status(404).json({ error: 'API route not found.' }) })
   app.use(onError)
