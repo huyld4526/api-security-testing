@@ -3,6 +3,7 @@ import { Sparkles } from 'lucide-react';
 import { explainFinding, exportUrl, fetchReport, type Finding, type Report, type Result } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
 import { noteText } from '../../../shared/apiAccess.ts';
+import { zapLabel } from '../../../shared/zap.ts';
 import { bySeverity, headline, plain } from '../lib/plain';
 import { reportDate, useResource, type ReportHistory } from '../lib/resource';
 import { go, link } from '../lib/route';
@@ -66,6 +67,7 @@ function FindingList({ report }: { report: Report }) {
     return () => window.removeEventListener('pointerdown', closeOutside);
   }, []);
   const count = (result: Result) => report.findings.filter(finding => finding.result === result).length;
+  const zap = report.findings.some(item => zapLabel(item.rule_id, t));
   const tabs = ([
     { id: 'FAIL', label: t('To fix', 'Cần sửa'), count: count('FAIL') }, { id: 'PASS', label: t('Passed', 'Đạt'), count: count('PASS') },
     { id: 'ERROR', label: t('Unclear', 'Chưa rõ'), count: count('ERROR') }, { id: 'SKIPPED', label: t('Not checked', 'Chưa kiểm tra'), count: count('SKIPPED') },
@@ -78,8 +80,10 @@ function FindingList({ report }: { report: Report }) {
 
   return <section className="n52-stack">
     <div className="n52-card n52-head">
-      <div><h2 className="n52-title">{report.target_name} {report.version_label}{report.source === 'seed' && <> <Badge>{t('Sample data', 'Dữ liệu mẫu')}</Badge></>}</h2>
-        <p className="n52-note">{reportDate(report, lang)} · {t(`${report.passed} of ${report.total} checks passed`, `đạt ${report.passed}/${report.total} nội dung`)}</p></div>
+      <div><h2 className="n52-title">{report.target_name} {report.version_label}{report.source === 'seed' && <> <Badge>{t('Sample data', 'Dữ liệu mẫu')}</Badge></>}{zap && <> <Badge>ZAP</Badge></>}</h2>
+        <p className="n52-note">{reportDate(report, lang)} · {zap
+          ? t(`${report.total} items · ${report.failed} to fix · ${count('ERROR')} unclear`, `${report.total} mục · ${report.failed} cần sửa · ${count('ERROR')} chưa rõ`)
+          : t(`${report.passed} of ${report.total} checks passed`, `đạt ${report.passed}/${report.total} nội dung`)}</p></div>
       <details ref={menu} className="n52-dropdown"><summary className="n52-btn">{t('Download', 'Tải về')} ▾</summary>
         <div className="n52-menu-list">
           <a href={exportUrl(report.id, 'html', lang)} download>{t('Report to read or print', 'Báo cáo để đọc hoặc in')}<small>HTML</small></a>
@@ -97,7 +101,7 @@ function FindingList({ report }: { report: Report }) {
           <td><strong>{headline(finding, t)}</strong><small><code>{finding.method} {finding.endpoint}</code></small>
             {finding.explanation && <Badge tone="n52-low"><Sparkles size={13} aria-hidden />{t('Explained', 'Đã giải thích')}</Badge>}</td>
           <td data-label={t('Result', 'Kết quả')}><ResultBadge result={finding.result} /></td>
-          <td data-label={t('Severity', 'Mức độ')}>{finding.result === 'FAIL' ? <SeverityBadge severity={finding.severity} /> : '–'}</td>
+          <td data-label={t('Severity', 'Mức độ')}>{finding.result === 'FAIL' || zapLabel(finding.rule_id, t) ? <SeverityBadge severity={finding.severity} /> : '–'}</td>
           <td><a className="n52-link" href={link('results', report.id, finding.id)}>{t('Details', 'Chi tiết')} →</a></td>
         </tr>)}
       </Table>}
@@ -110,7 +114,9 @@ function FindingPanel({ finding, report, onChange }: { finding: Finding; report:
   const canExplain = useCan('ANALYST') && isProblem;
   const [problem, setProblem] = useState<{ error: unknown } | null>(null);
   const words = plain(finding, t);
-  const note = noteText(finding.description, t);
+  const note = finding.result === 'ERROR' && zapLabel(finding.rule_id, t)
+    ? t('Imported ZAP alert. Review the original evidence before treating it as a confirmed issue.', 'Cảnh báo nhập từ ZAP. Cần đối chiếu bằng chứng gốc trước khi kết luận có lỗi.')
+    : noteText(finding.description, t);
   const ai = finding.explanation;
 
   async function explain(provider: string, confirmed: boolean) {

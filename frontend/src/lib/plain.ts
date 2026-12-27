@@ -1,3 +1,4 @@
+import { zapLabel } from '../../../shared/zap.ts';
 import type { CheckStatus, Finding, Result } from './api';
 import type { LanguageContextValue } from './i18n';
 
@@ -95,7 +96,9 @@ export function plain({ category, method }: { category: Category; method: string
   }
 }
 
-export function headline(item: { category: Category; method: string; result: Result }, t: T) {
+export function headline(item: { category: Category; method: string; result: Result; rule_id?: string | null }, t: T) {
+  const alert = zapLabel(item.rule_id, t);
+  if (alert) return alert;
   const words = plain(item, t);
   return { FAIL: words.bad, PASS: words.good,
     ERROR: `${words.topic}: ${t('no clear answer yet', 'chưa kết luận được')}`,
