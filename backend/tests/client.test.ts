@@ -12,10 +12,12 @@ import { gzipSync } from 'node:zlib'
 import pg from 'pg'
 import type { Role } from '../../shared/access.ts'
 import { evaluate, valueAt } from '../../shared/client/checks.ts'
+import { alreadyThere, backupSchema, isBackup, itemsOf, makeBackup } from '../../shared/client/backup.ts'
 import { codeFor, fromOperations, languages, readCurl, readPostmanCollection, readPostmanEnvironment, withIds, writePostmanCollection } from '../../shared/client/convert.ts'
 import { blankRequest, blankShared, newCollectionSchema, requestSchema, withoutSecrets, type ApiRequest, type ApiResponse, type Check, type NewCollection } from '../../shared/client/model.ts'
 import { newSession, readRows, toJUnit, type ScriptInput } from '../../shared/client/run.ts'
 import { buildWire } from '../../shared/client/wire.ts'
+import { follow, readDrafts, writeDrafts, type Tab } from '../../frontend/src/pages/client/drafts.ts'
 import { createApp } from '../src/app.ts'
 import { cookiesFor, exchange, storeCookies } from '../src/client/exchange.ts'
 import { runScript } from '../src/client/scripts.ts'
@@ -272,6 +274,56 @@ test('collections are shared, ordered and protected against overwriting each oth
   assert.equal((await analyst('GET', `/collections/${id}`)).body.items.length, 0)
   assert.equal((await analyst('DELETE', `/collections/${id}`, {})).status, 200)
   assert.equal((await analyst('GET', `/collections/${id}`)).status, 404)
+})
+
+test('a backup puts collections back as they were, without secret values', options, async () => {
+  const analyst = await account('ANALYST')
+  const token = `{{token}}`
+  const leaf = (name: string) => ({ kind: 'request' as const, name, definition: request({ url: `{{base}}/${name}`, headers: [pair('X-Trace', token)] }) })
+  const original = (await analyst('POST', '/collections', { name: 'Backed up', variables: [{ name: 'key', value: 'kept-out-1', secret: true }, { name: 'base', value: 'http://x', secret: false }],
+    items: [{ kind: 'folder', name: 'Outer', definition: blankShared(), items: [{ kind: 'folder', name: 'Inner', definition: blankShared(), items: [leaf('deep')] }, leaf('second')] }, leaf('first')] })).body
+  const environment = (await analyst('POST', '/environments', { name: 'Staging', variables: [{ name: 'token', value: '', secret: true }], secrets: { token: 'kept-out-2' } })).body
+
+  const file = JSON.stringify(makeBackup([original], [environment]))
+  assert.doesNotMatch(file, /kept-out/)
+  const backup = backupSchema.parse(JSON.parse(file))
+  assert.ok(isBackup(JSON.parse(file)) && !isBackup(postman))
+  assert.equal(backupSchema.safeParse({ ...backup, collections: [{ name: 'x', items: [{ kind: 'request' }] }] }).success, false)
+
+  await analyst('DELETE', `/collections/${original.id}`, {})
+  const restored = (await analyst('POST', '/collections', backup.collections[0])).body
+  assert.deepEqual(itemsOf(restored, null), itemsOf(original, null), 'same folders, requests and order')
+  assert.ok(alreadyThere(backup.collections[0], restored), 'an unchanged collection is not restored twice')
+  assert.ok(!alreadyThere(backup.collections[0], { ...restored, items: restored.items.slice(1) }))
+  await analyst('DELETE', `/collections/${restored.id}`, {})
+  await analyst('DELETE', `/environments/${environment.id}`, {})
+})
+
+test('saved requests are found with their folders, and a newer version says who saved it', options, async () => {
+  const [viewer, analyst] = [await account('VIEWER'), await account('ANALYST')]
+  const added = (await analyst('POST', '/collections', { name: 'Shop', items: [{ kind: 'folder', name: 'Orders', definition: blankShared(), items: [
+    { kind: 'folder', name: 'Paid', definition: blankShared(), items: [{ kind: 'request', name: 'List paid', definition: request({ url: '{{base}}/paid' }) }] }] }] })).body
+  const found = (await viewer('GET', '/requests')).body.find((entry: any) => entry.collection_id === added.id)
+  assert.deepEqual([found.name, found.method, found.url, found.path], ['List paid', 'GET', '{{base}}/paid', 'Shop / Orders / Paid'])
+
+  assert.equal(added.items.find((item: any) => item.id === found.id).changed_by, null)
+  await analyst('PUT', `/items/${found.id}`, { name: 'List paid', definition: request({ url: '{{base}}/paid?new' }), revision: 1 })
+  const newer = (await viewer('GET', `/collections/${added.id}`)).body.items.find((item: any) => item.id === found.id)
+  assert.deepEqual([newer.changed_by, newer.revision, Number.isNaN(Date.parse(newer.changed_at))], ['ANALYST', 2, false])
+  await analyst('DELETE', `/collections/${added.id}`, {})
+})
+
+test('drafts from another window are taken over without undoing typed credentials', () => {
+  const tab = (key: string, url: string, token = ''): Tab => ({ key, name: '', draft: request({ url, auth: { type: 'bearer', token } }), item: null, collection: null, revision: 0, saved: null })
+  const mine = [tab('a', 'one', 'typed-secret'), tab('b', 'two')]
+  const written = readDrafts(writeDrafts(mine, []))!.tabs
+  assert.doesNotMatch(writeDrafts(mine, mine), /typed-secret/)
+  assert.equal(follow(mine, written), mine, 'nothing differs, so nothing changes')
+  const next = follow(mine, [written[0], { ...written[1], draft: { ...written[1].draft, url: 'edited' } }, tab('c', 'new')])
+  assert.equal(next[0], mine[0])
+  assert.deepEqual(next.map(entry => entry.draft.url), ['one', 'edited', 'new'])
+  assert.deepEqual(follow(mine, [written[1]]).map(entry => entry.key), ['b'])
+  assert.equal(readDrafts('not json'), null)
 })
 
 test('secrets are used for their owner only and never come back', options, async () => {

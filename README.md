@@ -57,10 +57,14 @@ Mở **Gửi request**, dán địa chỉ rồi bấm **Gửi** (hoặc Ctrl+Ent
 | Nhiều môi trường | **Biến**: tạo môi trường, dùng `{{baseUrl}}` trong request. Tích **Bí mật** cho mật khẩu, token |
 | Kiểm tra phản hồi | Tab **Kiểm tra**, không cần code; hoặc bấm **Chọn giá trị** ngay trên phản hồi. Script `pm.*` của Postman cũng chạy được |
 | Nối nhiều request | **Lưu thành biến** một giá trị của phản hồi, rồi dùng `{{tên}}` ở request sau |
+| Tìm request | **Ctrl+K** (Mac: ⌘K): gõ tên, địa chỉ, phương thức hoặc thư mục, không cần dấu; ↑ ↓ rồi Enter. Tìm trong mọi bộ sưu tập và các tab chưa lưu |
+| Sao lưu, phục hồi | **Bộ sưu tập → Sao lưu tất cả** tải một tệp gồm mọi bộ sưu tập và môi trường. **Nhập** tệp đó để lấy lại mục đã mất; mục còn nguyên được bỏ qua, mục trùng tên được thêm thành bản "(khôi phục)" |
 | Chạy cả bộ | Menu ⋮ → **Chạy tất cả request**: số lần, tệp dữ liệu CSV/JSON, báo cáo JUnit và JSON |
 | Kiểm thử bảo mật | Menu ⋮ → **Kiểm thử bảo mật**: đưa danh sách thao tác sang phần kiểm tra phân quyền A/B |
 
-- Bộ sưu tập và môi trường dùng chung trong nhóm. Hai người cùng sửa một request thì người lưu sau được hỏi, không ghi đè im lặng.
+- Bộ sưu tập và môi trường dùng chung trong nhóm. Khi người khác lưu bản mới, Portal báo ai lưu, lúc nào và khác ở mục nào; bạn chọn giữ cả hai, ghi đè hoặc dùng bản của họ. Request bạn chưa sửa tự cập nhật.
+- Nháp nằm trong trình duyệt: còn sau khi tải lại, giống nhau giữa các cửa sổ, và tab đã đóng lấy lại được ở **Khôi phục nháp** (10 tab gần nhất). Xóa dữ liệu trình duyệt thì mất nháp.
+- Tệp sao lưu **không chứa giá trị bí mật**, lịch sử gửi hay nháp chưa lưu. Đây không phải sao lưu database; xóa bộ sưu tập chưa từng sao lưu là mất hẳn.
 - Giá trị bí mật được mã hóa bằng `N52_SECRET_KEY` và chỉ dùng cho người đã nhập. Mật khẩu hoặc token gõ thẳng vào phần xác thực và header dùng được ngay nhưng không được lưu. **Nội dung gửi (body) được lưu nguyên văn**, vì vậy hãy dùng biến bí mật ở đó.
 - Request đi qua máy chủ của Portal nên không vướng CORS. Quy tắc địa chỉ giống phần kiểm thử: máy này và mạng nội bộ dùng ngay, Internet cần `N52_ALLOWED_HOSTS`. Request gửi tay không cần phê duyệt; nhật ký ghi ai đã gọi máy chủ nào mỗi ngày.
 - Khác Postman: chưa có mock server, lịch chạy tự động, WebSocket, gRPC, chứng chỉ phía client, thư viện `lodash`/`CryptoJS` trong script.
@@ -257,6 +261,11 @@ Mô hình chỉ chọn **endpoint và loại lỗi**. Request được dựng t�
 ## Nhập và re-test
 
 Có thể nhập kết quả từ công cụ khác. Trong **Công cụ chuyên gia → Nhập kết quả**, chọn ứng dụng và phiên bản rồi nhập JSON theo [file minh họa](backend/examples/report.json). Đây là ví dụ hợp đồng, không phải kết quả kiểm thử thật. Các run seed được đánh dấu riêng và không đại diện cho một lần chạy thật.
+
+**Báo cáo ZAP:** chọn **ZAP JSON** và phiên bản đích. Nếu chưa có danh mục, nhập OpenAPI 3 hoặc Postman Collection trước. Chọn [Traditional JSON Report](https://www.zaproxy.org/docs/desktop/addons/report-generation/report-traditional-json/) có sẵn (tối đa 8 MiB). Trình duyệt chỉ nhận cảnh báo có cùng giao thức, máy chủ, cổng và khớp đường dẫn mẫu trong danh mục. Tệp gốc, query, giá trị tham số và bằng chứng thô không được tải lên.
+
+- Hỗ trợ một phần [danh mục cảnh báo ZAP](https://www.zaproxy.org/docs/alerts/), gồm cookie, header, CORS, TLS và một số lỗi đầu vào. Màn hình đếm riêng các mục không hỗ trợ, không khớp, thông tin và báo nhầm. Cùng mã cảnh báo, phương thức và đường dẫn mẫu được gộp lại, chọn rủi ro cao nhất và độ tin cậy thấp nhất.
+- Xem bằng chứng trong báo cáo gốc. Chọn **Đã xác minh lỗi** (`FAIL`), **Không nhập** hoặc giữ **Chưa rõ** (`ERROR`). Chỉ mã luật `zap-…`, phương thức, đường dẫn mẫu, loại, mức độ và kết luận được lưu cho mỗi mục. Mỗi lần lưu tạo báo cáo mới, dùng thời điểm nhập. So sánh hai báo cáo trong Portal; cảnh báo bị thiếu không phải bằng chứng đã sửa. Không có bước gọi ZAP hay quét API khi nhập.
 
 - `GET /api/targets`, `GET /api/scans` và `GET /api/scans/:id`: đọc dữ liệu từ PostgreSQL.
 - `POST /api/reports`: nhận JSON `{ target_version_id, checks }`. Mỗi check gồm `rule_id` ổn định, HTTP `method`, `endpoint` chuẩn hóa (chỉ path template, không query/fragment), `category`, `severity`, `result` và `status_code` tùy chọn. Tối đa 1.000 check. Không gửi request/response gốc, token, cookie, credentials hay dữ liệu người dùng.

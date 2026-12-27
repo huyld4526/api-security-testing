@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
 import { Copy, Trash2 } from 'lucide-react';
+import { alreadyThere, backupSchema, isBackup, type Backup } from '../../../../shared/client/backup.ts';
 import { codeFor, ConvertError, fromOperations, isPostmanCollection, isPostmanEnvironment, languages, readCurl, readPostmanCollection, readPostmanEnvironment, writePostmanCollection, writePostmanEnvironment } from '../../../../shared/client/convert.ts';
 import type { ApiRequest, Collection, Environment, Item, RequestAuth, Shared, Variable } from '../../../../shared/client/model.ts';
 import { readRows, requestsIn, runAll, toJUnit, type Result, type Session, type Tools } from '../../../../shared/client/run.ts';
 import { readOpenApi, SpecError } from '../../../../shared/readOpenApi.ts';
 import { fetchTargets, importSpec, type Target } from '../../lib/api';
-import { addCollection, changeCollection, changeItem, removeEnvironment, saveEnvironment } from '../../lib/client';
+import { addCollection, changeCollection, changeItem, fetchCollection, fetchCollections, fetchEnvironments, removeEnvironment, saveEnvironment } from '../../lib/client';
 import { useLanguage } from '../../lib/i18n';
 import { serverText } from '../../lib/messages';
 import { useResource } from '../../lib/resource';
@@ -65,7 +66,7 @@ function EnvironmentForm({ environment, onSaved, onRemoved }: { environment?: En
 
 // ---- Import
 
-export function ImportDialog({ onRequest, onCollection, onEnvironment, onClose }: { onRequest: (request: ApiRequest) => void; onCollection: (id: string) => Promise<void>; onEnvironment: (id: string) => Promise<void>; onClose: () => void }) {
+export function ImportDialog({ onRequest, onCollection, onEnvironment, onRestored, onClose }: { onRequest: (request: ApiRequest) => void; onCollection: (id: string) => Promise<void>; onEnvironment: (id: string) => Promise<void>; onRestored: () => Promise<void>; onClose: () => void }) {
   const { lang, t } = useLanguage();
   const [text, setText] = useState('');
   const [state, setState] = useState<{ busy?: boolean; done?: string; error?: unknown; wrong?: string }>({});
@@ -76,6 +77,12 @@ export function ImportDialog({ onRequest, onCollection, onEnvironment, onClose }
       let document: unknown;
       try { document = /\.ya?ml$/i.test(name) || /^\s*openapi:/m.test(content.slice(0, 500)) ? (await import('yaml')).parse(content) : JSON.parse(content.replace(/^\ufeff/, '')); }
       catch { setState({ wrong: t('This is neither a cURL command nor a readable JSON or YAML file.', 'Đây không phải lệnh cURL, cũng không phải tệp JSON hay YAML đọc được.') }); return; }
+      if (isBackup(document)) {
+        const backup = backupSchema.safeParse(document);
+        if (!backup.success) { setState({ wrong: t('This backup file is damaged or was changed by hand. Nothing was restored.', 'Tệp sao lưu bị hỏng hoặc đã bị sửa tay. Chưa khôi phục gì.') }); return; }
+        await restore(backup.data);
+        return;
+      }
       if (isPostmanEnvironment(document)) {
         const read = readPostmanEnvironment(document);
         await onEnvironment((await saveEnvironment(null, read)).id);
@@ -101,8 +108,34 @@ export function ImportDialog({ onRequest, onCollection, onEnvironment, onClose }
       setState(error instanceof ConvertError || error instanceof SpecError ? { wrong: serverText(error.message, lang) } : { error });
     }
   }
+  // Restoring only adds. What has the same name as something present is marked.
+  async function restore(backup: Backup) {
+    const free = (name: string, taken: Set<string>) => taken.has(name) ? `${name.slice(0, 180)} (${t('restored', 'khôi phục')})` : name;
+    let collections = 0;
+    let environments = 0;
+    let present = 0;
+    try {
+      const existing = await fetchCollections();
+      const names = new Set(existing.map(entry => entry.name));
+      collection: for (const saved of backup.collections) {
+        for (const entry of existing) if (entry.name === saved.name && alreadyThere(saved, await fetchCollection(entry.id))) { present++; continue collection; }
+        await addCollection({ ...saved, name: free(saved.name, names) });
+        collections++;
+      }
+      const current = await fetchEnvironments();
+      const known = new Set(current.map(entry => entry.name));
+      for (const saved of backup.environments) {
+        if (current.some(entry => entry.name === saved.name && entry.variables.map(item => `${item.name}=${item.secret ? '' : item.value}`).join() === saved.variables.map(item => `${item.name}=${item.value}`).join())) { present++; continue; }
+        await saveEnvironment(null, { name: free(saved.name, known), variables: saved.variables, secrets: {} });
+        environments++;
+      }
+    } finally {
+      if (collections || environments) await onRestored();
+    }
+    setState({ done: t(`Restored ${collections} collection(s) and ${environments} environment(s); ${present} unchanged one(s) were left as they are.${collections + environments ? ' Enter their secret values again.' : ''}`, `Đã khôi phục ${collections} bộ sưu tập và ${environments} môi trường; bỏ qua ${present} mục vẫn còn nguyên.${collections + environments ? ' Hãy nhập lại giá trị bí mật cho mục vừa khôi phục.' : ''}`) });
+  }
   return <Modal title={t('Import', 'Nhập')} onClose={onClose}>
-    <p>{t('Postman collections and environments, OpenAPI 3 (JSON, YAML) or a cURL command.', 'Postman Collection và Environment, OpenAPI 3 (JSON, YAML) hoặc một lệnh cURL.')}</p>
+    <p>{t('An N5.2 backup, Postman collections and environments, OpenAPI 3 (JSON, YAML) or a cURL command.', 'Tệp sao lưu N5.2, Postman Collection và Environment, OpenAPI 3 (JSON, YAML) hoặc một lệnh cURL.')}</p>
     <Field label={t('Choose a file', 'Chọn tệp')}><input type="file" accept=".json,.yaml,.yml" disabled={state.busy} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void file.text().then(content => read(content, file.name)); }} /></Field>
     <Field label={t('Or paste here', 'Hoặc dán vào đây')}><textarea rows={5} value={text} spellCheck={false} placeholder={"curl 'https://…'"} onChange={event => setText(event.target.value)} /></Field>
     {state.wrong && <p role="alert" className="n52-notice n52-notice-error">{state.wrong}</p>}

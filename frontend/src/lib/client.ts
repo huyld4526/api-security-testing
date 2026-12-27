@@ -7,6 +7,8 @@ import { request, send } from './api';
 const path = (...parts: string[]) => `/client/${parts.map(encodeURIComponent).join('/')}`;
 export type CollectionInfo = { id: string; name: string; revision: number; requests: number };
 export const fetchCollections = (signal?: AbortSignal) => request<CollectionInfo[]>(path('collections'), { signal });
+export type RequestInfo = { id: string; collection_id: string; name: string; method: string; url: string; path: string };
+export const fetchRequests = (signal?: AbortSignal) => request<RequestInfo[]>(path('requests'), { signal });
 export const fetchCollection = (id: string, signal?: AbortSignal) => request<Collection>(path('collections', id), { signal });
 export const addCollection = (collection: NewCollection) => send<Collection>(path('collections'), collection);
 export const changeCollection = (id: string, change: { name: string; definition: Shared; variables: Variable[]; revision: number }) => send<Collection>(path('collections', id), change, 'PUT');

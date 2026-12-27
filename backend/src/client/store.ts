@@ -14,8 +14,22 @@ export async function listCollections(pool: Pool) {
 export async function readCollection(pool: Pool, id: string): Promise<Collection | null> {
   const [collection] = (await pool.query<Omit<Collection, 'items'>>('SELECT id,name,revision,definition,variables FROM client_collections WHERE id=$1', [id])).rows
   if (!collection) return null
-  const { rows: items } = await pool.query<Item>('SELECT id,collection_id,parent_id,kind,name,revision,definition FROM client_items WHERE collection_id=$1 ORDER BY position,id', [id])
+  const { rows: items } = await pool.query<Item>(`SELECT i.id,i.collection_id,i.parent_id,i.kind,i.name,i.revision,i.definition,u.display_name AS changed_by,i.updated_at AS changed_at
+    FROM client_items i LEFT JOIN users u ON u.id=i.updated_by WHERE i.collection_id=$1 ORDER BY i.position,i.id`, [id])
   return { ...collection, items }
+}
+
+// Every saved request with the folders that lead to it, for finding one without opening any.
+export async function listRequests(pool: Pool) {
+  const { rows } = await pool.query<{ id: string; collection_id: string; parent_id: string | null; kind: string; name: string; collection: string; method: string; url: string }>(
+    `SELECT i.id,i.collection_id,i.parent_id,i.kind,i.name,c.name AS collection,i.definition->>'method' AS method,i.definition->>'url' AS url
+     FROM client_items i JOIN client_collections c ON c.id=i.collection_id ORDER BY lower(c.name),i.position,i.id`)
+  const byId = new Map(rows.map(row => [row.id, row]))
+  return rows.filter(row => row.kind === 'request').map(({ id, collection_id, parent_id, name, collection, method, url }) => {
+    const folders: string[] = []
+    for (let parent = byId.get(parent_id ?? ''); parent; parent = byId.get(parent.parent_id ?? '')) folders.unshift(parent.name)
+    return { id, collection_id, name, method, url, path: [collection, ...folders].join(' / ') }
+  })
 }
 
 async function insertItems(db: PoolClient, collection: string, parent: string | null, items: NewItem[], from = 0) {
@@ -60,14 +74,14 @@ export async function addItem(pool: Pool, collection: string, parent: string | n
     return (await insertItems(db, collection, parent, [item], last))[0].id
   })
 }
-export async function changeItem(pool: Pool, id: string, change: z.infer<typeof itemChangeSchema>): Promise<Item | 'missing' | 'conflict' | 'invalid'> {
+export async function changeItem(pool: Pool, actor: string, id: string, change: z.infer<typeof itemChangeSchema>): Promise<Item | 'missing' | 'conflict' | 'invalid'> {
   const [item] = (await pool.query<{ kind: string }>('SELECT kind FROM client_items WHERE id=$1', [id])).rows
   if (!item) return 'missing'
   const parsed = item.kind === 'request' ? requestSchema.safeParse(change.definition) : sharedSchema.safeParse(change.definition)
   if (!parsed.success) return 'invalid'
   const definition = item.kind === 'request' ? withoutSecrets(parsed.data as ApiRequest).request : cleanShared(parsed.data as Shared)
-  const [saved] = (await pool.query<Item>(`UPDATE client_items SET name=$2,definition=$3,revision=revision+1 WHERE id=$1 AND revision=$4
-    RETURNING id,collection_id,parent_id,kind,name,revision,definition`, [id, change.name, definition, change.revision])).rows
+  const [saved] = (await pool.query<Item>(`UPDATE client_items SET name=$2,definition=$3,revision=revision+1,updated_by=$5,updated_at=now() WHERE id=$1 AND revision=$4
+    RETURNING id,collection_id,parent_id,kind,name,revision,definition`, [id, change.name, definition, change.revision, actor])).rows
   return saved ?? 'conflict'
 }
 // Puts an item into a folder, in front of another one or at the end.

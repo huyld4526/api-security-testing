@@ -8,7 +8,7 @@ import { currentUser, requireRole } from '../auth/session.ts'
 import { AddressError, resolveTarget } from '../targets/address.ts'
 import { exchange, problemOf, type Resolve } from './exchange.ts'
 import { OAuthTokens } from './oauth.ts'
-import { addCollection, addItem, changeCollection, changeItem, clearHistory, listCollections, listEnvironments, listHistory, moveItem, noteServer, readCollection, remember, removeCollection, removeEnvironment, removeItem, saveEnvironment, secretsOf } from './store.ts'
+import { addCollection, addItem, changeCollection, changeItem, clearHistory, listCollections, listEnvironments, listHistory, listRequests, moveItem, noteServer, readCollection, remember, removeCollection, removeEnvironment, removeItem, saveEnvironment, secretsOf } from './store.ts'
 
 const oauthSchema = z.strictObject({ auth: authSchema, variables: z.record(z.string().max(200), z.string().max(200_000)), environment_id: z.guid().nullable() })
 // The same rule as for tests: this machine, private networks, and what the operator lists.
@@ -24,6 +24,7 @@ export function clientRoutes(pool: Pool) {
   const conflict = (res: Response) => res.status(409).json({ error: 'Someone else changed this in the meantime. Reload it before saving.' })
 
   router.get('/collections', async (_req, res) => { res.json(await listCollections(pool)) })
+  router.get('/requests', async (_req, res) => { res.json(await listRequests(pool)) })
   router.get('/collections/:id', async (req, res) => {
     const found = id(req.params.id)
     const collection = found && await readCollection(pool, found)
@@ -56,7 +57,7 @@ export function clientRoutes(pool: Pool) {
     const found = id(req.params.id)
     const input = itemChangeSchema.safeParse(req.body)
     if (!found || !input.success) return invalid(res, input.error)
-    const saved = await changeItem(pool, found, input.data)
+    const saved = await changeItem(pool, currentUser(res).id, found, input.data)
     return saved === 'missing' ? missing(res) : saved === 'conflict' ? conflict(res) : saved === 'invalid' ? invalid(res) : res.json(saved)
   })
   router.post('/items/:id/move', analyst, async (req, res) => {

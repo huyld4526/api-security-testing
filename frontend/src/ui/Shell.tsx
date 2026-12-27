@@ -43,12 +43,11 @@ export function Header({ home, items, current, account, mobileActions, landing }
   const language = <button type="button" className="_6WDmGW_header_cta n52-lang" onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}
     aria-label={lang === 'vi' ? 'Switch to English' : 'Chuyển sang tiếng Việt'}>{lang === 'vi' ? 'EN' : 'VI'}</button>;
 
-  return <header className={`_6WDmGW_header_container _6WDmGW_no_announcement${landing ? ' n52-landing-header' : ''}`}>
+  return <header className={`_6WDmGW_header_container _6WDmGW_no_announcement${landing ? ' n52-landing-header' : ' n52-portal-header'}`}>
     <div className="_6WDmGW_sticky_container _6WDmGW_no_announcement">
       <nav className="_6WDmGW_header" aria-label={t('Main', 'Chính')}>
         <a href={home} aria-label={t('N5.2 Security, home', 'N5.2 Security, trang chủ')}><Logo /></a>
-        <div className="_6WDmGW_header_cta_end">
-          <div className="_6WDmGW_header_actions">
+        <div className="_6WDmGW_header_actions">
             {items.map(item => item.children ? <details key={item.id} name="landing-navigation" className="_6WDmGW_header_cta n52-nav-group"
               onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
               <summary>{item.label}</summary>
@@ -57,8 +56,9 @@ export function Header({ home, items, current, account, mobileActions, landing }
                 onClick={event => { child.onClick?.(event); event.currentTarget.closest('details')!.open = false; }}>{child.label}</a>)}</div>
             </details> : <a key={item.id} className={`_6WDmGW_header_cta ${current === item.id ? '_6WDmGW_active' : ''}`}
               aria-current={current === item.id ? 'page' : undefined} href={item.href} onClick={item.onClick}>{item.label}</a>)}
-            {language}
-          </div>
+        </div>
+        <div className="_6WDmGW_header_cta_end">
+          <div className="_6WDmGW_header_actions">{language}</div>
           {account}
         </div>
       </nav>

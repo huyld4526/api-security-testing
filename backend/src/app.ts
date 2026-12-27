@@ -54,7 +54,7 @@ export function createApp(pool: Pool, providers: Provider[] = configuredProvider
   app.use('/api', express.json({ limit: '512kb' }))
   app.get('/api/health', async (_req, res) => {
     try {
-      await pool.query('SELECT s.suite,c.rule_id FROM scan_runs s,test_cases c,kiwi_execution_snapshots,sessions,test_proposals,finding_explanations,traffic_operations,access_profiles,access_accounts,client_items,client_secrets,client_history LIMIT 0')
+      await pool.query('SELECT s.suite,c.rule_id,client_items.updated_at FROM scan_runs s,test_cases c,kiwi_execution_snapshots,sessions,test_proposals,finding_explanations,traffic_operations,access_profiles,access_accounts,client_items,client_secrets,client_history LIMIT 0')
       res.json({ ok: true })
     } catch {
       res.status(503).json({ error: 'PostgreSQL or the required migrations are unavailable.' })

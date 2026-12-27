@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
-import { Send, Square } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ChevronRight, Code2, FileText, Layers, ListChecks, Lock, Send, Square, StickyNote } from 'lucide-react';
 import { splitUrl } from '../../../../shared/client/convert.ts';
 import { checkOperators, httpMethods, type ApiRequest, type Capture, type Check, type OAuth, type RequestAuth, type RequestBody } from '../../../../shared/client/model.ts';
 import { fill } from '../../../../shared/client/wire.ts';
 import { useLanguage, type LanguageContextValue } from '../../lib/i18n';
 import { Field } from '../../ui/kit';
-import { AuthEditor, CodeArea, PairTable, Segments, Switch, type KeepSecret } from './parts';
+import { AddButton, AuthEditor, CodeArea, PairTable, Switch, type KeepSecret } from './parts';
 
 const headerNames = ['Accept', 'Accept-Language', 'Authorization', 'Cache-Control', 'Content-Type', 'Cookie', 'If-None-Match', 'Origin', 'Referer', 'User-Agent', 'X-API-Key', 'X-Request-ID'];
 type Section = 'params' | 'auth' | 'headers' | 'body' | 'checks' | 'scripts' | 'docs';
@@ -17,6 +17,7 @@ export function RequestEditor({ request, inherited, inCollection, busy, lookup, 
 }) {
   const { t } = useLanguage();
   const [section, setSection] = useState<Section>('params');
+  const panel = useRef<HTMLDivElement>(null);
   const set = (change: Partial<ApiRequest>) => onChange({ ...request, ...change });
   const { address, missing } = useMemo(() => {
     const unknown = new Set<string>();
@@ -31,19 +32,50 @@ export function RequestEditor({ request, inherited, inCollection, busy, lookup, 
   }
   const used = (rows: { enabled: boolean; key: string }[]) => rows.filter(item => item.enabled && item.key).length;
   const scripts = Number(Boolean(request.before.trim())) + Number(Boolean(request.after.trim()));
+  const params = used(request.params);
+  const titles: Record<Section, string> = { params: t('Parameters', 'Tham số'), auth: t('Authorization', 'Xác thực'), headers: 'Header',
+    body: t('Body', 'Nội dung gửi'), checks: t('Checks', 'Kiểm tra'), scripts: 'Script', docs: t('Notes', 'Ghi chú') };
+  const auth = request.auth.type === 'inherit' ? inherited.type : request.auth.type;
+  const side = [
+    { id: 'auth' as const, icon: Lock, state: auth === 'none' || auth === 'inherit' ? t('None', 'Không dùng') : { bearer: 'Bearer', basic: 'Basic', apikey: 'API key', oauth2: 'OAuth 2.0' }[auth] },
+    { id: 'headers' as const, icon: Layers, state: String(used(request.headers)) },
+    { id: 'body' as const, icon: FileText, state: request.body.type === 'none' ? t('Empty', 'Trống') : { json: 'JSON', text: t('Text', 'Văn bản'), form: 'Form', multipart: 'Multipart', graphql: 'GraphQL' }[request.body.type] },
+  ];
+  const more = [
+    { id: 'checks' as const, icon: ListChecks, count: request.checks.length + request.captures.length },
+    { id: 'scripts' as const, icon: Code2, count: scripts },
+    { id: 'docs' as const, icon: StickyNote, count: request.docs ? 1 : 0 },
+  ];
   return <div className="n52-stack">
     <form className="n52-send" onSubmit={event => { event.preventDefault(); if (busy) onStop(); else onSend(); }}>
-      <select className={`n52-method n52-method-${request.method.toLowerCase()}`} aria-label={t('Method', 'Phương thức')} value={request.method} onChange={event => set({ method: event.target.value as ApiRequest['method'] })}>{httpMethods.map(method => <option key={method}>{method}</option>)}</select>
-      <input aria-label={t('Address', 'Địa chỉ')} value={request.url} placeholder={t('Paste or type an address, e.g. http://127.0.0.1:8001/health', 'Dán hoặc gõ địa chỉ, ví dụ http://127.0.0.1:8001/health')} spellCheck={false} autoComplete="off" autoCapitalize="off" onChange={event => changeUrl(event.target.value)} />
+      <div className="n52-url">
+        <select className={`n52-method n52-method-${request.method.toLowerCase()}`} aria-label={t('Method', 'Phương thức')} value={request.method} onChange={event => set({ method: event.target.value as ApiRequest['method'] })}>
+          {httpMethods.map(method => <option key={method} value={method} className={`n52-method-${method.toLowerCase()}`}>{method}</option>)}
+        </select>
+        <input aria-label={t('Address', 'Địa chỉ')} value={request.url} placeholder={t('Enter an address, e.g. http://127.0.0.1:8001/health', 'Nhập địa chỉ, ví dụ http://127.0.0.1:8001/health')} spellCheck={false} autoComplete="off" autoCapitalize="off" onChange={event => changeUrl(event.target.value)} />
+      </div>
       <button className="n52-btn n52-btn-primary">{busy ? <><Square size={18} aria-hidden />{t('Stop', 'Dừng')}</> : <><Send size={18} aria-hidden />{t('Send', 'Gửi')}</>}</button>
+      <small className="n52-shortcut">Ctrl + Enter</small>
     </form>
     {request.url && address !== request.url && <p className="n52-note n52-address">→ {address}</p>}
     {missing.length > 0 && <p className="n52-notice" role="status">{t('These variables have no value yet', 'Các biến này chưa có giá trị')}: {missing.map(name => `{{${name}}}`).join(', ')}</p>}
-    <Segments label={t('Parts of the request', 'Các phần của request')} value={section} onChange={setSection} options={[
-      { id: 'params', label: t('Parameters', 'Tham số'), count: used(request.params) }, { id: 'auth', label: t('Authorization', 'Xác thực'), count: request.auth.type === 'inherit' || request.auth.type === 'none' ? 0 : 1 },
-      { id: 'headers', label: 'Header', count: used(request.headers) }, { id: 'body', label: t('Body', 'Nội dung gửi'), count: request.body.type === 'none' ? 0 : 1 },
-      { id: 'checks', label: t('Checks', 'Kiểm tra'), count: request.checks.length + request.captures.length }, { id: 'scripts', label: 'Script', count: scripts }, { id: 'docs', label: t('Notes', 'Ghi chú'), count: request.docs ? 1 : 0 }]} />
-    <div role="tabpanel" className="n52-panel">
+    <div className="n52-block-head n52-setup-head">
+      <h2>{t('Request setup', 'Cấu hình request')}</h2>
+      <span className="n52-note">{params ? t(`${params} parameter(s)`, `${params} tham số`) : t('No parameters', 'Không có tham số')}</span>
+      <div className="n52-more" role="group" aria-label={t('Additional request settings', 'Cấu hình bổ sung')}>
+        {more.map(({ id, icon: Icon, count }) => <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}>
+          <Icon size={18} aria-hidden />{titles[id]}{count > 0 && <span className="n52-dot-count">{count}</span>}</button>)}
+      </div>
+    </div>
+    <div className="n52-setup">
+      <div className="n52-stack">
+        <div className="n52-block-title">
+          <h3>{titles[section]}</h3>
+          {section === 'params'
+            ? <AddButton onClick={() => panel.current!.querySelector<HTMLInputElement>('.n52-pair:last-of-type input:not([type="checkbox"])')!.focus()}>{t('Add', 'Thêm')}</AddButton>
+            : <button type="button" className="n52-btn" onClick={() => setSection('params')}><ArrowLeft size={18} aria-hidden />{titles.params}</button>}
+        </div>
+        <div ref={panel} role="region" aria-label={titles[section]} className="n52-panel">
       {section === 'params' && <PairTable label={t('Parameters', 'Tham số')} rows={request.params} onChange={params => set({ params })} hint={t('Added to the address after "?". Use {{name}} for a variable.', 'Được thêm vào địa chỉ sau dấu "?". Dùng {{tên}} để chèn biến.')} />}
       {section === 'auth' && <AuthEditor auth={request.auth} inheritable={inCollection || request.auth.type === 'inherit'} inherited={inherited} onChange={auth => set({ auth })} onKeep={onKeep} onSignIn={onSignIn} />}
       {section === 'headers' && <PairTable label="Header" rows={request.headers} names={headerNames} onChange={headers => set({ headers })} hint={t('Content-Type and authorization are added by themselves.', 'Content-Type và thông tin xác thực được tự thêm.')} />}
@@ -52,6 +84,10 @@ export function RequestEditor({ request, inherited, inCollection, busy, lookup, 
       {section === 'scripts' && <ScriptsEditor before={request.before} after={request.after} onChange={set} />}
       {section === 'docs' && <div className="n52-stack"><textarea className="n52-code-area n52-plain-area" rows={8} aria-label={t('Notes', 'Ghi chú')} value={request.docs} placeholder={t('What is this request for? What should the reader know?', 'Request này dùng để làm gì? Người khác cần biết điều gì?')} onChange={event => set({ docs: event.target.value })} />
         <Switch checked={request.redirects} onChange={redirects => set({ redirects })}>{t('Follow redirects', 'Tự đi theo chuyển hướng')}</Switch></div>}
+        </div>
+      </div>
+      <div className="n52-setup-side">{side.map(({ id, icon: Icon, state }) => <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}>
+        <Icon size={20} aria-hidden /><span><strong>{titles[id]}</strong> ({state})</span><ChevronRight size={20} aria-hidden /></button>)}</div>
     </div>
   </div>;
 }

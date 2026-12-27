@@ -76,7 +76,7 @@ export const environmentSchema = z.strictObject({ name: itemName, variables: var
   // Values of secret variables; kept for the person who sends them.
   secrets: z.record(variableName, text(20_000)).default({}) })
 
-export type Item = { id: string; collection_id: string; parent_id: string | null; name: string; revision: number }
+export type Item = { id: string; collection_id: string; parent_id: string | null; name: string; revision: number; changed_by?: string | null; changed_at?: string | null }
   & ({ kind: 'folder'; definition: Shared } | { kind: 'request'; definition: ApiRequest })
 export type Collection = { id: string; name: string; revision: number; definition: Shared; variables: Variable[]; items: Item[] }
 export type Environment = { id: string; name: string; revision: number; variables: Variable[]; filled: string[] }
