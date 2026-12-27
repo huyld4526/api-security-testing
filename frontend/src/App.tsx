@@ -9,7 +9,7 @@ import { UserContext } from './lib/session';
 import { Check } from './pages/Check';
 import { Compare } from './pages/Compare';
 import { Home } from './pages/Home';
-import { Login } from './pages/Login';
+import { Welcome } from './pages/Welcome';
 import { Results } from './pages/Results';
 import { Tools } from './pages/Tools';
 
@@ -17,12 +17,15 @@ type Theme = 'dark' | 'light';
 
 export default function App() {
   const [lang, setLanguage] = useState<Language>(() => localStorage.getItem('n52-language') === 'en' ? 'en' : 'vi');
-  const [theme, setTheme] = useState<Theme>(() => localStorage.getItem('n52-theme') === 'dark' ? 'dark' : 'light');
+  const [theme, setTheme] = useState<Theme>(() => localStorage.getItem('n52-theme') === 'light' ? 'light' : 'dark');
   const session = useResource<User | null>(fetchMe);
   const { state, setState } = session;
 
   useLayoutEffect(() => { document.documentElement.lang = lang; }, [lang]);
-  useLayoutEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
+  }, [theme]);
   useEffect(() => {
     const signedOut = () => setState({ status: 'ready', data: null });
     window.addEventListener(signedOutEvent, signedOut);
@@ -39,16 +42,27 @@ export default function App() {
 
   // A failed sign-out leaves the session open, so say nothing changed instead of hiding it.
   async function leave() {
-    try { await signOut(); setState({ status: 'ready', data: null }); } catch (error) { setState({ status: 'error', error }); }
+    try {
+      await signOut();
+      history.replaceState(null, '', location.pathname + location.search);
+      window.scrollTo(0, 0);
+      setState({ status: 'ready', data: null });
+    } catch (error) {
+      setState({ status: 'error', error });
+    }
   }
 
   const needsSignIn = state.status === 'ready' ? !state.data : state.status === 'error' && state.error instanceof ApiError && state.error.status === 401;
   return <LanguageContext.Provider value={{ lang, setLang, t }}>
-    {needsSignIn ? <Login onSignedIn={user => setState({ status: 'ready', data: user })} />
-      : state.status === 'ready' && state.data ? <UserContext.Provider value={state.data}>
-        <Site key={state.data.id} user={state.data} theme={theme} toggleTheme={toggleTheme} onSignOut={() => void leave()} />
-      </UserContext.Provider>
-      : state.status === 'error' ? <main className="content"><RequestError error={state.error} onRetry={session.reload} /></main> : null}
+    <div className="shell">
+      <div className="contours" aria-hidden="true"><i /><i /><i /></div>
+      {needsSignIn ? <Welcome onSignedIn={user => setState({ status: 'ready', data: user })} />
+        : state.status === 'ready' && state.data ? <UserContext.Provider value={state.data}>
+          <Site key={state.data.id} user={state.data} theme={theme} toggleTheme={toggleTheme} onSignOut={() => void leave()} />
+        </UserContext.Provider>
+        : state.status === 'error' ? <main className="content"><RequestError error={state.error} onRetry={session.reload} /></main> : null}
+      <footer className="site-footer"><Brand /><small>© 2026 UTH · {t('Group', 'Nhóm')} 15</small></footer>
+    </div>
   </LanguageContext.Provider>;
 }
 
@@ -98,9 +112,10 @@ function Site({ user, theme, toggleTheme, onSignOut }: { user: User; theme: Them
   const current = screen === 'tools' ? 'tools' : pages.find(item => item.id === screen)?.id ?? 'home';
   const title = current === 'tools' ? t('Expert tools', 'Công cụ chuyên gia') : pages.find(item => item.id === current)!.label;
   useEffect(() => { document.title = `${title} · N5.2 Security`; }, [title]);
-  useEffect(() => { window.scrollTo(0, 0); }, [current]);
+  const pageId = current === 'check' || current === 'tools' ? id : '';
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [current, pageId]);
 
-  const initials = user.display_name.split(/\s+/).map(word => word[0]).slice(0, 2).join('').toUpperCase();
+  const accountName = user.display_name.trim().split(/\s+/).at(-1);
   const closeMenu = () => menu.current?.hidePopover();
   return <>
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')!.focus(); }}>{t('Skip to content', 'Tới nội dung chính')}</a>
@@ -109,7 +124,7 @@ function Site({ user, theme, toggleTheme, onSignOut }: { user: User; theme: Them
       <nav className="site-nav" aria-label={t('Main', 'Chính')}>{pages.map(({ id: page, label, icon: Icon }) =>
         <a key={page} href={link(page)} aria-current={current === page ? 'page' : undefined}><Icon size={20} aria-hidden /><span>{label}</span></a>)}</nav>
       <LanguageSwitch />
-      <button type="button" className="account" popoverTarget="account-menu" aria-label={`${t('Account', 'Tài khoản')}: ${user.display_name}`}><span aria-hidden>{initials}</span><ChevronDown size={16} aria-hidden /></button>
+      <button type="button" className="account" popoverTarget="account-menu" aria-label={`${t('Account', 'Tài khoản')}: ${user.display_name}`}><span>{accountName}</span><ChevronDown size={16} aria-hidden /></button>
     </div></header>
     <div ref={menu} id="account-menu" popover="auto" className="account-menu">
       <div className="account-who"><strong>{user.display_name}</strong><small>{user.email}</small></div>
@@ -126,6 +141,5 @@ function Site({ user, theme, toggleTheme, onSignOut }: { user: User; theme: Them
       {current === 'compare' && <Compare {...reports} />}
       {current === 'tools' && <Tools tool={id} id={detail} reports={reports} />}
     </main>
-    <footer className="site-footer">© 2026 N5.2 Security · UTH · {t('Group', 'Nhóm')} 15</footer>
   </>;
 }

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 40">
+  <defs>
+    <linearGradient id="amber" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#ffd180"/><stop offset=".5" stop-color="#ff993e"/><stop offset="1" stop-color="#ed5319"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#amber)" fill-rule="evenodd" d="M18 1 34 7v11q0 13-16 21Q2 31 2 18V7zm-9 10v8q0 5 5 10V17l9 11 4-5V11h-5v9l-8-9z"/>
+</svg>

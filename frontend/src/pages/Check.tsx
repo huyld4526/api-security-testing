@@ -19,7 +19,7 @@ export function Check({ versionId, onFinished }: { versionId: string; onFinished
   const { t } = useLanguage();
   const targets = useResource(fetchTargets);
   return <div className="page">
-    <PageHeading title={t('Check an app', 'Kiểm tra ứng dụng')} description={t('Three steps. Nothing is sent to the app until someone else on your team agrees.', 'Chỉ ba bước. Hệ thống không gửi gì tới ứng dụng khi chưa có người khác trong nhóm đồng ý.')} />
+    <PageHeading title={t('Check an app', 'Kiểm tra ứng dụng')} description={t('Choose a version and a set of checks. Nothing runs without approval.', 'Chọn phiên bản và nội dung kiểm tra. Hệ thống chỉ chạy khi đã được phê duyệt.')} />
     <ResourceView state={targets.state} reload={targets.reload}>{data => {
       const version = data.flatMap(target => target.versions.map(item => ({ ...item, target_id: target.id, target_name: target.name }))).find(item => item.id === versionId);
       return version ? <Steps key={version.id} version={version} onFinished={onFinished} /> : <Apps targets={data} />;
@@ -31,7 +31,7 @@ function Apps({ targets }: { targets: Target[] }) {
   const { t } = useLanguage();
   const kind: Record<string, string> = { MOBILE_APP: t('Mobile app', 'Ứng dụng di động'), WEB_APP: t('Website', 'Trang web'), REST_API: 'API' };
   return <>
-    <h2 className="question">{t('Which app do you want to check?', 'Bạn muốn kiểm tra ứng dụng nào?')}</h2>
+    <h2 className="question">{t('Choose your app', 'Chọn ứng dụng của bạn')}</h2>
     {!targets.length && <section className="card"><EmptyState>{t('No app has been added yet.', 'Chưa có ứng dụng nào.')}</EmptyState></section>}
     <div className="choices">{targets.map(target => {
       const automated = target.versions.filter(item => suitesFor({ target_id: target.id, version_label: item.version_label }).length);
@@ -81,8 +81,8 @@ function Steps({ version, onFinished }: { version: Version; onFinished: () => vo
 
 function Step({ number, title, done, children }: { number: number; title: string; done?: boolean; children: ReactNode }) {
   return <section className={`step ${done ? 'step-done' : ''}`}>
-    <span className="step-number">{done ? <Tick size={18} aria-hidden /> : number}</span>
-    <div className="step-body"><h2>{title}</h2>{children}</div>
+    <h2><span className="step-number">{done ? <Tick size={18} aria-hidden /> : number}</span>{title}</h2>
+    <div className="step-body">{children}</div>
   </section>;
 }
 

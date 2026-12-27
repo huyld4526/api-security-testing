@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { ArrowRight, Play, ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react';
+import { ArrowRight, ArrowLeftRight, FileCheck2, Play, ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react';
 import { fetchStatus, fetchTargets, type CheckStatus, type ReportSummary, type Target } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
 import { suitesFor } from '../../../shared/suite.ts';
@@ -66,22 +66,30 @@ function Overview({ checks, version }: { checks: CheckStatus[]; version: Version
   return <>
     <section className={`hero hero-${tone}`}>
       <div className="hero-text">
-        <span className="hero-icon"><Shield size={30} aria-hidden /></span>
-        <h1>{!items.length ? t(`${name} has not been checked yet`, `${name} chưa được kiểm tra`)
+        <span className="hero-icon"><Shield size={19} aria-hidden />{t('Security overview', 'Tổng quan bảo mật')}</span>
+        <h1>{!items.length ? t('No checks yet', 'Chưa có kết quả kiểm tra')
           : problems.length ? t(`${problems.length} ${problems.length === 1 ? 'thing needs' : 'things need'} fixing`, `Có ${problems.length} vấn đề cần sửa`)
           : open ? t('No problem found, but some checks have no answer', 'Chưa thấy vấn đề, nhưng còn nội dung chưa rõ')
           : t('No problem found', 'Không phát hiện vấn đề nào')}</h1>
         <p>{!items.length ? !automated ? t('There is no automatic check for this app yet. Results from other tools can still be imported.', 'Ứng dụng này chưa có bộ kiểm tra tự động. Vẫn có thể nhập kết quả từ công cụ khác.')
-          : t('A check takes from a few seconds to a minute and tells you what to fix.', 'Một lần kiểm tra mất từ vài giây đến khoảng một phút, rồi cho bạn biết cần sửa gì.')
+          : canCheck ? t('Choose what to check. Your team approves the scope before anything runs.', 'Chọn nội dung cần kiểm tra. Nhóm của bạn sẽ duyệt phạm vi trước khi chạy.')
+          : t('When your team checks this version, its results will appear here.', 'Kết quả sẽ xuất hiện ở đây khi nhóm của bạn kiểm tra phiên bản này.')
           : problems.length ? <>{serious ? t(`${serious} of them serious. `, `Trong đó ${serious} vấn đề nghiêm trọng. `) : ''}{t('Start with the first one below.', 'Hãy bắt đầu từ mục đầu tiên bên dưới.')}</>
-          : t(`Based on the ${items.length} things checked. Parts that were not checked are not covered.`, `Dựa trên ${items.length} nội dung đã kiểm tra. Phần chưa kiểm tra không nằm trong kết luận này.`)}</p>
-        <div className="actions">
+          : t(`Based on ${items.length} ${items.length === 1 ? 'check' : 'checks'}. Areas not tested are not covered.`, `Dựa trên ${items.length} nội dung đã kiểm tra. Phần chưa kiểm tra không nằm trong kết luận này.`)}</p>
+        {(problems.length > 0 || canCheck) && <div className="actions">
           {problems.length > 0 && <a className="button button-large button-primary" href={link('results', problems[0].run_id, problems[0].finding_id)}>{t('See how to fix', 'Xem cách sửa')}<ArrowRight size={18} aria-hidden /></a>}
           {runLink}
-        </div>
+        </div>}
         {latest && <small>{name} · {t('last checked', 'kiểm tra gần nhất')} {formatDate(latest, lang)}</small>}
       </div>
-      {items.length > 0 && <Ring good={good} bad={problems.length} open={open} />}
+      {items.length > 0 ? <dl className="summary-numbers">
+        <div><dt>{t('Passed', 'Đạt')}</dt><dd>{good}/{items.length}</dd></div>
+        <div><dt>{t('To fix', 'Cần sửa')}</dt><dd>{problems.length}</dd></div>
+        <div><dt>{t('Unclear', 'Chưa rõ')}</dt><dd>{open}</dd></div>
+      </dl> : <div className="shortcuts">
+        <a href={link('results')}><FileCheck2 size={20} aria-hidden />{t('All results', 'Tất cả kết quả')}<ArrowRight size={16} aria-hidden /></a>
+        <a href={link('compare')}><ArrowLeftRight size={20} aria-hidden />{t('Compare versions', 'So sánh phiên bản')}<ArrowRight size={16} aria-hidden /></a>
+      </div>}
     </section>
 
     {problems.length > 0 && <section>
@@ -99,23 +107,4 @@ function Overview({ checks, version }: { checks: CheckStatus[]; version: Version
         {plain(item, t).topic}<ResultBadge result={item.result} /></a>)}</div>
     </section>}
   </>;
-}
-
-function Ring({ good, bad, open }: { good: number; bad: number; open: number }) {
-  const { t } = useLanguage();
-  const total = good + bad + open;
-  const parts = [['good', good], ['bad', bad], ['open', open]] as const;
-  let start = 0;
-  return <figure className="ring">
-    <svg viewBox="0 0 120 120" aria-hidden>
-      <circle cx="60" cy="60" r="50" pathLength={total} className="ring-track" />
-      {parts.map(([name, value]) => {
-        const offset = -start;
-        start += value;
-        return value > 0 && <circle key={name} cx="60" cy="60" r="50" pathLength={total} className={`ring-${name}`} strokeDasharray={`${value} ${total - value}`} strokeDashoffset={offset} />;
-      })}
-    </svg>
-    <div className="ring-value"><strong>{good}/{total}</strong><span>{t('passed', 'đạt')}</span></div>
-    <figcaption>{parts.filter(([, value]) => value).map(([name, value]) => <span key={name}><i className={`dot dot-${name}`} />{value} {{ good: t('passed', 'đạt'), bad: t('to fix', 'cần sửa'), open: t('unclear', 'chưa rõ') }[name]}</span>)}</figcaption>
-  </figure>;
 }

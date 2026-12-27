@@ -1,8 +1,7 @@
-import { Shield } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
 
 export function Brand() {
-  return <span className="brand"><span className="brand-mark" aria-hidden><Shield size={18} fill="currentColor" /></span>N5.2 Security</span>;
+  return <span className="brand"><img src="/shield.svg" width="34" height="36" alt="" /><span><b>N5.2</b> Security</span></span>;
 }
 
 export function LanguageSwitch() {

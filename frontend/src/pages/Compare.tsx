@@ -16,7 +16,7 @@ export function Compare({ state, reload }: ReportHistory) {
   const { t } = useLanguage();
   return <div className="page">
     <PageHeading title={t('Before and after', 'Trước và sau khi sửa')}
-      description={t('Compare two checks of the same app to see what really got fixed.', 'So hai lần kiểm tra của cùng một ứng dụng để biết đã sửa được những gì.')} />
+      description={t('Compare two checks of the same app to see what changed.', 'So sánh hai lần kiểm tra của cùng một ứng dụng để xem những gì đã thay đổi.')} />
     <ResourceView state={state} reload={reload}>{reports => reports.length
       ? <RunComparison reports={reports} />
       : <section className="card"><EmptyState>{t('There is nothing to compare yet.', 'Chưa có kết quả nào để so sánh.')}</EmptyState></section>}
@@ -39,7 +39,7 @@ function RunComparison({ reports }: { reports: ReportSummary[] }) {
   const candidates = reports.filter(report => report.target_id === baseline?.target_id && report.id !== baselineId);
   const comparison = candidates.find(report => report.id === comparisonId);
   return <>
-    <section className="card card-body stack">
+    <section className="card card-body stack comparison-picker">
       <div className="grid">
         <ReportPicker label={t('Before', 'Trước')} reports={reports} selectedId={baseline?.id ?? ''} onSelect={setBaselineId} />
         <ReportPicker label={t('After', 'Sau')} reports={candidates} selectedId={comparison?.id ?? ''} onSelect={setComparisonId} />
@@ -82,11 +82,11 @@ function DiffTable({ before, after }: { before: Report; after: Report }) {
   }
   const missing = <span className="note">{t('Missing', 'Không có')}</span>;
   return <>
-    <section className={`hero hero-${counts.regression || counts.vulnerable ? 'bad' : counts.fixed || counts.secure ? 'good' : 'open'}`}><div className="hero-text">
+    <section className="comparison-summary">
       <h2>{counts.unknown === rows.length ? t('These two checks looked at different things, so they cannot be compared', 'Hai lần này kiểm tra những nội dung khác nhau nên không so sánh được')
         : counts.fixed ? t(`${counts.fixed} fixed`, `Đã sửa được ${counts.fixed} vấn đề`) : t('Nothing was fixed between these checks', 'Chưa có vấn đề nào được sửa giữa hai lần này')}{counts.vulnerable + counts.regression > 0 && t(`, ${counts.vulnerable + counts.regression} left`, `, còn ${counts.vulnerable + counts.regression} vấn đề`)}</h2>
       <div className="counts">{(Object.keys(counts) as Change[]).filter(change => counts[change]).map(change => <span className={`badge diff-${change}`} key={change}>{labels[change]}: {counts[change]}</span>)}</div>
-    </div></section>
+    </section>
     <section className="card">
       <div className="card-head"><div><h2>{t('Item by item', 'Chi tiết từng nội dung')}</h2><p>{before.target_name} · {before.version_label} → {after.version_label}</p></div></div>
       {!rows.length ? <EmptyState>{t('Neither check contains anything.', 'Cả hai lần kiểm tra đều trống.')}</EmptyState> : <div className="table-wrap"><table className="table">

@@ -32,7 +32,7 @@ export function Results({ reports, reportId, findingId }: { reports: ReportHisto
   const selectedId = (data.find(report => report.id === reportId) ?? data.find(report => report.source !== 'seed') ?? data[0])?.id ?? '';
   return <div className="page">
     <PageHeading title={t('Results', 'Kết quả kiểm tra')}
-      description={t('What was found, why it matters and how to fix it.', 'Phát hiện được gì, vì sao quan trọng và sửa như thế nào.')} />
+      description={t('Review the findings, their impact and what to fix first.', 'Xem từng vấn đề, mức độ ảnh hưởng và cách khắc phục.')} />
     <SelectedReport {...reports} selectedId={selectedId} onSelect={id => go('results', id)}>
       {selected => <ReportFindings key={selected.id} id={selected.id} findingId={findingId} />}</SelectedReport>
   </div>;
@@ -71,7 +71,7 @@ function FindingList({ report }: { report: Report }) {
     (!needle || `${headline(finding, t)} ${plain(finding, t).topic} ${finding.category} ${finding.rule_id ?? ''} ${finding.title} ${finding.method} ${finding.endpoint}`.toLowerCase().includes(needle)))
     .sort((a, b) => Number(b.result === 'FAIL') - Number(a.result === 'FAIL') || bySeverity(a, b));
 
-  return <section className="card">
+  return <section className="card report-list">
     <div className="card-head">
       <div><h2>{report.target_name} {report.version_label}{report.source === 'seed' && <> <span className="badge">{t('Sample data', 'Dữ liệu mẫu')}</span></>}</h2>
         <p>{reportDate(report, lang)} · {t(`${report.passed} of ${report.total} checks passed`, `đạt ${report.passed}/${report.total} nội dung`)}</p></div>
