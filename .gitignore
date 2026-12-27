@@ -36,6 +36,10 @@ targets/mobile-demo/traffic/*
 kpi-evaluation/raw-scan-results/run1-v1-vuln.json
 kpi-evaluation/raw-scan-results/run2-v2-patched.json
 
+# Open weaknesses; keep out of the public repository
+docs/roadmap/issues/private/
+/issues.csv
+
 # Operating system
 .DS_Store
 Thumbs.db

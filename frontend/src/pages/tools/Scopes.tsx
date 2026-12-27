@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { requestsNeeded, suiteScope } from '../../../../shared/suite.ts';
-import { decideScope, fetchGeneratedPlan, fetchScopes, fetchSpec, fetchTargets, maxScopeDays, methods, requestScope, scopeRequestSchema, type Scope } from '../../lib/api';
+import { decideScope, fetchGeneratedPlan, fetchScopes, fetchSpec, fetchTargets, maxScopeDays, maxScopeRequests, methods, requestScope, scopeRequestSchema, type Scope } from '../../lib/api';
 import { useLanguage } from '../../lib/i18n';
 import { formatDate, useResource } from '../../lib/resource';
 import { useCan, useUser } from '../../lib/session';
@@ -110,7 +110,7 @@ function ScopeForm({ onRequested }: { onRequested: () => void }) {
         purpose: t('Describe the purpose in 10 to 500 characters.', 'Mô tả mục đích từ 10 đến 500 ký tự.'),
         routes: `${t('Check the endpoint list: one METHOD /path per line, without duplicates.', 'Kiểm tra danh sách endpoint: mỗi dòng một METHOD /đường-dẫn, không trùng lặp.')}${typeof index === 'number' ? ` (${t('line', 'dòng')} ${index + 1})` : ''}`,
         accounts: t('List up to 10 account names separated by commas. Never enter passwords.', 'Liệt kê tối đa 10 tên tài khoản, cách nhau bằng dấu phẩy. Không nhập mật khẩu.'),
-        max_requests: t('The request limit is 1 to 256.', 'Giới hạn request từ 1 đến 256.'),
+        max_requests: t('The request limit is 1 to 2000.', 'Giới hạn request từ 1 đến 2000.'),
       }[String(field)] ?? t(`The end must be in the future, after the start and at most ${maxScopeDays} days later.`, `Thời điểm kết thúc phải ở tương lai, sau thời điểm bắt đầu và cách tối đa ${maxScopeDays} ngày.`));
       return;
     }
@@ -182,7 +182,7 @@ function ScopeForm({ onRequested }: { onRequested: () => void }) {
       <Field label={t('Lab account names, separated by commas (no passwords)', 'Tên tài khoản lab, cách nhau bằng dấu phẩy (không nhập mật khẩu)')}>
         <input name="accounts" placeholder="alice, bob" autoComplete="off" /></Field>
       <div className="n52-grid">
-        <Field label={t('Request limit', 'Giới hạn request')}><input name="max_requests" type="number" min={1} max={256} defaultValue={50} required /></Field>
+        <Field label={t('Request limit', 'Giới hạn request')}><input name="max_requests" type="number" min={1} max={maxScopeRequests} defaultValue={50} required /></Field>
         <Field label={t('Start', 'Bắt đầu')}><input name="valid_from" type="datetime-local" defaultValue={localTime(0)} required /></Field>
         <Field label={t('End', 'Kết thúc')}><input name="expires_at" type="datetime-local" defaultValue={localTime(24)} required /></Field>
       </div>

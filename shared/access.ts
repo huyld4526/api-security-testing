@@ -21,14 +21,17 @@ export type UserChange = z.infer<typeof userChangeSchema>
 
 const unique = (items: string[]) => new Set(items).size === items.length
 export const maxScopeDays = 30
+// The database checks the same limits; see 010_own_apis.sql.
+export const maxScopeRoutes = 300
+export const maxScopeRequests = 2000
 export const scopeRequestSchema = z.strictObject({
   target_version_id: z.guid(),
   purpose: z.string().trim().min(10).max(500),
-  routes: z.array(z.strictObject({ method: z.enum(methods), path: endpointTemplate })).min(1).max(100)
+  routes: z.array(z.strictObject({ method: z.enum(methods), path: endpointTemplate })).min(1).max(maxScopeRoutes)
     .refine(routes => unique(routes.map(route => `${route.method} ${route.path}`))),
-  // Names of lab accounts only. Credentials never enter the Portal.
+  // Names only. Credentials are kept apart; see shared/apiAccess.ts.
   accounts: z.array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/)).max(10).refine(unique),
-  max_requests: z.int().min(1).max(256),
+  max_requests: z.int().min(1).max(maxScopeRequests),
   valid_from: instant, expires_at: instant,
 }).refine(({ valid_from, expires_at }) => {
   const length = Date.parse(expires_at) - Date.parse(valid_from)

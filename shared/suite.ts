@@ -76,6 +76,8 @@ export const suites: readonly Suite[] = [
 ]
 // Built at run time from the suggestions people accepted; see backend/src/generated.
 export const generatedSuiteId = 'ai-accepted'
+// Built from the description of an API and its test accounts; see backend/src/access.
+export const accessSuiteId = 'api-access'
 export const findSuite = (id: string | null) => suites.find(suite => suite.id === id)
 export const suitesFor = (scope: { target_id: string; version_label: string }) =>
   suites.filter(suite => suite.target_id === scope.target_id && suite.versions.includes(scope.version_label))

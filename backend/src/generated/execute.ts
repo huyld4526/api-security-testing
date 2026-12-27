@@ -65,5 +65,5 @@ export async function executeTest(base: string, test: GeneratedTest, profile: La
   return { ...check, ...judge(test.rule, answers) }
 }
 
-export const skippedCheck = ({ checks: [{ rule, method, path, category, severity }] }: GeneratedTest): ReportCheck =>
+export const skippedCheck = ({ checks: [{ rule, method, path, category, severity }] }: Pick<GeneratedTest, 'checks'>): ReportCheck =>
   ({ rule_id: rule, method, endpoint: path, category, severity, result: 'SKIPPED' })

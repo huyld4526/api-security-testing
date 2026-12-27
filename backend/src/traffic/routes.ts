@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { specImportSchema, type ApiOperation } from '../../../shared/openapi.ts'
 import { audit, transaction } from '../audit.ts'
 import { currentUser, requireRole } from '../auth/session.ts'
-import { SpecError } from '../specs/openapi.ts'
+import { SpecError } from '../../../shared/readOpenApi.ts'
 import { latestSpec } from '../specs/store.ts'
 import { readTraffic, type Seen } from './parse.ts'
 

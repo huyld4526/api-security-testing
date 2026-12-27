@@ -1,7 +1,8 @@
 // Starts everything for local work: database, lab, API, runner, Portal and, when
 // available, Ollama. Ctrl+C stops the processes started here.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
 
@@ -10,6 +11,11 @@ process.chdir(root)
 if (!existsSync('.env')) {
   console.error('No .env yet. Run "npm run setup" first.')
   process.exit(1)
+}
+// Installations from before this setting existed get their key on the next start.
+if (!/^\s*N52_SECRET_KEY=\S/m.test(readFileSync('.env', 'utf8'))) {
+  appendFileSync('.env', `\n# Encrypts the test accounts entered in the Portal.\nN52_SECRET_KEY=${randomBytes(32).toString('hex')}\n`)
+  console.log('Added N52_SECRET_KEY to .env.')
 }
 // Variables already set in the shell would silently win over .env, so read only the file.
 const fileEnv = JSON.parse(spawnSync(process.execPath, ['--env-file=.env', '-e', 'console.log(JSON.stringify(process.env))'],

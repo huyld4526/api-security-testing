@@ -1,5 +1,5 @@
-import { methods, endpointTemplate } from '../../../shared/report.ts'
-import type { ApiOperation } from '../../../shared/openapi.ts'
+import { methods, endpointTemplate } from './report.ts'
+import type { ApiOperation } from './openapi.ts'
 
 // Carries a message that names what to fix in the file.
 export class SpecError extends Error {}

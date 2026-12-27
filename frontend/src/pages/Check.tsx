@@ -1,13 +1,15 @@
 import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
-import { Copy, ListChecks, Play, RefreshCw, Sparkles } from 'lucide-react';
+import { Copy, ListChecks, Play, RefreshCw, Sparkles, Users } from 'lucide-react';
 import type { ScopeRequest } from '../../../shared/access.ts';
-import { coveredTests, generatedSuiteId, requestsNeeded, suitesFor } from '../../../shared/suite.ts';
-import { cancelRun, decideScope, fetchGeneratedPlan, fetchScopes, fetchSpec, fetchTargets, requestRun, requestScope, type GeneratedPlan, type Scope, type Target, type TestRun } from '../lib/api';
+import { accessSuiteId, coveredTests, generatedSuiteId, requestsNeeded, suitesFor } from '../../../shared/suite.ts';
+import { cancelRun, decideScope, fetchAccess, fetchGeneratedPlan, fetchScopes, fetchSpec, fetchTargets, requestRun, requestScope, type GeneratedPlan, type Scope, type Target, type TestRun } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
+import { serverText } from '../lib/messages';
 import { formatDate, isActive, useResource, useRuns } from '../lib/resource';
 import { link } from '../lib/route';
 import { useCan, useUser } from '../lib/session';
-import { EmptyState, Field, PageHero, RequestError, ResourceView } from '../ui/kit';
+import { Cta, Field, PageHero, RequestError, ResourceView } from '../ui/kit';
+import { AccountsStep, AddApi, AddressEditor, ChecksStep, DescriptionStep, slotName } from './OwnApi';
 import { Proposals } from './tools/Proposals';
 import { SpecImport } from './tools/ApiCatalog';
 
@@ -18,12 +20,17 @@ type Tests = readonly { routes: readonly { method: string; path: string }[]; acc
 export function Check({ versionId, onFinished }: { versionId: string; onFinished: () => void }) {
   const { t } = useLanguage();
   const targets = useResource(fetchTargets);
+  if (versionId === 'new') return <ResourceView state={targets.state} reload={targets.reload}>{data => <AddApi targets={data} onAdded={targets.reload} />}</ResourceView>;
   return <>
-    <PageHero title={t('Check an app', 'Kiểm tra ứng dụng')} description={t('Choose a version and a set of checks. Nothing runs without approval.', 'Chọn phiên bản và nội dung kiểm tra. Hệ thống chỉ chạy khi đã được phê duyệt.')} />
+    <PageHero title={versionId ? t('Check an app', 'Kiểm tra ứng dụng') : t('Which API do you want to test?', 'Bạn muốn kiểm thử API nào?')}
+      description={versionId ? t('Follow the steps from top to bottom. Nothing runs without approval.', 'Làm lần lượt từ trên xuống. Hệ thống chỉ chạy khi đã được phê duyệt.')
+        : t('Enter its address, give the OpenAPI or Postman file and two test accounts. The checks are made for you.', 'Nhập địa chỉ, đưa tệp OpenAPI hoặc Postman và hai tài khoản thử. Hệ thống tự tạo phép thử cho bạn.')}>
+      {!versionId && <div className="n52-actions n52-center"><Cta primary href={link('check', 'new')}>{t('Add your API', 'Thêm API của bạn')} →</Cta></div>}
+    </PageHero>
     <div className="n52-wrap n52-narrow">
       <ResourceView state={targets.state} reload={targets.reload}>{data => {
         const version = data.flatMap(target => target.versions.map(item => ({ ...item, target_id: target.id, target_name: target.name }))).find(item => item.id === versionId);
-        return version ? <Steps key={version.id} version={version} onFinished={onFinished} /> : <Apps targets={data} />;
+        return version ? <Steps key={`${version.id} ${version.base_url}`} version={version} onFinished={onFinished} onMoved={targets.reload} /> : <Apps targets={data} />;
       }}</ResourceView>
     </div>
   </>;
@@ -32,27 +39,25 @@ export function Check({ versionId, onFinished }: { versionId: string; onFinished
 function Apps({ targets }: { targets: Target[] }) {
   const { t } = useLanguage();
   const kind: Record<string, string> = { MOBILE_APP: t('Mobile app', 'Ứng dụng di động'), WEB_APP: t('Website', 'Trang web'), REST_API: 'API' };
-  if (!targets.length) return <section className="n52-card"><EmptyState>{t('No app has been added yet.', 'Chưa có ứng dụng nào.')}</EmptyState></section>;
-  return <div className="n52-grid">{targets.map(target => {
-    const automated = target.versions.filter(item => suitesFor({ target_id: target.id, version_label: item.version_label }).length);
-    return <article key={target.id} className="n52-card n52-stack">
+  return <div className="n52-grid">{targets.map(target => <article key={target.id} className="n52-card n52-stack">
       <p className="n52-note">{kind[target.application_type] ?? target.application_type}</p>
       <h2 className="n52-title">{target.name}</h2>
-      {automated.length ? <div className="n52-actions">{automated.map(item => <a key={item.id} className="n52-btn" href={link('check', item.id)}>{t('Version', 'Phiên bản')} {item.version_label} →</a>)}</div>
-        : <p className="n52-note">{t('No automatic check for this app yet. Results from other tools can be imported in Expert tools.', 'Ứng dụng này chưa có bộ kiểm tra tự động. Có thể nhập kết quả từ công cụ khác trong Công cụ chuyên gia.')}</p>}
-    </article>;
-  })}</div>;
+      <div className="n52-actions">{target.versions.map(item => <a key={item.id} className="n52-btn" href={link('check', item.id)}>{t('Version', 'Phiên bản')} {item.version_label} →</a>)}</div>
+    </article>)}</div>;
 }
 
-function Steps({ version, onFinished }: { version: Version; onFinished: () => void }) {
+function Steps({ version, onFinished, onMoved }: { version: Version; onFinished: () => void; onMoved: () => void }) {
   const { t } = useLanguage();
   const suites = suitesFor(version);
   const loadPlan = useCallback((signal: AbortSignal) => fetchGeneratedPlan(version.id, signal), [version.id]);
   const plan = useResource(loadPlan);
-  const [kind, setKind] = useState(suites[0]?.id ?? generatedSuiteId);
+  const loadAccess = useCallback((signal: AbortSignal) => fetchAccess(version.id, signal), [version.id]);
+  const access = useResource(loadAccess);
+  const [kind, setKind] = useState(suites[0]?.id ?? accessSuiteId);
   const [refresh, setRefresh] = useState(0);
   const generated = plan.state.status === 'ready' ? plan.state.data : null;
-  const tests: Tests = kind === generatedSuiteId ? generated?.tests ?? [] : suites.find(suite => suite.id === kind)?.tests ?? [];
+  const own = access.state.status === 'ready' ? access.state.data : null;
+  const tests: Tests = kind === accessSuiteId ? own?.tests ?? [] : kind === generatedSuiteId ? generated?.tests ?? [] : suites.find(suite => suite.id === kind)?.tests ?? [];
   const checks = (items: Tests) => items.reduce((sum, test) => sum + test.checks.length, 0);
 
   // Keeps the list on screen while the accepted cases are counted again.
@@ -60,23 +65,36 @@ function Steps({ version, onFinished }: { version: Version; onFinished: () => vo
     plan.setState({ status: 'ready', data: await fetchGeneratedPlan(version.id) });
   }
 
+  // Counts again without hiding the page.
+  async function describeAgain() {
+    access.setState({ status: 'ready', data: await fetchAccess(version.id) });
+  }
+
   return <>
     <p className="n52-center"><strong>{version.target_name} {version.version_label}</strong> · <a className="n52-link" href={link('check')}>{t('Choose another', 'Chọn ứng dụng khác')}</a></p>
+    {!suites.length && <AddressEditor version={version} onChanged={onMoved} />}
     <ol className="n52-steps">
-      <Step title={t('Choose what to check', 'Chọn nội dung kiểm tra')}>
+      {suites.length > 0 && <Step title={t('Choose what to check', 'Chọn nội dung kiểm tra')}>
         <fieldset className="hCzTPW_card_container"><legend className="n52-sr">{t('Kind of check', 'Kiểu kiểm tra')}</legend>
           {suites.map(suite => suite.tool === 'pytest'
             ? <Choice key={suite.id} value={suite.id} chosen={kind} onChoose={setKind} icon={<ListChecks size={30} />} title={t('Full check', 'Kiểm tra toàn diện')} tag={t('Recommended', 'Nên chọn')}
               text={t(`${checks(suite.tests)} things: personal data, sign-in, admin functions, data entry and more. Takes seconds.`, `${checks(suite.tests)} nội dung: dữ liệu cá nhân, đăng nhập, chức năng quản trị, dữ liệu nhập vào… Chỉ vài giây.`)} />
             : <Choice key={suite.id} value={suite.id} chosen={kind} onChoose={setKind} icon={<Copy size={30} />} title={t('Check a separate copy', 'Kiểm tra trên bản sao')}
               text={t(`${checks(suite.tests)} things on a temporary copy, so the running app is not touched. About a minute.`, `${checks(suite.tests)} nội dung, chạy trên một bản sao tạm nên không ảnh hưởng ứng dụng đang chạy. Khoảng một phút.`)} />)}
+          <Choice value={accessSuiteId} chosen={kind} onChoose={setKind} icon={<Users size={30} />} title={t('Use your own test accounts', 'Dùng tài khoản thử của bạn')}
+            text={t('Checks are made from the API description. The same way works for any API you add.', 'Phép thử được tạo từ tài liệu API. Cách này dùng được cho mọi API bạn thêm vào.')} />
           <Choice value={generatedSuiteId} chosen={kind} onChoose={setKind} icon={<Sparkles size={30} />} title={t('Let AI suggest', 'Để AI gợi ý')}
             text={generated?.tests.length ? t(`${generated.tests.length} ideas accepted and ready to run.`, `${generated.tests.length} gợi ý đã được duyệt, sẵn sàng chạy.`)
               : t('AI reads your API description and proposes what to check. You decide what runs.', 'AI đọc tài liệu API rồi đề xuất nên kiểm tra gì. Bạn quyết định mục nào được chạy.')} />
         </fieldset>
         {kind === generatedSuiteId && <Assistant versionId={version.id} plan={generated} onDecided={() => void countAgain()} />}
         {plan.state.status === 'error' && kind === generatedSuiteId && <RequestError error={plan.state.error} onRetry={plan.reload} />}
-      </Step>
+      </Step>}
+      {kind === accessSuiteId && (own ? <>
+        <Step title={t('Give the API description', 'Đưa tài liệu API')} done={own.operations > 0}><DescriptionStep versionId={version.id} plan={own} onChanged={() => void describeAgain()} /></Step>
+        <Step title={t('Enter test accounts', 'Khai báo tài khoản thử')} done={Boolean(own.profile?.accounts.length)}><AccountsStep versionId={version.id} plan={own} onSaved={data => { access.setState({ status: 'ready', data }); setRefresh(refresh + 1); }} /></Step>
+        <Step title={t('See what will be checked', 'Xem hệ thống sẽ kiểm tra gì')} done={own.tests.length > 0}><ChecksStep plan={own} /></Step>
+      </> : <li><ResourceView state={access.state} reload={access.reload}>{() => null}</ResourceView></li>)}
       <Permission key={`${kind}:${refresh}`} version={version} tests={tests} suite={kind} onChanged={() => setRefresh(refresh + 1)} onFinished={onFinished} />
     </ol>
   </>;
@@ -121,7 +139,7 @@ function Permission({ version, tests, suite, onChanged, onFinished }: { version:
   const waiting = usable.find(scope => scope.state === 'PENDING' || scope.state === 'SCHEDULED');
   return <>
     <Step title={t('Get permission', 'Xin phép kiểm tra')} done={Boolean(allowed)}>
-      {!tests.length ? <p className="n52-note">{t('Accept at least one AI suggestion above first.', 'Hãy nhận ít nhất một gợi ý của AI ở trên trước.')}</p>
+      {!tests.length ? <p className="n52-note">{suite === accessSuiteId ? t('Finish the steps above first.', 'Hãy hoàn tất các bước ở trên trước.') : t('Accept at least one AI suggestion above first.', 'Hãy nhận ít nhất một gợi ý của AI ở trên trước.')}</p>
         : <ResourceView state={scopes.state} reload={scopes.reload}>{() => allowed
           ? <p className="n52-notice">{t(`Allowed until ${formatDate(allowed.expires_at, lang)}`, `Được phép đến ${formatDate(allowed.expires_at, lang)}`)}{allowed.decided_by_name && ` · ${t('approved by', 'người duyệt:')} ${allowed.decided_by_name}`}</p>
           : waiting ? <Waiting scope={waiting} onChanged={onChanged} />
@@ -135,7 +153,7 @@ function Allowance({ routes, accounts, requests }: { routes: string[]; accounts:
   const { t } = useLanguage();
   return <details className="n52-details"><summary>{t('What exactly will be allowed?', 'Chính xác thì hệ thống được làm gì?')}</summary>
     <dl className="n52-facts"><dt>{t('Requests, at most', 'Số yêu cầu tối đa')}</dt><dd>{requests}</dd>
-      <dt>{t('Test accounts', 'Tài khoản thử nghiệm')}</dt><dd>{accounts.join(', ') || t('None', 'Không dùng')}</dd>
+      <dt>{t('Test accounts', 'Tài khoản thử nghiệm')}</dt><dd>{accounts.map(name => slotName(name, t)).join(', ') || t('None', 'Không dùng')}</dd>
       <dt>{t('Places', 'Những nơi được gọi')}</dt><dd>{routes.map(route => <div key={route}><code>{route}</code></div>)}</dd></dl></details>;
 }
 
@@ -207,7 +225,7 @@ function Waiting({ scope, onChanged }: { scope: Scope; onChanged: () => void }) 
 }
 
 function Run({ version, scope, suite, onFinished }: { version: Version; scope: Scope | undefined; suite: string; onFinished: () => void }) {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const { state, reload } = useRuns(onFinished);
   const [started, setStarted] = useState('');
   const [busy, setBusy] = useState(false);
@@ -233,7 +251,7 @@ function Run({ version, scope, suite, onFinished }: { version: Version; scope: S
         <div className="n52-actions"><button type="button" className="n52-btn" disabled={busy} onClick={() => void act(() => cancelRun(run.id))}>{t('Stop', 'Dừng lại')}</button></div></div>
         : run?.status === 'COMPLETED' ? <div className="n52-notice"><span><strong>{run.failed ? t(`Done: ${run.failed} to fix`, `Đã xong: có ${run.failed} nội dung cần sửa`) : t('Done: nothing to fix', 'Đã xong: không có gì cần sửa')}</strong><small>{t(`${run.passed} of ${run.total} passed`, `Đạt ${run.passed}/${run.total}`)}</small></span>
           <a className="n52-btn n52-btn-primary" href={link('results', run.id)}>{t('See the results', 'Xem kết quả')} →</a></div>
-        : run?.status === 'FAILED' ? <div className="n52-notice n52-notice-error" role="alert"><span>{t('The check did not finish.', 'Lần kiểm tra chưa hoàn tất.')}{run.error_message && <small>{run.error_message}</small>}</span></div> : null}
+        : run?.status === 'FAILED' ? <div className="n52-notice n52-notice-error" role="alert"><span>{t('The check did not finish.', 'Lần kiểm tra chưa hoàn tất.')}{run.error_message && <small>{serverText(run.error_message, lang)}</small>}</span></div> : null}
       {!runner_online && <p className="n52-notice" role="status">{t('The checking service is off. Your request will wait until an administrator starts it.', 'Dịch vụ kiểm tra đang tắt. Yêu cầu của bạn sẽ chờ đến khi quản trị viên bật lại.')}</p>}
       {!running && (scope ? <div className="n52-actions"><button type="button" className="n52-btn n52-btn-primary" disabled={busy} onClick={() => void act(() => requestRun(scope.id, suite))}><Play size={18} aria-hidden />{run ? t('Run again', 'Chạy lại') : t('Start', 'Bắt đầu')}</button></div>
         : <p className="n52-note">{t('Available once permission is given.', 'Sẽ mở khi đã được phép.')}</p>)}

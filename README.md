@@ -17,11 +17,81 @@ npm start                # database, lab, API, runner, Portal và Ollama
 
 Mở <http://127.0.0.1:5176>. Ctrl+C dừng các tiến trình do `npm start` mở; database và lab vẫn chạy trong Docker. `npm run setup` không bao giờ ghi đè `.env` đã có. Cần hai tài khoản vì người yêu cầu phạm vi không được tự duyệt.
 
+## Kiểm thử API của bạn
+
+Cần ba thứ: địa chỉ API đang chạy, tệp mô tả API, hai tài khoản thử thông thường, mỗi tài khoản có vài dữ liệu riêng (ví dụ một đơn hàng). Không cần viết code hay dùng AI.
+
+1. **Kiểm tra → Thêm API của bạn**: tên, phiên bản, môi trường, địa chỉ.
+2. **Đưa tài liệu API**: OpenAPI 3 (JSON, YAML) hoặc Postman Collection v2.1. FastAPI có sẵn ở `/openapi.json`, NestJS ở `/api-json`, Spring Boot ở `/v3/api-docs`.
+3. **Khai báo tài khoản thử**: chọn một kiểu là Bearer token có sẵn, đăng nhập bằng tên và mật khẩu, hoặc API key/cookie trong header. Thêm tài khoản quản trị nếu muốn kiểm tra chức năng quản trị.
+4. **Xem hệ thống sẽ kiểm tra gì**: danh sách phép thử được tạo từ tài liệu, và những thao tác chưa kiểm tra được kèm lý do.
+5. **Xin phép**, một ADMIN khác bấm **Đồng ý**, rồi **Bắt đầu**.
+
+| Phép thử | Cách kết luận |
+| --- | --- |
+| A đọc dữ liệu của B (BOLA) | So phản hồi A nhận được với phản hồi của chính B. Trả 200 kèm thông báo lỗi hoặc dữ liệu của A thì không tính là lỗi |
+| Không đăng nhập, token bị sửa | Không được nhận cùng dữ liệu với người đăng nhập đúng |
+| Người dùng thường gọi chức năng quản trị (BFLA) | Không được nhận dữ liệu của quản trị viên |
+| Lộ trường bí mật (BOPLA) | Phản hồi không chứa trường như `password`, `jwt_secret` |
+
+- **Chỉ gửi request đọc (GET)**, trừ bước đăng nhập. Thao tác tạo, sửa, xóa được liệt kê là chưa kiểm tra.
+- ID dữ liệu của từng tài khoản được lấy từ thao tác danh sách, ví dụ `GET /orders` cho `GET /orders/{id}`. Không tìm được thì mục đó là **Chưa rõ**; có thể điền tay.
+- Token và mật khẩu được mã hóa bằng `N52_SECRET_KEY` trong `.env`, không hiển thị lại và chỉ gửi tới địa chỉ API đã khai báo. Đổi địa chỉ thì phải nhập lại. Hãy giữ bản sao khóa này; mất khóa thì phải nhập lại tài khoản.
+- API trên máy này hoặc mạng nội bộ dùng được ngay. API trên Internet phải dùng `https` và được người quản lý máy chủ ghi tên miền vào `N52_ALLOWED_HOSTS`. Chỉ kiểm thử khi chủ API đồng ý, không dùng hệ thống đang phục vụ khách hàng.
+
+Chưa có API để thử? Chạy API mẫu có lỗi cài sẵn, rồi thêm `http://127.0.0.1:8090` với đăng nhập `/v1/login`, token ở `data.access_token`, tài khoản `lan` / `lan-password`, `minh` / `minh-password`, quản trị `root` / `root-password`:
+
+```powershell
+node backend/tests/fixtures/shop.ts --description | Out-File -Encoding utf8 shop.json   # tài liệu để tải lên
+node backend/tests/fixtures/shop.ts 8090
+```
+
+## Gửi request (thay cho thao tác hằng ngày trên Postman)
+
+Mở **Gửi request**, dán địa chỉ rồi bấm **Gửi** (hoặc Ctrl+Enter). Cần vai trò ANALYST; VIEWER chỉ xem.
+
+| Việc | Cách làm |
+| --- | --- |
+| Chuyển từ Postman | **Nhập** tệp Collection, Environment; cũng nhận OpenAPI 3 và lệnh cURL. Xuất ngược lại được cho Postman |
+| Xác thực | Bearer, Basic, API key, OAuth 2.0 (client credentials, authorization code + PKCE, password); đặt chung cho thư mục hoặc bộ sưu tập |
+| Nhiều môi trường | **Biến**: tạo môi trường, dùng `{{baseUrl}}` trong request. Tích **Bí mật** cho mật khẩu, token |
+| Kiểm tra phản hồi | Tab **Kiểm tra**, không cần code; hoặc bấm **Chọn giá trị** ngay trên phản hồi. Script `pm.*` của Postman cũng chạy được |
+| Nối nhiều request | **Lưu thành biến** một giá trị của phản hồi, rồi dùng `{{tên}}` ở request sau |
+| Chạy cả bộ | Menu ⋮ → **Chạy tất cả request**: số lần, tệp dữ liệu CSV/JSON, báo cáo JUnit và JSON |
+| Kiểm thử bảo mật | Menu ⋮ → **Kiểm thử bảo mật**: đưa danh sách thao tác sang phần kiểm tra phân quyền A/B |
+
+- Bộ sưu tập và môi trường dùng chung trong nhóm. Hai người cùng sửa một request thì người lưu sau được hỏi, không ghi đè im lặng.
+- Giá trị bí mật được mã hóa bằng `N52_SECRET_KEY` và chỉ dùng cho người đã nhập. Mật khẩu hoặc token gõ thẳng vào phần xác thực và header dùng được ngay nhưng không được lưu. **Nội dung gửi (body) được lưu nguyên văn**, vì vậy hãy dùng biến bí mật ở đó.
+- Request đi qua máy chủ của Portal nên không vướng CORS. Quy tắc địa chỉ giống phần kiểm thử: máy này và mạng nội bộ dùng ngay, Internet cần `N52_ALLOWED_HOSTS`. Request gửi tay không cần phê duyệt; nhật ký ghi ai đã gọi máy chủ nào mỗi ngày.
+- Khác Postman: chưa có mock server, lịch chạy tự động, WebSocket, gRPC, chứng chỉ phía client, thư viện `lodash`/`CryptoJS` trong script.
+
+### Chạy trong CI
+
+Xuất bộ sưu tập (và môi trường) rồi chạy bằng dòng lệnh, không cần Portal hay database. Mã thoát khác 0 khi có mục không đạt.
+
+```bash
+npm run client -- shop.postman_collection.json -e test.postman_environment.json --junit report.xml
+npm run client -- shop.json --var baseUrl=http://127.0.0.1:8001 -d users.csv --folder "Đơn hàng" --bail
+```
+
+Đưa bí mật vào bằng biến môi trường `N52_VAR_<tên>`, ví dụ trong GitHub Actions:
+
+```yaml
+- run: npm run client -- api/shop.json -e api/test.json --junit report.xml
+  env:
+    N52_VAR_password: ${{ secrets.TEST_PASSWORD }}
+```
+
+Chỉ chạy bộ sưu tập từ nguồn tin cậy: trên dòng lệnh, script không được cách ly hoàn toàn như trong trình duyệt.
+
+## Các màn hình
+
 Menu chính dành cho người dùng thường, viết bằng lời dễ hiểu:
 
 - **Trang chủ**: ứng dụng đang có vấn đề gì, nên sửa gì trước. Số liệu gộp kết quả mới nhất của từng nội dung, từ mọi công cụ; không tính dữ liệu mẫu.
-- **Kiểm tra**: ba bước. Chọn nội dung (bộ có sẵn, bản sao cô lập hoặc **Để AI gợi ý**), xin phép, bắt đầu. Portal tự điền phạm vi cần xin; ADMIN khác mở cùng trang và bấm **Đồng ý**.
-- **Kết quả**: từng vấn đề, vì sao quan trọng, cách sửa, **Trợ lý AI** và nút **Tải về** (HTML, SARIF, CSV, JSON).
+- **Kiểm tra**: thêm API của bạn, hoặc chọn ứng dụng đã có. Với lab Mobile: chọn nội dung (bộ có sẵn, bản sao cô lập hoặc **Để AI gợi ý**), xin phép, bắt đầu. Portal tự điền phạm vi cần xin; ADMIN khác mở cùng trang và bấm **Đồng ý**.
+- **Gửi request**: gửi, lưu và chạy request như trên Postman.
+- **Kết quả**: từng vấn đề, vì sao quan trọng, cách sửa, **Trợ lý AI**, **Copy Prompt cho AI Agent** và nút **Tải về** (HTML, SARIF, CSV, JSON).
 - **So sánh**: trước và sau khi sửa, ví dụ v1 và v2.
 
 Để AI gợi ý, cần tệp OpenAPI của ứng dụng; với lab Mobile, tải tại <http://127.0.0.1:8001/openapi.json>.
@@ -49,12 +119,12 @@ flowchart LR
   D <--> K[Kiwi TCMS]
 ```
 
-Collection crAPI trong `postman/` và mục tiêu crAPI, Juice Shop chưa chạy được từ Portal.
+Collection crAPI trong `postman/` chưa được thử từ Portal. crAPI và Juice Shop có thể khai báo như một API của bạn, nhưng chưa được kiểm chứng.
 
 | Đường dẫn | Vai trò |
 | --- | --- |
 | `frontend/` | Portal React/Vite: `pages/`, `ui/` (khung trang và thành phần), `lib/` (client API, đường dẫn, câu chữ cho người dùng ở `plain.ts`), `n52.css`; `public/theme/` là CSS và font tải từ supertokens.com bằng `wget` rồi sửa tại chỗ (thuộc bản quyền SuperTokens, xem ghi chú đầu `n52.css`) |
-| `backend/` | API TypeScript: `src/reports/` (nhập và đọc báo cáo), `src/kiwi/` (XML-RPC và đồng bộ), `src/auth/`, `src/users/`, `src/scopes/` (đăng nhập, tài khoản, phạm vi quét), `src/runs/` (hàng đợi), `src/runner/` (tiến trình chạy kiểm thử), `src/specs/` và `src/traffic/` (OpenAPI, lưu lượng app), `src/llm/`, `src/proposals/`, `src/explain/` (mô hình ngôn ngữ), `src/generated/` (mẫu request của ca AI) |
+| `backend/` | API TypeScript: `src/reports/` (nhập và đọc báo cáo), `src/kiwi/` (XML-RPC và đồng bộ), `src/auth/`, `src/users/`, `src/scopes/` (đăng nhập, tài khoản, phạm vi quét), `src/runs/` (hàng đợi), `src/runner/` (tiến trình chạy kiểm thử), `src/specs/` và `src/traffic/` (OpenAPI, lưu lượng app), `src/llm/`, `src/proposals/`, `src/explain/` (mô hình ngôn ngữ), `src/generated/` (mẫu request của ca AI), `src/targets/` (ứng dụng và địa chỉ được phép), `src/access/` (tài khoản thử, phép thử phân quyền tự sinh), `src/client/` (Gửi request, OAuth 2.0, dòng lệnh) |
 | `shared/` | Hợp đồng báo cáo, vai trò, phạm vi quét và danh mục bộ kiểm thử dùng chung cho Portal và API |
 | `database/` | Migration, seed và hướng dẫn PostgreSQL |
 | `engine/` | Newman Engine và Scope Gateway. Gói npm độc lập, xem [README](engine/README.md) |
@@ -72,6 +142,7 @@ Collection crAPI trong `postman/` và mục tiêu crAPI, Juice Shop chưa chạy
 | `npm run setup`, `npm start` | Cài đặt lần đầu; chạy toàn bộ hệ thống |
 | `npm run dev`, `npm run dev:api` | Chạy Portal (`5176`) và API (`8000`) |
 | `npm run build`, `npm run check:api`, `npm run test:api` | Kiểm tra Portal và API |
+| `npm run client -- <collection.json>` | Chạy bộ sưu tập trên dòng lệnh hoặc trong CI |
 | `npm run db:migrate`, `npm run user:set` | Cập nhật schema, tạo hoặc đặt lại tài khoản |
 | `npm run runner:install`, `npm run runner` | Cài pytest vào `.venv` và chạy tiến trình thực thi kiểm thử |
 | `npm run engine:setup` | Cài, build engine và Docker image của nó để chạy Newman từ Portal |
@@ -106,24 +177,24 @@ API chỉ lắng nghe ở `127.0.0.1:8000`; Vite chuyển tiếp `/api` cùng or
 | Vai trò | Quyền |
 | --- | --- |
 | `VIEWER` | Xem báo cáo, re-test, trạng thái Kiwi và phạm vi quét |
-| `ANALYST` | Thêm: nhập báo cáo, đồng bộ Kiwi, yêu cầu phạm vi quét |
-| `ADMIN` | Thêm: duyệt, từ chối, thu hồi phạm vi; quản lý tài khoản; xem nhật ký |
+| `ANALYST` | Thêm: gửi request, sửa bộ sưu tập, thêm API, khai báo tài khoản thử, nhập báo cáo, đồng bộ Kiwi, yêu cầu phạm vi quét |
+| `ADMIN` | Thêm: gỡ ứng dụng; duyệt, từ chối, thu hồi phạm vi; quản lý tài khoản; xem nhật ký |
 
 - Phiên đăng nhập kéo dài 8 giờ. Khóa tài khoản hoặc đặt lại mật khẩu sẽ kết thúc mọi phiên của người đó; đổi vai trò có hiệu lực ngay.
 - Phạm vi quét ghi rõ phiên bản mục tiêu, địa chỉ, endpoint, tài khoản lab, giới hạn request và thời hạn (tối đa 30 ngày). **Người yêu cầu không được tự duyệt**, kể cả ADMIN, nên nhóm cần ít nhất hai tài khoản.
 - Nội dung đã gửi duyệt không sửa được; muốn thay đổi phải tạo yêu cầu mới. Đổi địa chỉ mục tiêu làm phạm vi cũ mất hiệu lực.
 - PostgreSQL từ chối mọi lượt chạy không có phạm vi còn hiệu lực, kể cả khi API có lỗi. Báo cáo nhập từ ngoài không cần phạm vi.
-- Chỉ ghi tên tài khoản lab. Không nhập mật khẩu hay token của lab vào Portal.
+- Phạm vi chỉ ghi vai trò tài khoản. Token và mật khẩu chỉ nhập ở bước **Khai báo tài khoản thử**, không ghi vào lý do hay ô khác.
 
 ## Danh mục API
 
-Trong **Công cụ chuyên gia → Danh mục API**, ANALYST chọn phiên bản mục tiêu và nhập tệp OpenAPI 3 dạng JSON (tối đa 500 KiB), ví dụ `targets/crapi/openapi-spec.json`. Portal liệt kê mọi endpoint, đánh dấu endpoint chưa có mục kiểm tra và endpoint cần đăng nhập, trỏ tới một đối tượng cụ thể nhưng chưa được kiểm tra quyền sở hữu.
+Trong **Công cụ chuyên gia → Danh mục API**, ANALYST chọn phiên bản mục tiêu và nhập tệp OpenAPI 3 dạng JSON, YAML hoặc Postman Collection (tối đa 7 MB), ví dụ `targets/crapi/openapi-spec.json`. Portal liệt kê mọi endpoint, đánh dấu endpoint chưa có mục kiểm tra và endpoint cần đăng nhập, trỏ tới một đối tượng cụ thể nhưng chưa được kiểm tra quyền sở hữu.
 
 - Có kiểm tra nghĩa là bộ kiểm thử có mục cho endpoint đó, **không có nghĩa là đã đạt**.
 - Chỉ lưu phương thức, đường dẫn, tên và kiểu trường, cùng mã băm của tệp. Không lưu mô tả, ví dụ hay tệp gốc; không tải `$ref` bên ngoài hay gọi tới `servers`.
-- Phần đường dẫn trong `servers` đầu tiên (ví dụ `/b2b/v2`) được ghép vào endpoint. Chưa hỗ trợ YAML và Swagger 2.0.
+- Phần đường dẫn trong `servers` đầu tiên (ví dụ `/b2b/v2`) được ghép vào endpoint. Chưa hỗ trợ Swagger 2.0.
 - **Lưu lượng từ app di động** (cùng màn): nhập tệp HAR hoặc tệp xuất của proxy lab để so những gì app thực sự gọi với tài liệu. Endpoint không có trong tài liệu được đánh dấu (OWASP API9). Chỉ lưu phương thức, đường dẫn (mã số thay bằng `{id}`) và mã trạng thái. Lấy lưu lượng lab: chạy `docker compose --env-file .env -f infra/lab/compose.yaml --profile proxy up -d mitmproxy`, cho client đi qua proxy (PowerShell: `$env:HTTP_PROXY="http://127.0.0.1:8080"; python targets/mobile-demo/app-client/mobile_client.py --base http://mobile-v2:8000`), rồi `python export_traffic.py` trong `targets/mobile-demo/proxy-scripts`. Cổng mặc định 8080; nếu Windows chặn, đổi `MITMPROXY_PORT`.
-- Nhập tệp mới thay danh mục của phiên bản đó. Khi yêu cầu phạm vi quét, trong Quyền kiểm tra, nút **Lấy endpoint từ OpenAPI** điền sẵn danh sách; hãy bỏ bớt những endpoint không cần trước khi gửi duyệt (tối đa 100).
+- Nhập tệp mới thay danh mục của phiên bản đó. Khi yêu cầu phạm vi quét, trong Quyền kiểm tra, nút **Lấy endpoint từ OpenAPI** điền sẵn danh sách; hãy bỏ bớt những endpoint không cần trước khi gửi duyệt (tối đa 300).
 
 ## Đề xuất ca kiểm thử bằng LLM
 
@@ -141,9 +212,16 @@ Dưới danh mục API, ANALYST (hoặc ở **Kiểm tra → Để AI gợi ý**
 - `qwen3:4b` cần khoảng 4 GB RAM trống và 5–10 phút cho 12 endpoint khi chạy bằng CPU. Đổi model bằng `LLM_LOCAL_MODEL`.
 - Thêm nhà cung cấp khác: viết một hàm trả về `Provider` trong `backend/src/llm/providers.ts` và thêm vào `configuredProviders()`.
 
-## Chạy kiểm thử từ Portal
+## Copy Prompt cho AI Agent
 
-Có ba bộ kiểm thử cho Mobile v1 và v2:
+Mở một mục **Cần sửa** hoặc **Chưa rõ** trong **Kết quả**, bấm **Copy Prompt cho AI Agent** rồi dán vào Cursor, Windsurf, Claude Code... Có ba mục đích: kiểm tra phân quyền (BOLA/IDOR), lọc false-positive, sinh test case và bản vá.
+
+- Prompt gồm method, endpoint, phiên bản, authRole, lỗi nghi ngờ, mã kết quả đã lưu và đặc tả OpenAPI nếu đã nhập. Portal không lưu request, response gốc; muốn có thì dán vào **Bổ sung vai trò, request, response**. Nội dung dán chỉ nằm trong trình duyệt.
+- **Che token/dữ liệu nhạy cảm** bật sẵn mỗi lần mở: JWT, Bearer token, cookie, API key, mật khẩu, email, số điện thoại... được thay bằng nhãn như `[JWT_1]`. Cùng giá trị có cùng nhãn. Việc che dựa trên các mẫu đã biết (`shared/redact.ts`), nên hãy xem trước khi gửi cho dịch vụ cloud.
+
+## Bộ kiểm thử có sẵn cho lab Mobile
+
+Ngoài phép thử tự sinh, có ba bộ dành riêng cho Mobile v1 và v2:
 
 | Bộ | Chạy ở đâu | Phạm vi |
 | --- | --- | --- |
@@ -172,7 +250,7 @@ Mô hình chỉ chọn **endpoint và loại lỗi**. Request được dựng t�
 
 - Tự động hóa được: BOLA, xác thực, BFLA (chỉ thao tác khai trong `admin_operations`), BOPLA (lộ trường hoặc tự gán quyền), kiểm tra dữ liệu vào và xử lý lỗi. Loại khác, request `DELETE` và ca thiếu dữ liệu trong hồ sơ được liệt kê kèm lý do, không bị tính là đạt.
 - Kết luận theo quy tắc cố định; `PASS` chỉ khi request đối chứng hợp lệ thành công. Ca gửi dữ liệu có thể thay đổi lab; khởi động lại lab để về trạng thái ban đầu.
-- Thêm ứng dụng mới: viết thêm một `lab-profile.json` với `target_id` của ứng dụng; lab phải chạy trên chính máy này.
+- Thêm ca AI cho ứng dụng mới: viết thêm một `lab-profile.json` với `target_id` của ứng dụng; lab phải chạy trên chính máy này.
 - **Trợ lý AI** có ở mục `FAIL` và `ERROR`. Đây là gợi ý, có thể sai; nó không đổi kết quả đã ghi.
 - Báo cáo để đọc là một tệp HTML, in ra PDF từ trình duyệt. **SARIF 2.1.0** dùng cho công cụ đọc kết quả bảo mật như GitHub code scanning.
 
@@ -227,6 +305,6 @@ npm run test:api
 ## Giới hạn
 
 - Portal chỉ chạy trên máy (loopback): chưa có HTTPS, reverse proxy hay cấu hình triển khai.
-- Chỉ kiểm thử lab đã đăng ký. crAPI và Juice Shop chưa chạy được từ Portal.
+- Phép thử tự sinh chỉ đọc (GET), chưa kiểm tra tạo, sửa, xóa; chưa đi hết danh sách phân trang; phần kiểm thử phân quyền chưa dùng được OAuth 2.0 (phần Gửi request đã có). Mới được thử trên API mẫu và lab Mobile, chưa có số liệu trên API thật.
 - `qwen3:4b` trên CPU mất vài phút cho mỗi lần đề xuất; ý tưởng, mức độ và lời giải thích có thể sai.
 - Kết quả đạt chỉ nói về các mục đã chạy, không chứng minh API an toàn.

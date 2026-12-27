@@ -1,6 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { Play } from 'lucide-react';
-import { coveredTests, findSuite, generatedSuiteId, requestsNeeded, suitesFor } from '../../../../shared/suite.ts';
+import { accessSuiteId, coveredTests, findSuite, generatedSuiteId, requestsNeeded, suitesFor } from '../../../../shared/suite.ts';
 import { cancelRun, fetchGeneratedPlan, fetchScopes, requestRun, type Scope, type TestRun } from '../../lib/api';
 import { useLanguage } from '../../lib/i18n';
 import { formatDate, isActive, useResource, useRuns } from '../../lib/resource';
@@ -53,7 +53,7 @@ function RunRow({ run, onChanged }: { run: TestRun; onChanged: () => void }) {
 
   return <tr>
     <td><strong>{run.target_name} · {run.version_label}</strong><small>{run.purpose}</small></td>
-    <td data-label={t('Tool', 'Công cụ')}><Badge>{run.suite === generatedSuiteId ? 'AI' : findSuite(run.suite)?.tool ?? run.suite}</Badge></td>
+    <td data-label={t('Tool', 'Công cụ')}><Badge>{run.suite === generatedSuiteId ? 'AI' : run.suite === accessSuiteId ? t('Access', 'Phân quyền') : findSuite(run.suite)?.tool ?? run.suite}</Badge></td>
     <td data-label={t('Requested', 'Yêu cầu')}>{formatDate(run.created_at, lang)}<small>{run.requested_by_name ?? '–'}</small></td>
     <td data-label={t('Status', 'Trạng thái')}><Badge tone={statusTone[run.status]}>{label}</Badge>{run.error_message && <small>{run.error_message}</small>}</td>
     <td data-label={t('Passed / failed / total', 'Đạt / không đạt / tổng')}>{run.status === 'COMPLETED' ? `${run.passed} / ${run.failed} / ${run.total}` : '–'}</td>

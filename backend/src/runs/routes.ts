@@ -2,12 +2,12 @@ import { Router } from 'express'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import { hasRole } from '../../../shared/access.ts'
-import { generatedSuiteId, suites } from '../../../shared/suite.ts'
+import { accessSuiteId, generatedSuiteId, suites } from '../../../shared/suite.ts'
 import { generatedPlan } from '../generated/plan.ts'
 import { currentUser, requireRole } from '../auth/session.ts'
 import { cancelRun, listTestRuns, requestRun } from './store.ts'
 
-const requestSchema = z.strictObject({ scope_id: z.guid(), suite: z.enum([...suites.map(suite => suite.id), generatedSuiteId]) })
+const requestSchema = z.strictObject({ scope_id: z.guid(), suite: z.enum([...suites.map(suite => suite.id), generatedSuiteId, accessSuiteId]) })
 
 export function runRoutes(pool: Pool) {
   const router = Router()

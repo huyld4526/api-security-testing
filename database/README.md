@@ -31,7 +31,7 @@ Bảng dùng UUID; thời điểm là `timestamptz`. Trạng thái và loại đ
 
 ## Bảo mật
 
-Không lưu credential trong bất kỳ bảng nào, kể cả `config_snapshot`, `metadata`, URL, lỗi hay audit log. API nhập báo cáo chỉ chấp nhận metadata kết quả theo hợp đồng; không nhận request/response gốc. Nếu hệ thống khác ghi bằng chứng theo schema, bên ghi phải che dữ liệu trước khi lưu: các cột `*_sanitized` không tự động che. Mật khẩu Portal chỉ lưu dạng băm scrypt, token phiên chỉ lưu dạng SHA-256. `n52_app` chỉ được thêm vào `audit_logs`, không sửa hay xóa, và không xóa được `scan_scopes`.
+Token và mật khẩu của tài khoản thử và biến bí mật của phần Gửi request chỉ nằm ở cột `access_accounts.secret`, `client_secrets.secret`, đã mã hóa bằng `N52_SECRET_KEY` ngoài database; bản sao lưu database không đủ để đọc chúng. Không lưu credential ở nơi nào khác, kể cả `config_snapshot`, `metadata`, URL, lỗi hay audit log. API nhập báo cáo chỉ chấp nhận metadata kết quả theo hợp đồng; không nhận request/response gốc. Nếu hệ thống khác ghi bằng chứng theo schema, bên ghi phải che dữ liệu trước khi lưu: các cột `*_sanitized` không tự động che. Mật khẩu Portal chỉ lưu dạng băm scrypt, token phiên chỉ lưu dạng SHA-256. `n52_app` chỉ được thêm vào `audit_logs`, không sửa hay xóa, và không xóa được `scan_scopes`.
 
 ## Truy vấn màn hình
 

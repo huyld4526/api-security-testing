@@ -1,8 +1,10 @@
 import express, { type ErrorRequestHandler } from 'express'
 import type { Pool } from 'pg'
+import { accessRoutes } from './access/routes.ts'
 import { listAudit } from './audit.ts'
 import { authRoutes } from './auth/routes.ts'
 import { authenticate, requireRole } from './auth/session.ts'
+import { clientRoutes } from './client/routes.ts'
 import { explanationRoutes } from './explain/routes.ts'
 import { kiwiRoutes } from './kiwi/routes.ts'
 import { configuredProviders, type Provider } from './llm/providers.ts'
@@ -11,6 +13,7 @@ import { reportRoutes } from './reports/routes.ts'
 import { runRoutes } from './runs/routes.ts'
 import { scopeRoutes } from './scopes/routes.ts'
 import { specRoutes } from './specs/routes.ts'
+import { targetRoutes } from './targets/routes.ts'
 import { trafficRoutes } from './traffic/routes.ts'
 import { userRoutes } from './users/routes.ts'
 
@@ -44,10 +47,14 @@ export function createApp(pool: Pool, providers: Provider[] = configuredProvider
     }
     next()
   })
+  // Descriptions of real APIs are large; only signed-in people may send that much.
+  app.use('/api/specs', authenticate(pool), express.json({ limit: '8mb' }))
+  // Imported collections, and files sent with a request.
+  app.use('/api/client', authenticate(pool), express.json({ limit: '20mb' }), clientRoutes(pool))
   app.use('/api', express.json({ limit: '512kb' }))
   app.get('/api/health', async (_req, res) => {
     try {
-      await pool.query('SELECT s.suite,c.rule_id FROM scan_runs s,test_cases c,kiwi_execution_snapshots,sessions,test_proposals,finding_explanations,traffic_operations LIMIT 0')
+      await pool.query('SELECT s.suite,c.rule_id FROM scan_runs s,test_cases c,kiwi_execution_snapshots,sessions,test_proposals,finding_explanations,traffic_operations,access_profiles,access_accounts,client_items,client_secrets,client_history LIMIT 0')
       res.json({ ok: true })
     } catch {
       res.status(503).json({ error: 'PostgreSQL or the required migrations are unavailable.' })
@@ -58,6 +65,8 @@ export function createApp(pool: Pool, providers: Provider[] = configuredProvider
   app.use('/api/scopes', scopeRoutes(pool))
   app.use('/api/runs', runRoutes(pool))
   app.use('/api/specs', specRoutes(pool))
+  app.use('/api/targets', targetRoutes(pool))
+  app.use('/api/access', accessRoutes(pool))
   app.use('/api/proposals', proposalRoutes(pool, providers))
   app.use('/api/users', requireRole('ADMIN'), userRoutes(pool))
   app.get('/api/audit', requireRole('ADMIN'), async (_req, res) => { res.json(await listAudit(pool)) })

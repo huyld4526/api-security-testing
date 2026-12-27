@@ -7,8 +7,9 @@ import { useCan } from '../../lib/session';
 import { Badge, EmptyState, Field, RequestError, ResourceView, SectionTitle, Table } from '../../ui/kit';
 import { Proposals } from './Proposals';
 
-// The API accepts 512 KiB per request, including the wrapper around the file.
-const maxFileSize = 500 * 1024;
+// The API accepts 512 KiB per request and 8 MiB for descriptions, including the wrapper around the file.
+const maxTrafficSize = 500 * 1024;
+const maxSpecSize = 7 * 1024 * 1024;
 type Version = { id: string; target_id: string; version_label: string };
 
 export function ApiCatalog() {
@@ -44,7 +45,7 @@ function VersionCatalog({ version }: { version: Version }) {
 }
 
 // Reads a JSON file the person picked; the callback gets the parsed document.
-function JsonFile({ label, accept, onDocument }: { label: string; accept: string; onDocument: (fileName: string, document: unknown) => Promise<void> }) {
+function JsonFile({ label, accept, maxSize = maxTrafficSize, onDocument }: { label: string; accept: string; maxSize?: number; onDocument: (fileName: string, document: unknown) => Promise<void> }) {
   const { t } = useLanguage();
   const [busy, setBusy] = useState(false);
   const [invalid, setInvalid] = useState('');
@@ -53,12 +54,15 @@ function JsonFile({ label, accept, onDocument }: { label: string; accept: string
   async function submit(file: File) {
     setProblem(null);
     setInvalid('');
-    if (file.size > maxFileSize) { setInvalid(t('The file is too large (limit: 500 KiB).', 'Tệp quá lớn (giới hạn 500 KiB).')); return; }
+    if (file.size > maxSize) { setInvalid(t(`The file is too large (limit: ${Math.round(maxSize / 1024)} KiB).`, `Tệp quá lớn (giới hạn ${Math.round(maxSize / 1024)} KiB).`)); return; }
     setBusy(true);
     try {
       let document: unknown;
-      try { document = JSON.parse(await file.text()); } catch {
-        setInvalid(t('The file is not valid JSON. Export it as JSON, not YAML.', 'Tệp không phải JSON hợp lệ. Hãy xuất dạng JSON, không phải YAML.'));
+      try {
+        const text = await file.text();
+        document = /\.ya?ml$/i.test(file.name) ? (await import('yaml')).parse(text) : JSON.parse(text);
+      } catch {
+        setInvalid(t('The file cannot be read. Check that it is complete.', 'Không đọc được tệp. Hãy kiểm tra tệp có đầy đủ và đúng định dạng không.'));
         return;
       }
       await onDocument(file.name, document);
@@ -84,9 +88,9 @@ function JsonFile({ label, accept, onDocument }: { label: string; accept: string
 export function SpecImport({ versionId, onImported }: { versionId: string; onImported: (spec: Spec) => void }) {
   const { t } = useLanguage();
   return <section className="n52-card n52-stack">
-    <JsonFile label={t('Import an OpenAPI 3 file (JSON)', 'Nhập tệp OpenAPI 3 (JSON)')} accept=".json,application/json"
+    <JsonFile label={t('Choose an OpenAPI 3 file (JSON, YAML) or a Postman collection', 'Chọn tệp OpenAPI 3 (JSON, YAML) hoặc Postman Collection')} accept=".json,.yaml,.yml,application/json" maxSize={maxSpecSize}
       onDocument={async (fileName, document) => onImported(await importSpec(versionId, fileName, document))} />
-    <p className="n52-note">{t('Only methods, paths, field names and types are stored. Descriptions, examples and the file itself are not.', 'Chỉ lưu phương thức, đường dẫn, tên và kiểu trường. Không lưu mô tả, ví dụ hay tệp gốc.')}</p>
+    <p className="n52-note">{t('Only methods, paths, field names and types are stored. Descriptions, examples, saved tokens and the file itself are not.', 'Chỉ lưu phương thức, đường dẫn, tên và kiểu trường. Không lưu mô tả, ví dụ, token đã lưu hay tệp gốc.')}</p>
   </section>;
 }
 

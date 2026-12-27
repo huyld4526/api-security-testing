@@ -32,6 +32,7 @@ set('N52_DB_CONTAINER', 'n52-portal-db')
 set('N52_DB_ADMIN_PASSWORD', admin)
 set('N52_DB_PORT', port)
 set('MOBILE_V2_JWT_SECRET', jwt)
+set('N52_SECRET_KEY', randomBytes(32).toString('hex'))
 writeFileSync('.env', env, { mode: 0o600 })
 
 run('docker', ['compose', '--env-file', '.env', '-f', 'infra/portal/compose.yaml', 'up', '-d', '--wait'])

@@ -47,7 +47,7 @@ export function Login({ onSignedIn }: { onSignedIn: (user: User) => void }) {
           </div>
         </div>
         {problem && <div role="alert" className="n52-notice n52-notice-error">{problem}</div>}
-        <button className="_7TnBkG_button" type="submit" disabled={busy}>{busy ? t('Signing in…', 'Đang đăng nhập…') : t('Sign in', 'Đăng nhập')}</button>
+        <button className="_7TnBkG_button n52-btn n52-btn-primary" type="submit" disabled={busy}>{busy ? t('Signing in…', 'Đang đăng nhập…') : t('Sign in', 'Đăng nhập')}</button>
       </form>
     </div>
   </div>;

@@ -1,0 +1,86 @@
+/* N5.2 slots in the saved homepage HTML. Desktop landmarks follow the reference frame. */
+.n52-landing-header ._6WDmGW_header { min-height: clamp(75px, 5.7vw, 90px); padding-inline: clamp(24px, 2.25vw, 36px) clamp(24px, 3.4vw, 54px); }
+.n52-landing-header .n52-logo { max-width: none; font-family: 'Fira Code', Consolas, monospace; font-size: clamp(20px, 1.9vw, 30px); letter-spacing: .04em; }
+.n52-landing-header .n52-logo b { color: #ffab59; font-weight: 600; }
+.n52-landing-header ._6WDmGW_header ._6WDmGW_header_actions { margin-inline-end: clamp(16px, 2.2vw, 36px); }
+.n52-landing-header ._6WDmGW_header ._6WDmGW_header_actions ._6WDmGW_header_cta { padding-inline: clamp(8px, 1vw, 16px); font-size: clamp(15px, 1.22vw, 20px); line-height: 1.35; }
+.n52-landing-header ._6WDmGW_header ._6WDmGW_nav_button { min-height: clamp(43px, 3.45vw, 54px); padding-inline: clamp(12px, 1.3vw, 21px); font-size: clamp(16px, 1.25vw, 20px); }
+.n52-landing-header .n52-nav-group { position: relative; }
+.n52-nav-group > summary, .n52-mobile-group > summary { cursor: pointer; list-style: none; }
+.n52-nav-group > summary::-webkit-details-marker, .n52-mobile-group > summary::-webkit-details-marker { display: none; }
+.n52-nav-group > summary::after, .n52-mobile-group > summary::after { content: ''; display: inline-block; margin-inline-start: .4em; vertical-align: .23em; border: .23em solid transparent; border-bottom: 0; border-top-color: currentColor; }
+.n52-nav-group[open] > summary::after, .n52-mobile-group[open] > summary::after { rotate: 180deg; }
+.n52-landing-header .n52-nav-group[open] { color: #fff; }
+.n52-nav-links { position: absolute; z-index: 1; top: 100%; left: 0; min-width: 210px; width: max-content; padding: 7px; background: #151515; border: 1px solid #ffffff24; border-radius: 12px; box-shadow: 0 14px 28px #0009; }
+.n52-nav-links a { display: block; padding: 10px 12px; border-radius: 6px; }
+.n52-nav-links a:hover { color: #fff; background: #ffffff12; }
+.n52-mobile-group { color: #c7c7c7; margin-bottom: 22px; }
+.n52-mobile-group a { display: block; padding: 10px 12px; }
+
+.n52-intro .fGSamG_wrapper { overflow: clip; isolation: isolate; }
+.n52-intro .fGSamG_interactive { top: -50%; left: -50%; opacity: .65; }
+/* The link that closes a section. */
+.n52-landing-below :is(section, .TQXiSG_wrapper) > a.n52-btn { display: flex; width: fit-content; margin: 50px auto 0; }
+.n52-tech-icon { display: block; flex: none; object-fit: contain; }
+.n52-tech-icon-github { filter: invert(1); }
+.n52-intro .fGSamG_github_icon img { width: 24px; height: 24px; }
+.n52-intro .fGSamG_github .fGSamG_github_count { font-size: 17px; padding: 10px 14px; }
+.n52-intro .fGSamG_gradientBg { width: 100%; height: min(100%, 995px); pointer-events: none; background: radial-gradient(ellipse at 13% 23%, #0c1b2a 0%, transparent 47%), radial-gradient(ellipse at 56% 13%, #2a1a0b 0%, transparent 53%), linear-gradient(#0b0b0b 44%, #090909 70%, #000); }
+.n52-intro .fGSamG_gradientsContainer { opacity: .57; }
+.n52-hero-badge { display: grid; place-items: center; min-width: 25px; height: 25px; padding-inline: 3px; border-radius: 5px; background: #ed6a27; color: white; font-weight: 700; font-size: 11px; }
+.n52-intro .fGSamG_yc_text { margin: 0 0 0 5px; }
+.n52-intro :is(.fGSamG_yc_text, .fGSamG_backed_text) { font-size: 17px; }
+.n52-intro .LERM7a_subtitle { line-height: 1.25; }
+.n52-intro .LERM7a_create_app_container { padding: 0 12px; width: 100%; cursor: pointer; }
+.n52-intro .LERM7a_create_app_container:hover { background: #151515; }
+.n52-intro .LERM7a_create_app_container svg { flex: none; }
+.n52-intro .LERM7a_create_app_container > span { font-family: 'Fira Code', Consolas, monospace; font-size: clamp(16px, 1.3vw, 21px); }
+.n52-intro .LERM7a_create_app_wrapper { margin-inline: auto; }
+.n52-copy-message { position: absolute; inset: auto 15px 8px; text-align: center; color: #ffd5ab; font-size: 13px; }
+.n52-hero-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 22px; text-align: center; font-size: 15px; }
+.n52-hero-links a:not(.n52-link) { color: #bbb; }
+.n52-hero-links a:hover { text-decoration: underline; }
+.sleI8W_side_nav.n52-landing-rail { z-index: 50; width: 49px; right: clamp(24px, 2.6vw, 42px); top: min(60vh, 485px); bottom: auto; padding: 9px 0; gap: 3px; border-radius: 24px; color: #fff; }
+.n52-landing-rail a { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; }
+.n52-landing-rail a:hover { background: #ffffff20; }
+.n52-landing-rail a:nth-child(2) { color: #939bff; }
+
+._9KsPCa_wrapper#coverage { padding: 0; background: #0a0a0a; }
+#coverage ._9KsPCa_container { padding-top: 35px; padding-bottom: 55px; }
+#coverage ._9KsPCa_container > span { padding: 0; color: #aaa; }
+@media (min-width: 1024px) {
+  .n52-intro .fGSamG_landing_section { padding-top: clamp(125px, 11.45vw, 180px); }
+  .n52-intro .fGSamG_main_content_container { padding-top: clamp(78px, 7.9vw, 124px); }
+  .n52-intro .fGSamG_title { font-size: clamp(56px, 5.12vw, 80px); line-height: 1.2; }
+  .n52-intro .fGSamG_hero_code_container { width: 82%; margin-top: 5px; padding: clamp(142px, 13.5vw, 212px) 5% clamp(74px, 7vw, 110px); border-radius: clamp(145px, 15vw, 236px) clamp(145px, 15vw, 236px) 0 0; }
+  .n52-intro .LERM7a_cli_container { width: min(100%, 810px); margin: auto; gap: 18px; padding: 39px 20px 26px; border-radius: clamp(100px, 10vw, 146px) clamp(100px, 10vw, 146px) 0 0; }
+  .n52-intro .LERM7a_subtitle { font-size: clamp(23px, 1.91vw, 30px); }
+  .n52-intro .LERM7a_create_app_wrapper { max-width: 614px; padding: clamp(30px, 2.8vw, 44px); border-radius: clamp(36px, 4.2vw, 66px); }
+  .n52-intro .LERM7a_create_app_container { max-width: 526px; height: clamp(65px, 5.1vw, 80px); border-radius: 22px; }
+}
+@media (max-width: 1100px) {
+  .sleI8W_side_nav.n52-landing-rail { display: none; }
+}
+@media (max-width: 1023px) {
+  .n52-intro .fGSamG_landing_section { padding-top: 120px; }
+  .n52-intro .fGSamG_main_content_container { width: calc(100% - 32px); max-width: 650px; margin: 0; padding: 50px 0 80px; }
+  .n52-intro .LERM7a_cli_container { width: 100%; padding-inline: 18px; }
+  .n52-intro .LERM7a_create_app_wrapper { width: min(90%, 420px); }
+  .n52-intro .fGSamG_hero_code_container { width: 100%; }
+  .n52-landing-header ._6WDmGW_header_drawer .n52-logo { font-size: 18px; max-width: 200px; }
+}
+@media (max-width: 568px) {
+  .n52-intro .fGSamG_landing_section { padding-top: 105px; }
+  .n52-intro .fGSamG_main_content_container { padding: 38px 0 42px; }
+  .n52-intro .fGSamG_info_container { flex-flow: row wrap; justify-content: center; gap: 10px; margin-bottom: 0; }
+  .n52-intro .fGSamG_github .fGSamG_github_count { font-size: 12px; padding: 7px; }
+  .n52-intro .fGSamG_github_icon img { width: 17px; height: 17px; }
+  .n52-intro .fGSamG_yc_backed { padding: 6px; gap: 4px; }
+  .n52-intro :is(.fGSamG_yc_text, .fGSamG_backed_text) { font-size: 12px; }
+  .n52-intro .LERM7a_cli_container { padding: 0; }
+  .n52-intro .LERM7a_create_app_wrapper { padding-bottom: 28px; }
+  .n52-copy-message { inset: auto 6px 4px; font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce), (pointer: coarse) {
+  .n52-intro .fGSamG_interactive { display: none; }
+}

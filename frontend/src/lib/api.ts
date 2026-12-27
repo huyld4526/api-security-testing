@@ -1,8 +1,9 @@
 import type { ApiOperation } from '../../../shared/openapi.ts';
+import type { AccessInput, AccessPlan, NewApi } from '../../../shared/apiAccess.ts';
 import type { NewUser, Role, ScopeRequest, UserChange } from '../../../shared/access.ts';
 import type { categories, severities, results, ReportInput } from '../../../shared/report.ts';
 export { methods, categories, severities, results, observations } from '../../../shared/report.ts';
-export { hasRole, maxScopeDays, roles, scopeRequestSchema, type Role } from '../../../shared/access.ts';
+export { hasRole, maxScopeDays, maxScopeRequests, maxScopeRoutes, roles, scopeRequestSchema, type Role } from '../../../shared/access.ts';
 
 const API_BASE = '/api';
 
@@ -149,7 +150,7 @@ export class ApiError extends Error {
 // Fired when the server no longer accepts the session, so the app can ask to sign in again.
 export const signedOutEvent = 'n52:signed-out';
 
-async function request<T>(path: string, init: RequestInit): Promise<T> {
+export async function request<T>(path: string, init: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, init);
   if (!response.ok) {
     if (response.status === 401) window.dispatchEvent(new Event(signedOutEvent));
@@ -159,7 +160,7 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   return response.json();
 }
 
-const send = <T>(path: string, body: unknown, method = 'POST') => request<T>(path, {
+export const send = <T>(path: string, body: unknown, method = 'POST') => request<T>(path, {
   method,
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body),
@@ -197,6 +198,11 @@ export const requestRun = (scope_id: string, suite: string) => send<TestRun>('/r
 export const cancelRun = (id: string) => send<TestRun>(`/runs/${encodeURIComponent(id)}/cancel`, {});
 
 export const fetchTargets = (signal: AbortSignal) => request<Target[]>('/targets', { signal });
+export const createTarget = (api: NewApi) => send<{ id: string }>('/targets', api);
+export const changeAddress = (versionId: string, base_url: string) => send<{ id: string }>(`/targets/versions/${encodeURIComponent(versionId)}`, { base_url }, 'PATCH');
+export const archiveTarget = (id: string) => send<{ ok: true }>(`/targets/${encodeURIComponent(id)}/archive`, {});
+export const fetchAccess = (versionId: string, signal?: AbortSignal) => request<AccessPlan>(`/access/${encodeURIComponent(versionId)}`, { signal });
+export const saveAccess = (versionId: string, input: AccessInput) => send<AccessPlan>(`/access/${encodeURIComponent(versionId)}`, input, 'PUT');
 export const fetchReports = (signal: AbortSignal) => request<ReportSummary[]>('/scans', { signal });
 export const fetchStatus = (versionId: string, signal: AbortSignal) => request<CheckStatus[]>(`/status/${encodeURIComponent(versionId)}`, { signal });
 export const fetchReport = (id: string, signal: AbortSignal) => request<Report>(`/scans/${encodeURIComponent(id)}`, { signal });

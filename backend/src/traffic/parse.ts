@@ -1,5 +1,5 @@
 import { endpointTemplate, methods } from '../../../shared/report.ts'
-import { SpecError } from '../specs/openapi.ts'
+import { SpecError } from '../../../shared/readOpenApi.ts'
 
 export type Seen = { method: typeof methods[number]; path: string; calls: number; statuses: number[] }
 

@@ -1,9 +1,13 @@
 import { createHash } from 'node:crypto'
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import type { ApiOperation } from '../../../shared/openapi.ts'
 import { audit, transaction } from '../audit.ts'
 
-export async function saveSpec(pool: Pool, actor: string, versionId: string, fileName: string, document: unknown, operations: ApiOperation[]) {
+export type ApiDescription = { format: 'OPENAPI_SPEC' | 'POSTMAN_COLLECTION'; operations: ApiOperation[] }
+const isDescription = "input_format IN ('OPENAPI_SPEC','POSTMAN_COLLECTION') AND source_type='FILE'"
+
+export async function saveSpec(pool: Pool, actor: string, versionId: string, fileName: string, document: unknown,
+  { format, operations }: ApiDescription) {
   const content = JSON.stringify(document)
   const hash = createHash('sha256').update(content).digest('hex')
   return transaction(pool, async db => {
@@ -12,11 +16,11 @@ export async function saveSpec(pool: Pool, actor: string, versionId: string, fil
       WHERE v.id=$1 AND t.is_active FOR NO KEY UPDATE OF v`, [versionId])
     if (!rowCount) return 'missing'
     const [latest] = (await db.query<{ content_hash: string }>(`SELECT content_hash FROM input_sources
-      WHERE target_version_id=$1 AND input_format='OPENAPI_SPEC' AND source_type='FILE' ORDER BY created_at DESC,id LIMIT 1`, [versionId])).rows
+      WHERE target_version_id=$1 AND ${isDescription} ORDER BY created_at DESC,id LIMIT 1`, [versionId])).rows
     if (latest?.content_hash === hash) return 'unchanged'
     const [source] = (await db.query<{ id: string }>(`INSERT INTO input_sources
       (target_version_id,input_format,source_type,file_name,file_size,content_hash,created_at)
-      VALUES ($1,'OPENAPI_SPEC','FILE',$2,$3,$4,clock_timestamp()) RETURNING id`, [versionId, fileName, Buffer.byteLength(content), hash])).rows
+      VALUES ($1,$5,'FILE',$2,$3,$4,clock_timestamp()) RETURNING id`, [versionId, fileName, Buffer.byteLength(content), hash, format])).rows
     await db.query(`WITH incoming AS (
         SELECT method,path,operation_id,jsonb_build_object('auth',auth,'parameters',parameters,'body',body) AS metadata
         FROM jsonb_to_recordset($3::jsonb) AS i(method text,path text,operation_id text,auth boolean,parameters jsonb,body jsonb)
@@ -32,9 +36,9 @@ export async function saveSpec(pool: Pool, actor: string, versionId: string, fil
   })
 }
 
-export async function latestSpec(pool: Pool, versionId: string) {
+export async function latestSpec(pool: Pool | PoolClient, versionId: string) {
   const [source] = (await pool.query<{ id: string; file_name: string; created_at: Date }>(`SELECT id,file_name,created_at FROM input_sources
-    WHERE target_version_id=$1 AND input_format='OPENAPI_SPEC' AND source_type='FILE' ORDER BY created_at DESC,id LIMIT 1`, [versionId])).rows
+    WHERE target_version_id=$1 AND ${isDescription} ORDER BY created_at DESC,id LIMIT 1`, [versionId])).rows
   if (!source) return { source: null, operations: [] }
   const { rows } = await pool.query<{ method: string; path: string; operation_id: string | null; metadata: object }>(`SELECT
     e.method,e.path_template AS path,e.operation_id,e.metadata FROM input_source_endpoints l JOIN endpoints e ON e.id=l.endpoint_id

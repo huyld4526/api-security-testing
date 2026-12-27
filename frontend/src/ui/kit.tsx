@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, type MouseEvent, type ReactNode } from 'react
 import { AlertTriangle, CheckCircle2, CircleDashed, CircleHelp, X } from 'lucide-react';
 import { ApiError, type ReportSummary, type Result, type Severity } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
+import { serverText } from '../lib/messages';
 import { reportLabel, type ReportHistory, type Resource } from '../lib/resource';
 
 export function PageHero({ title, description, above, children }: { title: ReactNode; description?: ReactNode; above?: ReactNode; children?: ReactNode }) {
@@ -18,14 +19,8 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
   return <div className="n52-section-title"><h2 className="TcDH6G_heading n52-h2">{children}</h2>{action}</div>;
 }
 
-// The framed call-to-action of the marketing site.
 export function Cta({ href, onClick, primary, children }: { href: string; onClick?: (event: MouseEvent) => void; primary?: boolean; children: ReactNode }) {
-  const active = primary ? 'OzpH2q_active' : '';
-  return <a className={`OzpH2q_ctaContainer ${active}`} href={href} onClick={onClick}>
-    <span className="OzpH2q_ctaFrame"><span className={`OzpH2q_ctaContentContainer ${active}`}>
-      <span className={`OzpH2q_ctaContent OzpH2q_spaced ${active}`}><span>{children}</span></span>
-    </span></span>
-  </a>;
+  return <a className={`n52-btn${primary ? ' n52-btn-primary' : ''}`} href={href} onClick={onClick}>{children}</a>;
 }
 
 export function EmptyState({ children }: { children: ReactNode }) {
@@ -61,7 +56,7 @@ export function SeverityBadge({ severity }: { severity: Severity }) {
 }
 
 export function RequestError({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const status = error instanceof ApiError ? error.status : 0;
   const message = !status ? t('We cannot reach the server. Check your connection and try again.', 'Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.')
     : status === 403 ? t('Your account is not allowed to do this.', 'Tài khoản của bạn chưa được phép làm việc này.')
@@ -69,7 +64,7 @@ export function RequestError({ error, onRetry }: { error: unknown; onRetry?: () 
     : status >= 500 ? t('Something went wrong on our side. Please try again.', 'Hệ thống đang gặp trục trặc. Vui lòng thử lại.')
     : t('This could not be completed.', 'Chưa thực hiện được yêu cầu này.');
   return <div className="n52-notice n52-notice-error" role="alert">
-    <span>{message}{error instanceof ApiError && error.detail && <small>{error.detail}</small>}</span>
+    <span>{message}{error instanceof ApiError && error.detail && <small>{serverText(error.detail, lang)}</small>}</span>
     {onRetry && <button type="button" className="n52-btn" onClick={onRetry}>{t('Try again', 'Thử lại')}</button>}
   </div>;
 }
@@ -98,12 +93,12 @@ export function Tabs<T extends string>({ label, value, options, onChange }: { la
   </div>;
 }
 
-export function Modal({ title, above, onClose, children }: { title: string; above?: ReactNode; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, above, wide, onClose, children }: { title: string; above?: ReactNode; wide?: boolean; onClose: () => void; children: ReactNode }) {
   const { t } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => { dialog.current!.showModal(); }, []);
-  return <dialog ref={dialog} className="n52-modal" aria-labelledby={titleId} onClose={onClose}
+  return <dialog ref={dialog} className={`n52-modal${wide ? ' n52-modal-wide' : ''}`} aria-labelledby={titleId} onClose={onClose}
     onClick={event => { if (event.target === dialog.current) dialog.current.close(); }}>
     <div className="n52-glow n52-stack">
       <div className="n52-modal-top"><div className="n52-actions">{above}</div>

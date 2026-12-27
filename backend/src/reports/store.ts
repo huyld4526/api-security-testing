@@ -1,24 +1,29 @@
 import { createHash } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import type { z } from 'zod'
+import { redact } from '../../../shared/redact.ts'
 import type { ReportCheck } from '../../../shared/report.ts'
 import { audit } from '../audit.ts'
 import { fingerprint, guidance, type reportSchema } from './schema.ts'
 
+// What the Portal observed itself may say why, what was sent and what stood out.
+export type StoredCheck = ReportCheck & { note?: string; request?: string; detail?: string }
+
 // Stores the checks of one run together with their endpoints, cases and evidence.
 export async function saveChecks(db: PoolClient, run: { id: string; target_version_id: string; input_source_id: string },
-  checks: ReportCheck[], description: string) {
+  checks: StoredCheck[], description: string) {
   const findings = checks.map(item => {
     const [title, remediation] = guidance[item.category]
     const expected = item.evidence ? `${title}: ${item.evidence.expected}` : title
     const actual = item.evidence?.observed ?? item.result
-    const summary = [item.status_code && `HTTP ${item.status_code}`, item.evidence?.observed].filter(Boolean).join(' · ')
-    return { ...item, fingerprint: fingerprint(item), title, expected, actual, remediation, summary, actor: item.evidence?.actor ?? 'SYSTEM' }
+    const summary = [item.status_code && `HTTP ${item.status_code}`, item.evidence?.observed, item.detail?.slice(0, 500)].filter(Boolean).join(' · ')
+    return { ...item, fingerprint: fingerprint(item), title, expected, actual, remediation, summary, actor: item.evidence?.actor ?? 'SYSTEM',
+      description: item.note ?? description, request: item.request ? redact(item.request).text : '' }
   })
   await db.query(`WITH incoming AS (
       SELECT * FROM jsonb_to_recordset($4::jsonb) AS i(method text, endpoint text, category text, severity text,
         result text, fingerprint text, title text, expected text, actual text, remediation text,
-        rule_id text, actor text, summary text)
+        rule_id text, actor text, summary text, description text, request text)
     ), routes AS (
       INSERT INTO endpoints(target_version_id,method,path_template)
       SELECT DISTINCT $1::uuid, method, endpoint FROM incoming ORDER BY method, endpoint
@@ -36,12 +41,12 @@ export async function saveChecks(db: PoolClient, run: { id: string; target_versi
     ), results AS (
       INSERT INTO findings(scan_run_id,test_case_id,endpoint_id,fingerprint,category,severity,result,title,description,
                            expected_result,actual_result,remediation)
-      SELECT $3,case_id,endpoint_id,fingerprint,category,severity,result,title,$5,
+      SELECT $3,case_id,endpoint_id,fingerprint,category,severity,result,title,p.description,
              expected,actual,p.remediation FROM prepared p JOIN cases c ON c.id=p.case_id
       RETURNING id,test_case_id
     ) INSERT INTO finding_evidence(finding_id,actor,request_sanitized,response_sanitized)
-    SELECT r.id,p.actor,'',p.summary FROM results r JOIN prepared p ON p.case_id=r.test_case_id
-    WHERE p.summary <> ''`, [run.target_version_id,run.input_source_id,run.id,JSON.stringify(findings),description])
+    SELECT r.id,p.actor,p.request,p.summary FROM results r JOIN prepared p ON p.case_id=r.test_case_id
+    WHERE p.summary <> ''`, [run.target_version_id,run.input_source_id,run.id,JSON.stringify(findings)])
 }
 
 export async function importReport(pool: Pool, report: z.infer<typeof reportSchema>, actor: string | null) {

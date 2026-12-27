@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { explainFinding, exportUrl, fetchReport, type Finding, type Report, type Result } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
+import { noteText } from '../../../shared/apiAccess.ts';
 import { bySeverity, headline, plain } from '../lib/plain';
 import { reportDate, useResource, type ReportHistory } from '../lib/resource';
 import { go, link } from '../lib/route';
 import { useCan } from '../lib/session';
 import { Badge, EmptyState, Modal, PageHero, RequestError, ResourceView, ResultBadge, SelectedReport, SeverityBadge, Table, Tabs } from '../ui/kit';
+import { AgentPrompt } from '../ui/AgentPrompt';
 import { ProviderPicker } from '../ui/ProviderPicker';
 
 function exportFindings(findings: Finding[], format: 'json' | 'csv') {
@@ -108,6 +110,7 @@ function FindingPanel({ finding, report, onChange }: { finding: Finding; report:
   const canExplain = useCan('ANALYST') && isProblem;
   const [problem, setProblem] = useState<{ error: unknown } | null>(null);
   const words = plain(finding, t);
+  const note = noteText(finding.description, t);
   const ai = finding.explanation;
 
   async function explain(provider: string, confirmed: boolean) {
@@ -124,8 +127,10 @@ function FindingPanel({ finding, report, onChange }: { finding: Finding; report:
     <p className="n52-note"><code>{finding.method} {finding.endpoint}</code> · {report.target_name} {report.version_label}</p>
 
     {isProblem ? <>
-      <section><h3>{t('Why it matters', 'Vì sao cần quan tâm')}</h3><p>{finding.result === 'FAIL' ? words.why : t('The check could not reach a clear answer, so it is not counted as passed. Run it again.', 'Lần kiểm tra chưa có câu trả lời rõ ràng nên không được tính là đạt. Hãy chạy lại.')}</p></section>
+      <section><h3>{t('Why it matters', 'Vì sao cần quan tâm')}</h3><p>{finding.result === 'FAIL' ? words.why : note ?? t('The check could not reach a clear answer, so it is not counted as passed. Run it again.', 'Lần kiểm tra chưa có câu trả lời rõ ràng nên không được tính là đạt. Hãy chạy lại.')}</p></section>
+      {finding.result === 'FAIL' && note && <section><h3>{t('What happened', 'Điều đã xảy ra')}</h3><p>{note}</p></section>}
       {finding.result === 'FAIL' && <section><h3>{t('How to fix it', 'Cách sửa')}</h3><p>{words.fix}</p></section>}
+      <AgentPrompt finding={finding} report={report} />
       <section className="n52-card n52-stack">
         <h3><Sparkles size={18} aria-hidden /> {t('AI assistant', 'Trợ lý AI')}</h3>
         {ai ? <>
@@ -139,7 +144,7 @@ function FindingPanel({ finding, report, onChange }: { finding: Finding; report:
           localNote={t('Runs on this machine; nothing leaves it.', 'Chạy trên máy này, không gửi gì ra ngoài.')} onRun={explain} />}
         {problem && <RequestError error={problem.error} />}
       </section>
-    </> : <p>{finding.result === 'PASS' ? t('The system answered as it should in this check.', 'Trong lần kiểm tra này, hệ thống đã phản hồi đúng như mong đợi.') : t('This was outside what was allowed for this run, so nothing is known about it.', 'Nội dung này nằm ngoài phạm vi được phép của lần chạy, nên chưa có kết luận.')}</p>}
+    </> : <p>{note ? note : finding.result === 'PASS' ? t('The system answered as it should in this check.', 'Trong lần kiểm tra này, hệ thống đã phản hồi đúng như mong đợi.') : t('This was outside what was allowed for this run, so nothing is known about it.', 'Nội dung này nằm ngoài phạm vi được phép của lần chạy, nên chưa có kết luận.')}</p>}
 
     <details className="n52-details"><summary>{t('Technical details', 'Chi tiết kỹ thuật')}</summary>
       <dl className="n52-facts">

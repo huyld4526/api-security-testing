@@ -7,7 +7,7 @@ import pg from 'pg'
 import { checksFor, needsOwnershipCheck } from '../../shared/openapi.ts'
 import type { Role } from '../../shared/access.ts'
 import { createApp } from '../src/app.ts'
-import { readOpenApi } from '../src/specs/openapi.ts'
+import { readOpenApi } from '../../shared/readOpenApi.ts'
 import { createUser } from '../src/users/store.ts'
 
 const load = async (path: string) => JSON.parse(await readFile(new URL(`../../targets/${path}`, import.meta.url), 'utf8'))

@@ -1,5 +1,6 @@
 import pg, { type Pool } from 'pg'
-import { coveredTests, generatedSuiteId, requestsNeeded, suitesFor } from '../../../shared/suite.ts'
+import { accessSuiteId, coveredTests, generatedSuiteId, requestsNeeded, suitesFor } from '../../../shared/suite.ts'
+import { planFor } from '../access/store.ts'
 import { audit, transaction } from '../audit.ts'
 import { generatedPlan } from '../generated/plan.ts'
 
@@ -37,6 +38,7 @@ export async function requestRun(pool: Pool, actor: string, scopeId: string, sui
       if (!scope) return 'missing'
       const suite: { id: string; tests: readonly { routes: { method: string; path: string }[]; accounts: string[]; requests: number }[] } | undefined =
         suiteId === generatedSuiteId ? { id: generatedSuiteId, ...await generatedPlan(db, scope.target_version_id) }
+        : suiteId === accessSuiteId ? { id: accessSuiteId, ...await planFor(db, scope.target_version_id) }
         : suitesFor(scope).find(item => item.id === suiteId)
       if (!suite) return 'unsupported'
       const tests = coveredTests(suite, scope)

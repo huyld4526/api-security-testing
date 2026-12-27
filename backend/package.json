@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=../.env dev.mjs",
     "runner": "node --env-file-if-exists=../.env src/runner/main.ts",
+    "client": "node src/client/cli.ts",
     "user:set": "node --env-file-if-exists=../.env src/users/cli.ts",
     "check": "tsc -p tsconfig.json",
     "test": "node --test --test-concurrency=1 tests/*.test.ts"

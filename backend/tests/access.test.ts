@@ -193,7 +193,7 @@ test('a run needs a scope approved by someone else that is still active', option
   finally { await pool.query("UPDATE target_versions SET base_url='http://127.0.0.1:8002' WHERE id=$1", [v2]) }
 
   for (const change of [{ expires_at: scope().valid_from }, { expires_at: new Date(Date.now() + 40 * 86_400_000).toISOString() },
-    { max_requests: 257 }, { routes: [] }, { routes: [{ method: 'GET', path: 'https://unit.invalid/' }] }, { accounts: ['alice:secret'] }]) {
+    { max_requests: 2001 }, { routes: [] }, { routes: [{ method: 'GET', path: 'https://unit.invalid/' }] }, { accounts: ['alice:secret'] }]) {
     assert.equal((await call('/scopes', { cookie: analyst.cookie, body: scope(change) })).status, 400, JSON.stringify(change))
   }
   const actions = (await pool.query('SELECT action FROM audit_logs WHERE resource_id=$1 ORDER BY created_at', [wanted.id])).rows.map(row => row.action)

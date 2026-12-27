@@ -1,0 +1,125 @@
+/* Refill the original home sections with N5.2 previews instead of the vendor illustrations. */
+.n52-landing-below { background: #0a0a0a; overflow: clip; }
+.n52-landing-below .TcDH6G_heading { max-width: min(970px, 100%); margin-inline: auto; text-wrap: balance; }
+.n52-landing-below .TcDH6G_wrapper, .n52-landing-below .UBdULG_wrapper { padding-inline: 16px; }
+.n52-landing-below .UBdULG_description { text-wrap: pretty; }
+.n52-coverage ._9KsPCa_container { gap: 25px; }
+._9KsPCa_companies.n52-coverage-items { gap: 20px 36px; }
+.n52-coverage-items li { display: flex; align-items: center; gap: 10px; color: #c0c0c0; font-size: 16px; }
+.n52-coverage-items svg { color: #999; flex: none; }
+.n52-coverage-items b { font-weight: 600; }
+
+.XZwAfW_wrapper.n52-showcase { max-width: 1380px; margin: clamp(100px, 14vw, 224px) auto clamp(112px, 13vw, 200px); padding-inline: 20px; }
+.n52-showcase .XZwAfW_note { max-width: 100%; }
+.n52-showcase .XZwAfW_top { margin: 55px auto 0; }
+.n52-showcase .XZwAfW_bottom { margin: 24px auto 0; }
+.n52-showcase .XZwAfW_mainContent.n52-showcase-stage { transform: none; width: 100%; max-width: none; margin-inline: auto; padding-block: 1px; background: url(/assets/images/website/home/prebuiltUI/bottombg.webp) center bottom / 100% auto no-repeat, radial-gradient(ellipse at 50% 65%, #122137 0, #0a0a0a00 68%); }
+.n52-showcase ._7TnBkG_container { margin: clamp(32px, 5vw, 72px) auto 46px; }
+.n52-showcase ._7TnBkG_mainContent { width: min(100%, 554px); min-width: 0; padding: 30px; }
+.n52-showcase ._7TnBkG_outputContainer { padding: 0; }
+.n52-showcase ._7TnBkG_output { padding: 24px 20px; }
+.n52-showcase ._7TnBkG_themeWrapper { width: fit-content; height: auto; padding: 5px; margin: 0 auto 20px; }
+.n52-showcase ._7TnBkG_themeContainer { width: auto; height: auto; }
+.n52-showcase-controls button, .n52-architecture .A75H6G_buttons button { min-height: 38px; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+.n52-showcase-controls button[aria-pressed="true"], .n52-architecture .A75H6G_buttons button[aria-pressed="true"] { background: #fff1; color: #ffb371; }
+.n52-showcase-report ul { display: grid; }
+.n52-showcase-report li { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding: 11px 0; }
+.n52-showcase-report li + li { border-top: 1px solid #ffffff16; }
+.n52-showcase-report small { display: block; color: #aaa; font-size: 13px; }
+.n52-showcase .n52-showcase-code { position: static; width: 92%; margin: 24px auto -55px; }
+.n52-showcase ._7TnBkG_codeContainer { width: 100%; }
+.n52-showcase ._7TnBkG_codeBody { height: auto; max-height: none; padding: 12px 16px; color: #8ec3f4; font-size: 13px; }
+
+.n52-architecture .A75H6G_bg { top: -90px; max-width: 1160px; width: 100%; background: radial-gradient(ellipse at 65% 42%, #142441 0, transparent 61%), radial-gradient(ellipse at 35% 45%, #23150e 0, transparent 61%); opacity: .68; }
+.n52-architecture .A75H6G_content { padding-block: clamp(38px, 6vw, 94px) clamp(32px, 5vw, 68px); }
+.n52-architecture-note { width: min(100%, 520px); margin-top: 28px; text-align: center; }
+.n52-architecture-note summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: #ffd1a7; padding: 8px 15px; border: 1px solid #ffffff26; border-radius: 8px; background: #171310; }
+.n52-architecture-note p { margin-top: 14px; color: #bbb; }
+.n52-architecture .A75H6G_desktopImages { position: relative; gap: clamp(40px, 6.8vw, 106px); }
+.n52-architecture .A75H6G_nonDesktopContainer { min-height: 0; position: relative; }
+.n52-architecture .A75H6G_buttons { gap: 8px; margin-bottom: 18px; }
+.n52-architecture .A75H6G_buttons button { border: 1px solid #ffffff25; }
+.n52-architecture .A75H6G_imageContainer { width: 100%; }
+.n52-architecture-card { width: min(380px, 100%); padding: clamp(14px, 3vw, 28px); border: 1px solid #35373d; border-radius: 27px; background: #101117; box-shadow: 0 20px 48px #0009; }
+.n52-architecture-card h3 { margin-bottom: 20px; color: #fff; font-size: 19px; font-weight: 650; text-align: center; }
+.n52-architecture-card li > div { display: flex; align-items: center; gap: 12px; border: 1px solid #ffffff1d; border-radius: 12px; padding: 14px 12px; background: #ffffff08; }
+.n52-architecture-card li > div svg { color: #f7a258; flex: none; }
+.n52-architecture-card small { display: block; color: #aaa; font-size: 13px; }
+.n52-flow-arrow { margin: 5px auto; color: #777; }
+
+.n52-tech.vndyAW_container {
+  --n52-tech-gap: clamp(10px, 1.55vw, 24px);
+  background: radial-gradient(ellipse at center, #19294173, transparent 58%);
+}
+.n52-tech h2 { letter-spacing: .15em; text-align: center; color: #c3c8d0; margin: 0 12px 36px; font-size: clamp(14px, 1.25vw, 18px); font-weight: 600; text-transform: uppercase; }
+.n52-tech .vndyAW_imagesContainer {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: var(--n52-tech-gap);
+  width: min(1320px, calc(100% - 48px));
+  max-width: none;
+}
+.n52-tech .vndyAW_imageContainer { width: 100%; height: auto; aspect-ratio: 1; }
+.n52-tech .vndyAW_imageContainer :is(img, svg) { width: clamp(29px, 3vw, 48px); height: auto; aspect-ratio: 1; }
+.n52-tech .vndyAW_imageContentContainer:focus-within .vndyAW_tooltip { visibility: visible; opacity: 1; }
+.n52-tech .vndyAW_imageContainer:hover { border-color: #767e92; }
+.n52-tech .n52-tech-toggle,
+.n52-tech .n52-tech-group[aria-hidden] { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .n52-tech .n52-tech-toggle {
+    display: inline-flex;
+    align-self: center;
+    margin: -12px 0 20px;
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  /* Keyboard focus restores the static grid so off-screen links are never clipped. */
+  .n52-tech-viewport:not(:has(a:focus-visible)) {
+    --n52-tech-loop: max(100%, 880px);
+    width: min(1320px, calc(100% - 32px));
+    /* The mask also cuts what overflows below, so the tooltips get room inside the box. */
+    margin: 0 auto -60px;
+    padding-bottom: 60px;
+    overflow-x: clip;
+    mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  }
+  .n52-tech-viewport:not(:has(a:focus-visible)) .n52-tech-track {
+    display: flex;
+    animation: n52-tech-scroll 34s linear infinite;
+    animation-play-state: var(--n52-tech-play, running);
+  }
+  .n52-tech-viewport:not(:has(a:focus-visible)) .n52-tech-group {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    flex: 0 0 var(--n52-tech-loop);
+    box-sizing: border-box;
+    margin: 0;
+    padding-inline-end: var(--n52-tech-gap);
+  }
+  .n52-tech[data-paused] { --n52-tech-play: paused; }
+  @keyframes n52-tech-scroll { to { transform: translateX(calc(-1 * var(--n52-tech-loop))); } }
+}
+@media (hover: hover) {
+  .n52-tech-viewport:hover { --n52-tech-play: paused; }
+}
+@media (max-width: 800px) {
+  .n52-tech .vndyAW_imagesContainer {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: min(400px, calc(100% - 40px));
+  }
+  .n52-tech .vndyAW_imageContainer :is(img, svg) { width: clamp(36px, 9vw, 48px); }
+}
+@media (max-width: 586px) {
+  .n52-coverage-items li { font-size: 14px; }
+  ._9KsPCa_companies.n52-coverage-items { gap: 12px 18px; }
+  .n52-coverage-items svg { width: 18px; }
+  .XZwAfW_wrapper.n52-showcase { padding-inline: 12px; }
+  .n52-showcase ._7TnBkG_mainContent { padding: 13px; }
+  .n52-showcase ._7TnBkG_output { padding: 16px 12px; }
+  .n52-showcase ._7TnBkG_container { margin-bottom: 55px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .n52-architecture .A75H6G_animatedGradient::after { animation: none; }
+}

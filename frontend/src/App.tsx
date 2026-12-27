@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type FormEvent } from 'react';
 import { ApiError, changePassword, fetchMe, fetchReports, hasRole, signedOutEvent, signOut, type User } from './lib/api';
 import { LanguageContext, useLanguage, type Language } from './lib/i18n';
 import { useResource } from './lib/resource';
@@ -10,8 +10,11 @@ import { Home } from './pages/Home';
 import { Guest } from './pages/Landing';
 import { Results } from './pages/Results';
 import { Tools } from './pages/tools/Tools';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 import { Modal, RequestError } from './ui/kit';
 import { Footer, Header, projectLinks, type NavItem } from './ui/Shell';
+
+const Client = lazy(() => import('./pages/client/Client').then(page => ({ default: page.Client })));
 
 export default function App() {
   const [lang, setLanguage] = useState<Language>(() => localStorage.getItem('n52-language') === 'en' ? 'en' : 'vi');
@@ -93,6 +96,7 @@ function Site({ user, onSignOut }: { user: User; onSignOut: () => void }) {
   const pages: NavItem[] = [
     { id: 'home', label: t('Home', 'Trang chủ'), href: link('home') },
     ...canCheck ? [{ id: 'check', label: t('Check', 'Kiểm tra'), href: link('check') }] : [],
+    { id: 'client', label: t('Send requests', 'Gửi request'), href: link('client') },
     { id: 'results', label: t('Results', 'Kết quả'), href: link('results') },
     { id: 'compare', label: t('Compare', 'So sánh'), href: link('compare') },
     { id: 'tools', label: t('Tools', 'Công cụ'), href: link('tools') },
@@ -116,7 +120,7 @@ function Site({ user, onSignOut }: { user: User; onSignOut: () => void }) {
   return <>
     <a className="n52-skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')!.focus(); }}>{t('Skip to content', 'Tới nội dung chính')}</a>
     <Header home={link('home')} items={pages} current={current}
-      account={<button type="button" className="_6WDmGW_nav_button n52-account" popoverTarget="account-menu" aria-label={`${t('Account', 'Tài khoản')}: ${user.display_name}`}>{accountName}</button>}
+      account={<button type="button" className="n52-btn n52-account" popoverTarget="account-menu" aria-label={`${t('Account', 'Tài khoản')}: ${user.display_name}`}>{accountName}</button>}
       mobileActions={close => <div className="n52-stack">
         <p className="n52-note">{user.display_name} · {user.email}</p>
         <button type="button" className="n52-btn" onClick={() => { close(); setPasswordOpen(true); }}>{t('Change password', 'Đổi mật khẩu')}</button>
@@ -129,11 +133,14 @@ function Site({ user, onSignOut }: { user: User; onSignOut: () => void }) {
     </div>
     <main id="main" className="n52-main" tabIndex={-1}>
       {passwordOpen && <PasswordDialog onDone={() => setPasswordOpen(false)} />}
+      <ErrorBoundary key={current}>
+      {current === 'client' && <Suspense fallback={<p className="n52-wrap n52-alone" role="status">{t('Loading…', 'Đang tải…')}</p>}><Client /></Suspense>}
       {current === 'home' && <Home versionId={id} reports={reports} />}
       {current === 'check' && <Check versionId={id} onFinished={reports.reload} />}
       {current === 'results' && <Results reports={reports} reportId={id} findingId={detail} />}
       {current === 'compare' && <Compare {...reports} />}
       {current === 'tools' && <Tools tool={id} id={detail} reports={reports} />}
+      </ErrorBoundary>
     </main>
     <Footer columns={[
       { title: t('Product', 'Sản phẩm'), links: pages.filter(item => item.id !== 'tools') },
