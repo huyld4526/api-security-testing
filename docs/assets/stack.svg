@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="28" viewBox="0 0 420 28" role="img" aria-labelledby="title">
+  <title id="title">TypeScript · Node.js 24+ · PostgreSQL · Docker</title>
+  <g fill="#171a20" stroke="#363b44">
+    <rect x="0.5" y="0.5" width="103" height="27" rx="13.5"/>
+    <rect x="112.5" y="0.5" width="109" height="27" rx="13.5"/>
+    <rect x="230.5" y="0.5" width="107" height="27" rx="13.5"/>
+    <rect x="346.5" y="0.5" width="73" height="27" rx="13.5"/>
+  </g>
+  <g fill="#ff993e">
+    <circle cx="15" cy="14" r="3.5"/>
+    <circle cx="127" cy="14" r="3.5"/>
+    <circle cx="245" cy="14" r="3.5"/>
+    <circle cx="361" cy="14" r="3.5"/>
+  </g>
+  <g fill="#f4f5f7" font-family="Arial, sans-serif" font-size="12" font-weight="bold">
+    <text x="25" y="18">TypeScript</text>
+    <text x="137" y="18">Node.js 24+</text>
+    <text x="255" y="18">PostgreSQL</text>
+    <text x="371" y="18">Docker</text>
+  </g>
+</svg>
