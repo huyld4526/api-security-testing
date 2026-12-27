@@ -1,31 +1,27 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { decideScope, fetchGeneratedPlan, fetchScopes, fetchSpec, fetchTargets, maxScopeDays, methods, requestScope, scopeRequestSchema, type Scope } from '../lib/api';
-import { useLanguage } from '../lib/i18n';
-import { useCan, useUser } from '../lib/session';
-import { EmptyState, formatDate, PageHeading, RequestError, ResourceView, useResource } from '../components/ReportUI';
-import { requestsNeeded, suiteScope } from '../../../shared/suite.ts';
+import { requestsNeeded, suiteScope } from '../../../../shared/suite.ts';
+import { decideScope, fetchGeneratedPlan, fetchScopes, fetchSpec, fetchTargets, maxScopeDays, methods, requestScope, scopeRequestSchema, type Scope } from '../../lib/api';
+import { useLanguage } from '../../lib/i18n';
+import { formatDate, useResource } from '../../lib/resource';
+import { useCan, useUser } from '../../lib/session';
+import { Badge, EmptyState, Field, RequestError, ResourceView, SectionTitle } from '../../ui/kit';
 
-const stateClass: Record<Scope['state'], string> = {
-  ACTIVE: 'result-pass', PENDING: 'severity-medium', SCHEDULED: 'severity-low',
-  OUTDATED: 'result-fail', REJECTED: 'result-fail', REVOKED: 'result-fail', EXPIRED: 'result-skipped',
+const stateTone: Record<Scope['state'], string> = {
+  ACTIVE: 'n52-pass', PENDING: 'n52-medium', SCHEDULED: 'n52-low',
+  OUTDATED: 'n52-fail', REJECTED: 'n52-fail', REVOKED: 'n52-fail', EXPIRED: 'n52-skipped',
 };
 
 export function Scopes() {
   const { t } = useLanguage();
   const { state, reload } = useResource(fetchScopes);
   const canRequest = useCan('ANALYST');
-  return <div className="page">
-    <PageHeading title={t('Permissions', 'Quyền kiểm tra')}
-      description={t('A test run can only start inside a scope that another person approved and that has not expired.', 'Chỉ được chạy kiểm thử trong phạm vi do người khác duyệt và còn hiệu lực.')} />
+  return <>
     {canRequest && <ScopeForm onRequested={reload} />}
-    <section className="card">
-      <div className="card-head"><div><h2>{t('Requests and approvals', 'Yêu cầu và phê duyệt')}</h2></div>
-        <button className="button" onClick={reload}>{t('Refresh', 'Làm mới')}</button></div>
-      <ResourceView state={state} reload={reload}>{scopes => !scopes.length
-        ? <EmptyState>{t('No scope has been requested yet.', 'Chưa có yêu cầu phạm vi nào.')}</EmptyState>
-        : <div className="divided">{scopes.map(scope => <ScopeItem key={scope.id} scope={scope} onDecided={reload} />)}</div>}</ResourceView>
-    </section>
-  </div>;
+    <SectionTitle action={<button type="button" className="n52-btn" onClick={reload}>{t('Refresh', 'Làm mới')}</button>}>{t('Requests and approvals', 'Yêu cầu và phê duyệt')}</SectionTitle>
+    <ResourceView state={state} reload={reload}>{scopes => !scopes.length
+      ? <EmptyState>{t('No scope has been requested yet.', 'Chưa có yêu cầu phạm vi nào.')}</EmptyState>
+      : <div className="n52-stack">{scopes.map(scope => <ScopeItem key={scope.id} scope={scope} onDecided={reload} />)}</div>}</ResourceView>
+  </>;
 }
 
 function ScopeItem({ scope, onDecided }: { scope: Scope; onDecided: () => void }) {
@@ -53,10 +49,10 @@ function ScopeItem({ scope, onDecided }: { scope: Scope; onDecided: () => void }
   }
 
   const own = scope.requested_by === user.id;
-  return <article className="card-body stack">
-    <div className="scope-title"><h3>{scope.target_name} · {scope.version_label}</h3><span className={`badge ${stateClass[scope.state]}`}>{label}</span></div>
+  return <article className="n52-card n52-stack">
+    <div className="n52-head"><h3 className="n52-title">{scope.target_name} · {scope.version_label}</h3><Badge tone={stateTone[scope.state]}>{label}</Badge></div>
     <p>{scope.purpose}</p>
-    <dl className="facts">
+    <dl className="n52-facts">
       <dt>{t('Address', 'Địa chỉ')}</dt><dd><code>{scope.base_url}</code> · {scope.environment}</dd>
       <dt>{t('Endpoints', 'Endpoint')}</dt><dd>{scope.routes.map(route => <div key={`${route.method} ${route.path}`}><code>{route.method} {route.path}</code></div>)}</dd>
       <dt>{t('Lab accounts', 'Tài khoản lab')}</dt><dd>{scope.accounts.join(', ') || t('None', 'Không dùng')}</dd>
@@ -66,13 +62,13 @@ function ScopeItem({ scope, onDecided }: { scope: Scope; onDecided: () => void }
       {scope.decided_by_name && <><dt>{t('Decided by', 'Người quyết định')}</dt><dd>{scope.decided_by_name}</dd></>}
       {scope.revoked_by_name && <><dt>{t('Revoked by', 'Người thu hồi')}</dt><dd>{scope.revoked_by_name}</dd></>}
     </dl>
-    {canDecide && scope.state === 'PENDING' && <div className="actions">
-      <button className="button button-primary" disabled={busy || own} onClick={() => void decide('approve')}>{t('Approve', 'Duyệt')}</button>
-      <button className="button" disabled={busy} onClick={() => void decide('reject')}>{own ? t('Withdraw', 'Rút yêu cầu') : t('Reject', 'Từ chối')}</button>
-      {own && <span className="note">{t('Another administrator must approve your request.', 'Quản trị viên khác phải duyệt yêu cầu của bạn.')}</span>}
+    {canDecide && scope.state === 'PENDING' && <div className="n52-actions">
+      <button type="button" className="n52-btn n52-btn-primary" disabled={busy || own} onClick={() => void decide('approve')}>{t('Approve', 'Duyệt')}</button>
+      <button type="button" className="n52-btn" disabled={busy} onClick={() => void decide('reject')}>{own ? t('Withdraw', 'Rút yêu cầu') : t('Reject', 'Từ chối')}</button>
+      {own && <span className="n52-note">{t('Another administrator must approve your request.', 'Quản trị viên khác phải duyệt yêu cầu của bạn.')}</span>}
     </div>}
-    {canDecide && ['ACTIVE', 'SCHEDULED', 'OUTDATED'].includes(scope.state) && <div className="actions">
-      <button className="button" disabled={busy} onClick={() => void decide('revoke')}>{t('Revoke', 'Thu hồi')}</button>
+    {canDecide && ['ACTIVE', 'SCHEDULED', 'OUTDATED'].includes(scope.state) && <div className="n52-actions">
+      <button type="button" className="n52-btn" disabled={busy} onClick={() => void decide('revoke')}>{t('Revoke', 'Thu hồi')}</button>
     </div>}
     {problem && <RequestError error={problem.error} />}
   </article>;
@@ -168,31 +164,31 @@ function ScopeForm({ onRequested }: { onRequested: () => void }) {
     }
   }
 
-  return <details className="card card-body fold">
+  return <details className="n52-card n52-details n52-fold">
     <summary>{t('Request a scope', 'Yêu cầu phạm vi mới')}</summary>
-    <ResourceView state={targets.state} reload={targets.reload}>{data => <form ref={form} className="stack" onSubmit={submit}>
-      <label className="field"><span className="label">{t('Target version', 'Phiên bản mục tiêu')}</span>
+    <ResourceView state={targets.state} reload={targets.reload}>{data => <form ref={form} className="n52-stack" onSubmit={submit}>
+      <Field label={t('Target version', 'Phiên bản mục tiêu')}>
         <select name="version" required defaultValue=""><option value="">{t('Choose a target version', 'Chọn phiên bản mục tiêu')}</option>
           {data.filter(target => target.versions.length).map(target => <optgroup key={target.id} label={target.name}>
             {target.versions.map(item => <option key={item.id} value={item.id}>{item.version_label} · {item.environment} · {item.base_url}</option>)}</optgroup>)}
-        </select></label>
-      <label className="field"><span className="label">{t('Purpose', 'Mục đích')}</span><input name="purpose" required minLength={10} maxLength={500} /></label>
-      <label className="field"><span className="label">{t('Endpoints, one per line', 'Endpoint, mỗi dòng một mục')}</span>
-        <textarea name="routes" required rows={4} spellCheck={false} placeholder={'GET /api/users/{user_id}\nGET /api/orders/{order_id}'} /></label>
-      <div className="actions"><button type="button" className="button" onClick={fillFromSuite}>{t('Fill in what the Mobile suite needs', 'Điền theo bộ kiểm thử Mobile')}</button>
-        <button type="button" className="button" onClick={() => void fillFromSpec()}>{t('Fill in endpoints from OpenAPI', 'Lấy endpoint từ OpenAPI')}</button>
-        <button type="button" className="button" onClick={() => void fillFromGenerated()}>{t('Fill in what the accepted AI cases need', 'Điền theo ca AI đã duyệt')}</button>
-        <span className="note">{t('Methods', 'Phương thức')}: {methods.join(', ')}</span></div>
-      <label className="field"><span className="label">{t('Lab account names, separated by commas (no passwords)', 'Tên tài khoản lab, cách nhau bằng dấu phẩy (không nhập mật khẩu)')}</span>
-        <input name="accounts" placeholder="alice, bob" autoComplete="off" /></label>
-      <div className="grid">
-        <label className="field"><span className="label">{t('Request limit', 'Giới hạn request')}</span><input name="max_requests" type="number" min={1} max={256} defaultValue={50} required /></label>
-        <label className="field"><span className="label">{t('Start', 'Bắt đầu')}</span><input name="valid_from" type="datetime-local" defaultValue={localTime(0)} required /></label>
-        <label className="field"><span className="label">{t('End', 'Kết thúc')}</span><input name="expires_at" type="datetime-local" defaultValue={localTime(24)} required /></label>
+        </select></Field>
+      <Field label={t('Purpose', 'Mục đích')}><input name="purpose" required minLength={10} maxLength={500} /></Field>
+      <Field label={t('Endpoints, one per line', 'Endpoint, mỗi dòng một mục')}>
+        <textarea name="routes" required rows={4} spellCheck={false} placeholder={'GET /api/users/{user_id}\nGET /api/orders/{order_id}'} /></Field>
+      <div className="n52-actions"><button type="button" className="n52-btn" onClick={fillFromSuite}>{t('Fill in what the Mobile suite needs', 'Điền theo bộ kiểm thử Mobile')}</button>
+        <button type="button" className="n52-btn" onClick={() => void fillFromSpec()}>{t('Fill in endpoints from OpenAPI', 'Lấy endpoint từ OpenAPI')}</button>
+        <button type="button" className="n52-btn" onClick={() => void fillFromGenerated()}>{t('Fill in what the accepted AI cases need', 'Điền theo ca AI đã duyệt')}</button>
+        <span className="n52-note">{t('Methods', 'Phương thức')}: {methods.join(', ')}</span></div>
+      <Field label={t('Lab account names, separated by commas (no passwords)', 'Tên tài khoản lab, cách nhau bằng dấu phẩy (không nhập mật khẩu)')}>
+        <input name="accounts" placeholder="alice, bob" autoComplete="off" /></Field>
+      <div className="n52-grid">
+        <Field label={t('Request limit', 'Giới hạn request')}><input name="max_requests" type="number" min={1} max={256} defaultValue={50} required /></Field>
+        <Field label={t('Start', 'Bắt đầu')}><input name="valid_from" type="datetime-local" defaultValue={localTime(0)} required /></Field>
+        <Field label={t('End', 'Kết thúc')}><input name="expires_at" type="datetime-local" defaultValue={localTime(24)} required /></Field>
       </div>
-      {invalid && <div role="alert" className="notice">{invalid}</div>}
+      {invalid && <div role="alert" className="n52-notice">{invalid}</div>}
       {problem && <RequestError error={problem.error} />}
-      <div className="actions"><button className="button button-primary" disabled={busy}>{busy ? t('Sending…', 'Đang gửi…') : t('Send for approval', 'Gửi duyệt')}</button></div>
+      <div className="n52-actions"><button className="n52-btn n52-btn-primary" disabled={busy}>{busy ? t('Sending…', 'Đang gửi…') : t('Send for approval', 'Gửi duyệt')}</button></div>
     </form>}</ResourceView>
   </details>;
 }

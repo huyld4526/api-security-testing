@@ -1,58 +1,30 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { Play } from 'lucide-react';
-import { cancelRun, fetchGeneratedPlan, fetchRuns, fetchScopes, requestRun, type Scope, type TestRun } from '../lib/api';
-import { useLanguage } from '../lib/i18n';
-import { link } from '../lib/route';
-import { useCan, useUser } from '../lib/session';
-import { EmptyState, formatDate, PageHeading, RequestError, ResourceView, useResource } from '../components/ReportUI';
-import { coveredTests, findSuite, generatedSuiteId, requestsNeeded, suitesFor } from '../../../shared/suite.ts';
+import { coveredTests, findSuite, generatedSuiteId, requestsNeeded, suitesFor } from '../../../../shared/suite.ts';
+import { cancelRun, fetchGeneratedPlan, fetchScopes, requestRun, type Scope, type TestRun } from '../../lib/api';
+import { useLanguage } from '../../lib/i18n';
+import { formatDate, isActive, useResource, useRuns } from '../../lib/resource';
+import { link } from '../../lib/route';
+import { useCan, useUser } from '../../lib/session';
+import { Badge, EmptyState, Field, RequestError, ResourceView, SectionTitle, Table } from '../../ui/kit';
 
-const statusClass: Record<TestRun['status'], string> = {
-  PENDING: 'severity-medium', RUNNING: 'severity-low', COMPLETED: 'result-pass', FAILED: 'result-fail', CANCELLED: 'result-skipped',
+const statusTone: Record<TestRun['status'], string> = {
+  PENDING: 'n52-medium', RUNNING: 'n52-low', COMPLETED: 'n52-pass', FAILED: 'n52-fail', CANCELLED: 'n52-skipped',
 };
-export const isActive = (run: TestRun) => run.status === 'PENDING' || run.status === 'RUNNING';
-
-// Refreshes by itself while something is queued or running.
-export function useRuns(onFinished: () => void) {
-  const { state, setState, reload } = useResource(fetchRuns);
-  const active = state.status === 'ready' && state.data.runs.some(isActive);
-
-  useEffect(() => {
-    if (!active) return;
-    const controller = new AbortController();
-    const timer = window.setInterval(() => {
-      fetchRuns(controller.signal).then(data => {
-        if (controller.signal.aborted) return;
-        setState({ status: 'ready', data });
-        if (!data.runs.some(isActive)) onFinished();
-      }, () => { /* The next tick tries again; a lost session is handled by the app. */ });
-    }, 2000);
-    return () => { controller.abort(); window.clearInterval(timer); };
-  }, [active, setState]);
-  return { state, reload };
-}
 
 export function Runs({ onFinished }: { onFinished: () => void }) {
   const { t } = useLanguage();
   const { state, reload } = useRuns(onFinished);
   const canRun = useCan('ANALYST');
-  return <div className="page">
-    <PageHeading title={t('Run history', 'Lịch sử chạy')}
-      description={t('Run the Mobile security suites with pytest or Newman inside an approved scope.', 'Chạy các bộ kiểm thử bảo mật Mobile bằng pytest hoặc Newman trong phạm vi đã duyệt.')} />
-    <ResourceView state={state} reload={reload}>{({ runner_online, runs }) => <>
-      {!runner_online && <p role="status" className="notice card-body">{t('The runner is not running. Queued runs start once someone runs "npm run runner".', 'Runner chưa chạy. Lượt đang chờ sẽ bắt đầu khi có người chạy "npm run runner".')}</p>}
-      {canRun && <RunForm onQueued={reload} />}
-      <section className="card">
-        <div className="card-head"><div><h2>{t('Recent runs', 'Các lượt chạy gần đây')}</h2></div>
-          <button className="button" onClick={reload}>{t('Refresh', 'Làm mới')}</button></div>
-        {!runs.length ? <EmptyState>{t('No test run yet.', 'Chưa có lượt chạy nào.')}</EmptyState> : <div className="table-wrap"><table className="table">
-          <thead><tr><th scope="col">{t('Target and version', 'Mục tiêu và phiên bản')}</th><th scope="col">{t('Tool', 'Công cụ')}</th><th scope="col">{t('Requested', 'Yêu cầu')}</th>
-            <th scope="col">{t('Status', 'Trạng thái')}</th><th scope="col">{t('Passed / failed / total', 'Đạt / không đạt / tổng')}</th><th scope="col">{t('Actions', 'Thao tác')}</th></tr></thead>
-          <tbody>{runs.map(run => <RunRow key={run.id} run={run} onChanged={reload} />)}</tbody>
-        </table></div>}
-      </section>
-    </>}</ResourceView>
-  </div>;
+  return <ResourceView state={state} reload={reload}>{({ runner_online, runs }) => <>
+    {!runner_online && <p role="status" className="n52-notice">{t('The runner is not running. Queued runs start once someone runs "npm run runner".', 'Runner chưa chạy. Lượt đang chờ sẽ bắt đầu khi có người chạy "npm run runner".')}</p>}
+    {canRun && <RunForm onQueued={reload} />}
+    <SectionTitle action={<button type="button" className="n52-btn" onClick={reload}>{t('Refresh', 'Làm mới')}</button>}>{t('Recent runs', 'Các lượt chạy gần đây')}</SectionTitle>
+    {!runs.length ? <EmptyState>{t('No test run yet.', 'Chưa có lượt chạy nào.')}</EmptyState>
+      : <Table head={[t('Target and version', 'Mục tiêu và phiên bản'), t('Tool', 'Công cụ'), t('Requested', 'Yêu cầu'), t('Status', 'Trạng thái'), t('Passed / failed / total', 'Đạt / không đạt / tổng'), t('Actions', 'Thao tác')]}>
+        {runs.map(run => <RunRow key={run.id} run={run} onChanged={reload} />)}
+      </Table>}
+  </>}</ResourceView>;
 }
 
 function RunRow({ run, onChanged }: { run: TestRun; onChanged: () => void }) {
@@ -81,13 +53,13 @@ function RunRow({ run, onChanged }: { run: TestRun; onChanged: () => void }) {
 
   return <tr>
     <td><strong>{run.target_name} · {run.version_label}</strong><small>{run.purpose}</small></td>
-    <td><span className="badge">{run.suite === generatedSuiteId ? 'AI' : findSuite(run.suite)?.tool ?? run.suite}</span></td>
-    <td>{formatDate(run.created_at, lang)}<small>{run.requested_by_name ?? '–'}</small></td>
-    <td><span className={`badge ${statusClass[run.status]}`}>{label}</span>{run.error_message && <small>{run.error_message}</small>}</td>
-    <td>{run.status === 'COMPLETED' ? `${run.passed} / ${run.failed} / ${run.total}` : '–'}</td>
+    <td data-label={t('Tool', 'Công cụ')}><Badge>{run.suite === generatedSuiteId ? 'AI' : findSuite(run.suite)?.tool ?? run.suite}</Badge></td>
+    <td data-label={t('Requested', 'Yêu cầu')}>{formatDate(run.created_at, lang)}<small>{run.requested_by_name ?? '–'}</small></td>
+    <td data-label={t('Status', 'Trạng thái')}><Badge tone={statusTone[run.status]}>{label}</Badge>{run.error_message && <small>{run.error_message}</small>}</td>
+    <td data-label={t('Passed / failed / total', 'Đạt / không đạt / tổng')}>{run.status === 'COMPLETED' ? `${run.passed} / ${run.failed} / ${run.total}` : '–'}</td>
     <td>
-      {run.status === 'COMPLETED' && <a className="button" href={link('results', run.id)}>{t('Open results', 'Xem kết quả')}</a>}
-      {isActive(run) && canRun && (isAdmin || run.requested_by === user.id) && <button className="button" disabled={busy} onClick={() => void cancel()}>{t('Cancel', 'Hủy')}</button>}
+      {run.status === 'COMPLETED' && <a className="n52-link" href={link('results', run.id)}>{t('Open results', 'Xem kết quả')} →</a>}
+      {isActive(run) && canRun && (isAdmin || run.requested_by === user.id) && <button type="button" className="n52-btn" disabled={busy} onClick={() => void cancel()}>{t('Cancel', 'Hủy')}</button>}
       {problem && <RequestError error={problem.error} />}
     </td>
   </tr>;
@@ -115,20 +87,20 @@ function RunForm({ onQueued }: { onQueued: () => void }) {
     }
   }
 
-  return <section className="card card-body">
+  return <section className="n52-card">
     <ResourceView state={scopes.state} reload={scopes.reload}>{data => {
       const usable = data.filter(scope => scope.state === 'ACTIVE' && suitesFor(scope).length);
       if (!usable.length) return <EmptyState>{t('No active scope for the Mobile target. Request one in "Permissions" and have another administrator approve it.', 'Chưa có phạm vi còn hiệu lực cho mục tiêu Mobile. Hãy gửi yêu cầu ở "Quyền kiểm tra" và nhờ quản trị viên khác duyệt.')}</EmptyState>;
       const chosen = usable.find(scope => scope.id === scopeId);
-      return <form className="stack" onSubmit={event => void submit(event, suiteId || suitesFor(chosen!)[0].id)}>
-        <label className="field"><span className="label">{t('Approved scope', 'Phạm vi đã duyệt')}</span>
+      return <form className="n52-stack" onSubmit={event => void submit(event, suiteId || suitesFor(chosen!)[0].id)}>
+        <Field label={t('Approved scope', 'Phạm vi đã duyệt')}>
           <select value={chosen?.id ?? ''} onChange={event => setScopeId(event.target.value)} required>
             <option value="">{t('Choose a scope', 'Chọn phạm vi')}</option>
             {usable.map(scope => <option key={scope.id} value={scope.id}>{scope.target_name} · {scope.version_label} · {scope.purpose} · {t('until', 'đến')} {formatDate(scope.expires_at, lang)}</option>)}
-          </select></label>
+          </select></Field>
         {chosen && <SuiteChoice key={chosen.id} scope={chosen} value={suiteId} onChange={setSuiteId} />}
         {problem && <RequestError error={problem.error} />}
-        <div className="actions"><button className="button button-primary" disabled={busy || !chosen}><Play size={15} />{t('Run tests', 'Chạy kiểm thử')}</button></div>
+        <div className="n52-actions"><button className="n52-btn n52-btn-primary" disabled={busy || !chosen}><Play size={15} aria-hidden />{t('Run tests', 'Chạy kiểm thử')}</button></div>
       </form>;
     }}</ResourceView>
   </section>;
@@ -142,16 +114,16 @@ function SuiteChoice({ scope, value, onChange }: { scope: Scope; value: string; 
   const suites = suitesFor(scope);
   const suite = value === generatedSuiteId ? plan : suites.find(item => item.id === value) ?? suites[0];
   return <>
-    <label className="field"><span className="label">{t('Test suite', 'Bộ kiểm thử')}</span>
+    <Field label={t('Test suite', 'Bộ kiểm thử')}>
       <select value={value || suites[0].id} onChange={event => onChange(event.target.value)}>
         {suites.map(item => <option key={item.id} value={item.id}>{{
           pytest: t('pytest: every Mobile check, on the running lab', 'pytest: toàn bộ mục kiểm tra Mobile, trên lab đang chạy'),
           newman: t('Newman: access control and input, on an isolated copy (about 1 minute)', 'Newman: phân quyền và nhập liệu, trên bản sao cô lập (khoảng 1 phút)'),
         }[item.tool]}</option>)}
         {plan && Boolean(plan.tests.length) && <option value={generatedSuiteId}>{t(`AI: ${plan.tests.length} accepted case(s), on the running lab`, `AI: ${plan.tests.length} ca đã được duyệt, trên lab đang chạy`)}</option>}
-      </select></label>
+      </select></Field>
     {suite && <Coverage suite={suite} scope={scope} />}
-    {value === generatedSuiteId && plan && Boolean(plan.skipped.length) && <details className="more">
+    {value === generatedSuiteId && plan && Boolean(plan.skipped.length) && <details className="n52-details">
       <summary>{t(`${plan.skipped.length} accepted case(s) cannot be automated`, `${plan.skipped.length} ca đã duyệt chưa tự động hóa được`)}</summary>
       <ul>{plan.skipped.map(item => <li key={`${item.method} ${item.path} ${item.category}`}><code>{item.method} {item.path}</code> · {item.category}: {item.reason}</li>)}</ul>
     </details>}
@@ -164,7 +136,7 @@ function Coverage({ suite, scope }: { suite: { tests: readonly { routes: readonl
   const count = (items: readonly { checks: readonly unknown[] }[]) => items.reduce((sum, test) => sum + test.checks.length, 0);
   const total = count(suite.tests);
   const covered = count(tests);
-  return <p className="note">{t(
+  return <p className="n52-note">{t(
     `${covered} of ${total} checks fit this scope and need ${requestsNeeded(tests)} of ${scope.max_requests} allowed requests.`,
     `${covered}/${total} mục kiểm tra nằm trong phạm vi này, cần ${requestsNeeded(tests)}/${scope.max_requests} request được phép.`)}
     {covered < total && t(' The rest are reported as skipped.', ' Các mục còn lại được ghi là bỏ qua.')}</p>;

@@ -2,9 +2,12 @@ import { useCallback, useState } from 'react';
 import { fetchReport, type Finding, type Report, type ReportSummary, type Result } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
 import { headline } from '../lib/plain';
-import { EmptyState, PageHeading, ReportPicker, ResourceView, ResultBadge, useResource, type ReportHistory } from '../components/ReportUI';
+import { useResource, type ReportHistory } from '../lib/resource';
+import { Badge, EmptyState, PageHero, ReportPicker, ResourceView, ResultBadge, SectionTitle, Table } from '../ui/kit';
 
 type Change = 'fixed' | 'vulnerable' | 'regression' | 'secure' | 'unknown';
+
+const tone: Record<Change, string> = { fixed: 'n52-pass', vulnerable: 'n52-fail', regression: 'n52-fail', secure: 'n52-pass', unknown: 'n52-skipped' };
 
 function compare(before: Result | undefined, after: Result | undefined): Change {
   if ((before !== 'PASS' && before !== 'FAIL') || (after !== 'PASS' && after !== 'FAIL')) return 'unknown';
@@ -14,14 +17,15 @@ function compare(before: Result | undefined, after: Result | undefined): Change 
 
 export function Compare({ state, reload }: ReportHistory) {
   const { t } = useLanguage();
-  return <div className="page">
-    <PageHeading title={t('Before and after', 'Trước và sau khi sửa')}
-      description={t('Compare two checks of the same app to see what changed.', 'So sánh hai lần kiểm tra của cùng một ứng dụng để xem những gì đã thay đổi.')} />
-    <ResourceView state={state} reload={reload}>{reports => reports.length
-      ? <RunComparison reports={reports} />
-      : <section className="card"><EmptyState>{t('There is nothing to compare yet.', 'Chưa có kết quả nào để so sánh.')}</EmptyState></section>}
-    </ResourceView>
-  </div>;
+  return <>
+    <PageHero title={t('Before and after', 'Trước và sau khi sửa')} description={t('Compare two checks of the same app to see what changed.', 'So sánh hai lần kiểm tra của cùng một ứng dụng để xem những gì đã thay đổi.')} />
+    <div className="n52-wrap n52-stack">
+      <ResourceView state={state} reload={reload}>{reports => reports.length
+        ? <RunComparison reports={reports} />
+        : <section className="n52-card"><EmptyState>{t('There is nothing to compare yet.', 'Chưa có kết quả nào để so sánh.')}</EmptyState></section>}
+      </ResourceView>
+    </div>
+  </>;
 }
 
 function RunComparison({ reports }: { reports: ReportSummary[] }) {
@@ -39,12 +43,12 @@ function RunComparison({ reports }: { reports: ReportSummary[] }) {
   const candidates = reports.filter(report => report.target_id === baseline?.target_id && report.id !== baselineId);
   const comparison = candidates.find(report => report.id === comparisonId);
   return <>
-    <section className="card card-body stack comparison-picker">
-      <div className="grid">
+    <section className="n52-card n52-stack">
+      <div className="n52-grid">
         <ReportPicker label={t('Before', 'Trước')} reports={reports} selectedId={baseline?.id ?? ''} onSelect={setBaselineId} />
         <ReportPicker label={t('After', 'Sau')} reports={candidates} selectedId={comparison?.id ?? ''} onSelect={setComparisonId} />
       </div>
-      <p className="note">{candidates.length
+      <p className="n52-note">{candidates.length
         ? t('Only things checked both times with a clear answer are compared.', 'Chỉ so những nội dung được kiểm tra ở cả hai lần và có kết luận rõ ràng.')
         : t('This app needs one more check before it can be compared.', 'Ứng dụng này cần thêm một lần kiểm tra nữa để so sánh.')}</p>
     </section>
@@ -80,26 +84,20 @@ function DiffTable({ before, after }: { before: Report; after: Report }) {
     counts.unknown++;
     rows.push({ finding, comparison: finding.result, change: 'unknown' });
   }
-  const missing = <span className="note">{t('Missing', 'Không có')}</span>;
+  const missing = <span className="n52-note">{t('Missing', 'Không có')}</span>;
   return <>
-    <section className="comparison-summary">
-      <h2>{counts.unknown === rows.length ? t('These two checks looked at different things, so they cannot be compared', 'Hai lần này kiểm tra những nội dung khác nhau nên không so sánh được')
-        : counts.fixed ? t(`${counts.fixed} fixed`, `Đã sửa được ${counts.fixed} vấn đề`) : t('Nothing was fixed between these checks', 'Chưa có vấn đề nào được sửa giữa hai lần này')}{counts.vulnerable + counts.regression > 0 && t(`, ${counts.vulnerable + counts.regression} left`, `, còn ${counts.vulnerable + counts.regression} vấn đề`)}</h2>
-      <div className="counts">{(Object.keys(counts) as Change[]).filter(change => counts[change]).map(change => <span className={`badge diff-${change}`} key={change}>{labels[change]}: {counts[change]}</span>)}</div>
-    </section>
-    <section className="card">
-      <div className="card-head"><div><h2>{t('Item by item', 'Chi tiết từng nội dung')}</h2><p>{before.target_name} · {before.version_label} → {after.version_label}</p></div></div>
-      {!rows.length ? <EmptyState>{t('Neither check contains anything.', 'Cả hai lần kiểm tra đều trống.')}</EmptyState> : <div className="table-wrap"><table className="table">
-        <thead><tr>
-          <th scope="col">{t('What was checked', 'Nội dung')}</th>
-          <th scope="col">{t('Before', 'Trước')}</th><th scope="col">{t('After', 'Sau')}</th><th scope="col">{t('Change', 'Thay đổi')}</th>
-        </tr></thead>
-        <tbody>{rows.map(({ finding, baseline, comparison, change }) => <tr key={finding.fingerprint}>
+    <SectionTitle>{counts.unknown === rows.length ? t('These two checks looked at different things, so they cannot be compared', 'Hai lần này kiểm tra những nội dung khác nhau nên không so sánh được')
+      : counts.fixed ? t(`${counts.fixed} fixed`, `Đã sửa được ${counts.fixed} vấn đề`) : t('Nothing was fixed between these checks', 'Chưa có vấn đề nào được sửa giữa hai lần này')}{counts.vulnerable + counts.regression > 0 && t(`, ${counts.vulnerable + counts.regression} left`, `, còn ${counts.vulnerable + counts.regression} vấn đề`)}</SectionTitle>
+    <div className="n52-actions n52-center">{(Object.keys(counts) as Change[]).filter(change => counts[change]).map(change => <Badge tone={tone[change]} key={change}>{labels[change]}: {counts[change]}</Badge>)}</div>
+    <p className="n52-note n52-center">{before.target_name} · {before.version_label} → {after.version_label}</p>
+    {!rows.length ? <EmptyState>{t('Neither check contains anything.', 'Cả hai lần kiểm tra đều trống.')}</EmptyState>
+      : <Table head={[t('What was checked', 'Nội dung'), t('Before', 'Trước'), t('After', 'Sau'), t('Change', 'Thay đổi')]}>
+        {rows.map(({ finding, baseline, comparison, change }) => <tr key={finding.fingerprint}>
           <td><strong>{headline({ ...finding, result: comparison ?? baseline! }, t)}</strong><small><code>{finding.method} {finding.endpoint}</code></small></td>
-          <td>{baseline ? <ResultBadge result={baseline} /> : missing}</td><td>{comparison ? <ResultBadge result={comparison} /> : missing}</td>
-          <td><span className={`badge diff-${change}`}>{labels[change]}</span></td>
-        </tr>)}</tbody>
-      </table></div>}
-    </section>
+          <td data-label={t('Before', 'Trước')}>{baseline ? <ResultBadge result={baseline} /> : missing}</td>
+          <td data-label={t('After', 'Sau')}>{comparison ? <ResultBadge result={comparison} /> : missing}</td>
+          <td data-label={t('Change', 'Thay đổi')}><Badge tone={tone[change]}>{labels[change]}</Badge></td>
+        </tr>)}
+      </Table>}
   </>;
 }

@@ -53,7 +53,7 @@ Collection crAPI trong `postman/` và mục tiêu crAPI, Juice Shop chưa chạy
 
 | Đường dẫn | Vai trò |
 | --- | --- |
-| `frontend/` | Portal React/Vite: `pages/`, `components/`, `lib/` (client API, đường dẫn, câu chữ cho người dùng ở `plain.ts`), `styles/` |
+| `frontend/` | Portal React/Vite: `pages/`, `ui/` (khung trang và thành phần), `lib/` (client API, đường dẫn, câu chữ cho người dùng ở `plain.ts`), `n52.css`; `public/theme/` là CSS và font tải từ supertokens.com bằng `wget` rồi sửa tại chỗ (thuộc bản quyền SuperTokens, xem ghi chú đầu `n52.css`) |
 | `backend/` | API TypeScript: `src/reports/` (nhập và đọc báo cáo), `src/kiwi/` (XML-RPC và đồng bộ), `src/auth/`, `src/users/`, `src/scopes/` (đăng nhập, tài khoản, phạm vi quét), `src/runs/` (hàng đợi), `src/runner/` (tiến trình chạy kiểm thử), `src/specs/` và `src/traffic/` (OpenAPI, lưu lượng app), `src/llm/`, `src/proposals/`, `src/explain/` (mô hình ngôn ngữ), `src/generated/` (mẫu request của ca AI) |
 | `shared/` | Hợp đồng báo cáo, vai trò, phạm vi quét và danh mục bộ kiểm thử dùng chung cho Portal và API |
 | `database/` | Migration, seed và hướng dẫn PostgreSQL |

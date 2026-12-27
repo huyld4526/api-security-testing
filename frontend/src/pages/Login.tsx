@@ -1,19 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Eye, EyeOff, LockKeyhole, X } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { ApiError, signIn, type User } from '../lib/api';
 import { useLanguage } from '../lib/i18n';
 
-export function Login({ onSignedIn, onClose }: { onSignedIn: (user: User) => void; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [visible, setVisible] = useState(false);
-  const email = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    dialog.current!.showModal();
-    email.current!.focus();
-  }, []);
+// The mirrored site's prebuilt sign-in card, wired to the real login.
+export function Login({ onSignedIn }: { onSignedIn: (user: User) => void }) {
   const { t } = useLanguage();
+  const email = useRef<HTMLInputElement>(null);
+  const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  useEffect(() => { email.current!.focus(); }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -31,25 +28,27 @@ export function Login({ onSignedIn, onClose }: { onSignedIn: (user: User) => voi
     }
   }
 
-  return <dialog ref={dialog} className="modal" aria-labelledby="login-title" onClose={onClose} onCancel={event => { if (busy) event.preventDefault(); }}>
-    <form className="stack welcome-form" onSubmit={submit}>
-      <div className="panel-top"><LockKeyhole size={24} aria-hidden />
-        <button type="button" className="icon-button" disabled={busy} aria-label={t('Close', 'Đóng')} onClick={() => dialog.current!.close()}><X size={20} aria-hidden /></button>
-      </div>
-      <div><h2 id="login-title">{t('Sign in', 'Đăng nhập')}</h2><p className="note">{t('Use your N5.2 Security account.', 'Dùng tài khoản N5.2 Security của bạn.')}</p></div>
-      <label className="field"><span className="label">Email</span>
-        <input ref={email} name="email" type="email" autoComplete="username" required /></label>
-      <div className="field"><label htmlFor="login-password" className="label">{t('Password', 'Mật khẩu')}</label>
-        <div className="password-field"><input id="login-password" name="password" type={visible ? 'text' : 'password'} autoComplete="current-password" required maxLength={128} />
-          <button type="button" aria-label={visible ? t('Hide password', 'Ẩn mật khẩu') : t('Show password', 'Hiện mật khẩu')} onClick={() => setVisible(!visible)}>
-            {visible ? <EyeOff size={18} /> : <Eye size={18} />}
-          </button>
+  return <div className="_7TnBkG_container n52-login">
+    <div className="_7TnBkG_mainContent">
+      <form className="_7TnBkG_output" onSubmit={submit}>
+        <div className="_7TnBkG_logoContainer"><img src="/shield.svg" width="28" height="30" alt="" /></div>
+        <h3>{t('Sign in', 'Đăng nhập')}</h3>
+        <p>{t('No account yet? Ask your administrator to create one.', 'Chưa có tài khoản? Hãy nhờ quản trị viên tạo giúp.')}</p>
+        <hr />
+        <label className="_7TnBkG_inputBox"><span>Email</span>
+          <input ref={email} className="_7TnBkG_input" name="email" type="email" autoComplete="username" required /></label>
+        <div className="_7TnBkG_inputBox">
+          <span><label htmlFor="login-password">{t('Password', 'Mật khẩu')}</label></span>
+          <div className="_7TnBkG_input n52-password">
+            <input id="login-password" name="password" type={visible ? 'text' : 'password'} autoComplete="current-password" required maxLength={128} />
+            <button type="button" aria-label={visible ? t('Hide password', 'Ẩn mật khẩu') : t('Show password', 'Hiện mật khẩu')} onClick={() => setVisible(!visible)}>
+              {visible ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
+            </button>
+          </div>
         </div>
-      </div>
-      {problem && <div role="alert" className="notice notice-error">{problem}</div>}
-      <button className="button button-large button-primary" type="submit" disabled={busy}>
-        {busy ? t('Signing in…', 'Đang đăng nhập…') : t('Sign in', 'Đăng nhập')}</button>
-      <p className="note">{t('No account yet? Ask your administrator to create one.', 'Chưa có tài khoản? Hãy nhờ quản trị viên tạo giúp.')}</p>
-    </form>
-  </dialog>;
+        {problem && <div role="alert" className="n52-notice n52-notice-error">{problem}</div>}
+        <button className="_7TnBkG_button" type="submit" disabled={busy}>{busy ? t('Signing in…', 'Đang đăng nhập…') : t('Sign in', 'Đăng nhập')}</button>
+      </form>
+    </div>
+  </div>;
 }
