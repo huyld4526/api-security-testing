@@ -6,6 +6,15 @@ Nhánh feature/newman-engine · **G12 đạt 439/439 ca tự động** trên Doc
 
 **Đường dẫn hiện hành** · Dùng [lệnh npm của GĐ 9](../README.md#kiểm-thử). Các lệnh và đường dẫn src/scripts, dist/scripts của GĐ 0–8 dưới đây là lịch sử trước khi tách thư mục kiểm thử. Không chạy các lệnh cũ hoặc glob toàn bộ script.
 
+## Report Contract · Cặp 2 ngày 28/12/2026
+
+Nền `feature/zap-engine` tại `5f1cea4`. [Hợp đồng và bàn giao](REPORT-CONTRACT.md) · [Schema chung](../../shared/report.ts) · [Newman](../report-adapters/newman.ts) · [ZAP](../report-adapters/zap.ts). Adapter chạy riêng sau thực thi. Không thay đổi logic hoặc API của hai Engine.
+
+- Giữ báo cáo cũ. Bổ sung `INFORMATIONAL` và `ALERT`. Chỉ cho phép 0 check ở ZAP hoàn tất, có phiên bản đích, metadata hợp lệ, `verified: true` và `alert_count: 0`. Cần xác nhận của nguồn tin cậy. Không suy ra PASS từ 0 cảnh báo. Thiếu mapping, sai số đếm, thiếu bằng chứng hoặc lỗi thực thi thì không xuất báo cáo.
+- Đã cài dependency workspace gốc từ lockfile, tắt script cài đặt. Typecheck, build Engine và biên dịch riêng adapter đạt. Đầu ra JavaScript trùng 4 mẫu chuyển đổi. [Report Contract](../tests/e2e/test-report-contract.ts) 14/14, Newman Normalizer 30/30, Result Sanitizer 34/34, ZAP API 10/10. Tổng 88 ca cục bộ, không cộng lại lượt chạy lặp. Chạy tsx ngoài sandbox sau lỗi `uv_os_get_passwd`. Không chạy Docker hoặc bộ 452 ca lịch sử.
+- Backend typecheck đạt. Test schema 1 đạt, 1 test PostgreSQL bỏ qua vì thiếu cấu hình DB thử. Validator Backend nhận 5 mẫu báo cáo, từ chối 2 mẫu lỗi và 5 biến thể phiên rỗng sai. Chưa kiểm chứng lưu DB.
+- Frontend build đạt trước thay đổi, sau thay đổi lỗi TS2339 tại `ReportUI.tsx` dòng 71 và 80. Cặp 1 cần bổ sung nhãn, xác minh nguồn báo cáo, lưu metadata, migration và xử lý Kiwi. Cặp 3 cần cập nhật đầu vào và điều kiện tính KPI. Chưa sửa các module đó.
+
 ## MVP · ZAP Docker Passive Scan REST API ngày 27/12/2026
 
 **Đạt trên lab Docker chỉ có loopback.** [Hướng dẫn chạy, Postman và kết quả](ZAP-API.md) · [API](../src/zap/app.ts) · [Docker](../src/zap/docker.ts) · [Kế hoạch AF và báo cáo](../src/zap/passive.ts). Nhánh `feature/zap-engine`, nền `0bb35f5`. Máy chủ riêng `127.0.0.1:3102`. Không đổi server, lệnh chạy, dependency hoặc danh sách hồi quy Newman.

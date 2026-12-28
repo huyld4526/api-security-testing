@@ -1,0 +1,23 @@
+{
+  "target_version_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "run": {
+    "source_run_id": "zap:fixture-low",
+    "started_at": "2026-01-01T00:00:00Z",
+    "finished_at": "2026-01-01T00:00:30Z",
+    "engine_version": "2.17.1",
+    "status": "COMPLETED",
+    "engine": "ZAP",
+    "alert_count": 1,
+    "verified": true
+  },
+  "checks": [
+    {
+      "rule_id": "zap-10021",
+      "method": "GET",
+      "endpoint": "/",
+      "category": "SECURITY_HEADERS",
+      "severity": "LOW",
+      "result": "ALERT"
+    }
+  ]
+}

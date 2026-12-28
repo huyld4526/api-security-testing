@@ -88,6 +88,8 @@ const e2eCases = new Map([...offlineCases, ["lab-owner", ["TC-LO-01", "TC-LO-02"
   ["zap-api", ["TC-ZA-01", "TC-ZA-02", "TC-ZA-03", "TC-ZA-04", "TC-ZA-05",
     "TC-ZA-06", "TC-ZA-07", "TC-ZA-08", "TC-ZA-09", "TC-ZA-10"]],
   ["zap-docker", ["TC-ZD-01", "TC-ZD-02", "TC-ZD-03", "TC-ZD-04", "TC-ZD-05", "TC-ZD-06"]],
+  ["report-contract", ["TC-RC-01", "TC-RC-02", "TC-RC-03", "TC-RC-04", "TC-RC-05", "TC-RC-06", "TC-RC-07",
+    "TC-RC-08", "TC-RC-09", "TC-RC-10", "TC-RC-11", "TC-RC-12", "TC-RC-13", "TC-RC-14"]],
   [lifecycle, lifecycleChecks], [runtimeChannel, hostChecks], [runtimeRequest, requestChecks],
   [runtimeForwarding, forwardingChecks], [acceptance, acceptanceCases], [connector, connectorCases],
   [receiver, receiverCases], [newmanV2, newmanV2Cases]]);

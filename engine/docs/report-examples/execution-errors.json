@@ -1,0 +1,14 @@
+{
+  "newman": {
+    "error": {
+      "code": "EXECUTION_TIMEOUT",
+      "executionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    }
+  },
+  "zap": {
+    "success": false,
+    "engine": "zap",
+    "status": "failed",
+    "error": "SCAN_TIMEOUT"
+  }
+}

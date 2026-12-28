@@ -1,0 +1,199 @@
+{
+  "newman": {
+    "context": {
+      "target_version_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "started_at": "2026-01-01T00:00:00Z",
+      "finished_at": "2026-01-01T00:00:30Z",
+      "apiVersion": 2,
+      "executionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "engine_version": "6.2.3"
+    },
+    "mappings": [
+      {
+        "requestIndex": 0,
+        "assertionIndex": 0,
+        "method": "GET",
+        "endpoint": "/fixtures/{id}",
+        "rule_id": "fixture-headers",
+        "severity": "LOW",
+        "category": "SECURITY_HEADERS"
+      },
+      {
+        "requestIndex": 0,
+        "assertionIndex": 1,
+        "method": "GET",
+        "endpoint": "/fixtures/{id}",
+        "rule_id": "fixture-cors",
+        "severity": "MEDIUM",
+        "category": "CORS"
+      }
+    ],
+    "response": {
+      "evidenceStatus": "MATCH",
+      "result": {
+        "executionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "engine": "NEWMAN",
+        "status": "COMPLETED",
+        "timing": {
+          "durationMs": 150,
+          "averageResponseTimeMs": 20
+        },
+        "summary": {
+          "requests": {
+            "total": 1,
+            "completed": 1,
+            "failed": 0,
+            "incomplete": 0,
+            "transportFailed": 0
+          },
+          "assertions": {
+            "status": "FAILED",
+            "total": 2,
+            "passed": 1,
+            "failed": 1,
+            "skipped": 0
+          },
+          "scope": {
+            "allowed": 1,
+            "blocked": 0,
+            "redirectBlocked": 0,
+            "unknown": 0
+          }
+        },
+        "requests": [
+          {
+            "index": 0,
+            "method": "GET",
+            "status": "COMPLETED",
+            "response": {
+              "statusCode": 200,
+              "timeMs": 20
+            },
+            "scope": {
+              "decision": "ALLOWED",
+              "backendStatusCode": 200
+            },
+            "assertions": [
+              {
+                "index": 0,
+                "status": "PASSED"
+              },
+              {
+                "index": 1,
+                "status": "FAILED"
+              }
+            ]
+          }
+        ],
+        "errors": []
+      }
+    }
+  },
+  "low": {
+    "context": {
+      "target_version_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "started_at": "2026-01-01T00:00:00Z",
+      "finished_at": "2026-01-01T00:00:30Z",
+      "source_run_id": "zap:fixture-low",
+      "targetUrl": "http://target-api:8080",
+      "verified": true
+    },
+    "mappings": [
+      {
+        "pluginId": "10021",
+        "alertRef": "10021",
+        "rule_id": "zap-10021",
+        "category": "SECURITY_HEADERS"
+      }
+    ],
+    "response": {
+      "success": true,
+      "engine": "zap",
+      "version": "2.17.1",
+      "targetUrl": "http://target-api:8080",
+      "status": "completed",
+      "summary": {
+        "high": 0,
+        "medium": 0,
+        "low": 1,
+        "informational": 0
+      },
+      "alerts": [
+        {
+          "pluginId": "10021",
+          "alertRef": "10021",
+          "name": "X-Content-Type-Options Header Missing",
+          "risk": "low",
+          "confidence": 2,
+          "instances": 1
+        }
+      ]
+    }
+  },
+  "informational": {
+    "context": {
+      "target_version_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "started_at": "2026-01-01T00:00:00Z",
+      "finished_at": "2026-01-01T00:00:30Z",
+      "source_run_id": "zap:fixture-informational",
+      "targetUrl": "http://target-api:8080",
+      "verified": true
+    },
+    "mappings": [
+      {
+        "pluginId": "99999",
+        "alertRef": "99999-1",
+        "rule_id": "fixture-notice",
+        "category": "LOGGING"
+      }
+    ],
+    "response": {
+      "success": true,
+      "engine": "zap",
+      "version": "2.17.1",
+      "targetUrl": "http://target-api:8080",
+      "status": "completed",
+      "summary": {
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "informational": 1
+      },
+      "alerts": [
+        {
+          "pluginId": "99999",
+          "alertRef": "99999-1",
+          "name": "Synthetic informational observation",
+          "risk": "informational",
+          "confidence": 1,
+          "instances": 2
+        }
+      ]
+    }
+  },
+  "zero": {
+    "context": {
+      "target_version_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "started_at": "2026-01-01T00:00:00Z",
+      "finished_at": "2026-01-01T00:00:30Z",
+      "source_run_id": "zap:fixture-zero",
+      "targetUrl": "http://target-api:8080/clean",
+      "verified": true
+    },
+    "mappings": [],
+    "response": {
+      "success": true,
+      "engine": "zap",
+      "version": "2.17.1",
+      "targetUrl": "http://target-api:8080/clean",
+      "status": "completed",
+      "summary": {
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "informational": 0
+      },
+      "alerts": []
+    }
+  }
+}

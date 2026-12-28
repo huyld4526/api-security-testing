@@ -1,0 +1,31 @@
+{
+  "target_version_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "run": {
+    "source_run_id": "newman:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "started_at": "2026-01-01T00:00:00Z",
+    "finished_at": "2026-01-01T00:00:30Z",
+    "engine_version": "6.2.3",
+    "status": "COMPLETED",
+    "engine": "NEWMAN"
+  },
+  "checks": [
+    {
+      "rule_id": "fixture-headers",
+      "method": "GET",
+      "endpoint": "/fixtures/{id}",
+      "category": "SECURITY_HEADERS",
+      "severity": "LOW",
+      "result": "PASS",
+      "status_code": 200
+    },
+    {
+      "rule_id": "fixture-cors",
+      "method": "GET",
+      "endpoint": "/fixtures/{id}",
+      "category": "CORS",
+      "severity": "MEDIUM",
+      "result": "FAIL",
+      "status_code": 200
+    }
+  ]
+}
