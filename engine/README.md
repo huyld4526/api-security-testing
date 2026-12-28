@@ -2,6 +2,8 @@
 
 VNPT N5.2 · Cặp 2 · Automated Testing Engine
 
+**[ZAP Passive Scan API](docs/ZAP-API.md)** chạy riêng bằng `node dist/zap/server.js` sau khi build và chọn lab. Hai bộ `npm run test:suite -- zap-api` và `npm run test:suite -- zap-docker` kiểm tra hợp đồng HTTP và Docker, chỉ chạy khi chọn tường minh. Các hướng dẫn Newman bên dưới vẫn dùng server cũ.
+
 Engine nhận Collection và Environment qua REST trên IPv4 loopback. **V2** chạy Newman nhiều bước tới Backend HTTP/HTTPS qua TCP trong namespace Docker được duyệt. **V1** giữ nguyên GET tĩnh dưới `/api` trên mock. Mặc định cả hai đường thực thi đều đóng.
 
 ## Demo Postman với Target Ingress

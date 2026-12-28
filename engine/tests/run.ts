@@ -84,6 +84,10 @@ const e2eCases = new Map([...offlineCases, ["lab-owner", ["TC-LO-01", "TC-LO-02"
     "TC-TC-06", "TC-TC-07", "TC-TC-08", "TC-TC-09", "TC-TC-10",
     "TC-IN-01", "TC-IN-02", "TC-IN-03", "TC-IN-04", "TC-IN-05"]],
   [lab, labCases], [transport, ["TC-LT-01"]], [channel, channelCases], [contract, contractChecks],
+  // Explicit-only ZAP suites. Keep the Newman regression selection and counts unchanged.
+  ["zap-api", ["TC-ZA-01", "TC-ZA-02", "TC-ZA-03", "TC-ZA-04", "TC-ZA-05",
+    "TC-ZA-06", "TC-ZA-07", "TC-ZA-08", "TC-ZA-09", "TC-ZA-10"]],
+  ["zap-docker", ["TC-ZD-01", "TC-ZD-02", "TC-ZD-03", "TC-ZD-04", "TC-ZD-05", "TC-ZD-06"]],
   [lifecycle, lifecycleChecks], [runtimeChannel, hostChecks], [runtimeRequest, requestChecks],
   [runtimeForwarding, forwardingChecks], [acceptance, acceptanceCases], [connector, connectorCases],
   [receiver, receiverCases], [newmanV2, newmanV2Cases]]);

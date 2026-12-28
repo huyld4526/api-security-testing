@@ -6,6 +6,35 @@ Nhánh feature/newman-engine · **G12 đạt 439/439 ca tự động** trên Doc
 
 **Đường dẫn hiện hành** · Dùng [lệnh npm của GĐ 9](../README.md#kiểm-thử). Các lệnh và đường dẫn src/scripts, dist/scripts của GĐ 0–8 dưới đây là lịch sử trước khi tách thư mục kiểm thử. Không chạy các lệnh cũ hoặc glob toàn bộ script.
 
+## MVP · ZAP Docker Passive Scan REST API ngày 27/12/2026
+
+**Đạt trên lab Docker chỉ có loopback.** [Hướng dẫn chạy, Postman và kết quả](ZAP-API.md) · [API](../src/zap/app.ts) · [Docker](../src/zap/docker.ts) · [Kế hoạch AF và báo cáo](../src/zap/passive.ts). Nhánh `feature/zap-engine`, nền `0bb35f5`. Máy chủ riêng `127.0.0.1:3102`. Không đổi server, lệnh chạy, dependency hoặc danh sách hồi quy Newman.
+
+- Pull `ghcr.io/zaproxy/zaproxy:stable` thành công, đã mới nhất. Docker Linux/amd64 29.1.3, ZAP 2.17.1, digest trùng Z1. `GET /api/zap/health` kiểm tra daemon, image và phiên bản thực trong container. `POST /api/zap/scan` chỉ nhận URL HTTP trùng cấu hình Host và ghim ID lab mạng none. ZAP dùng chung namespace chỉ có loopback của lab.
+- Theo yêu cầu MVP, thay đầu vào HAR của thử nghiệm Z1 bằng đúng một GET của `requestor`. Bắt buộc HTTP 200, một lần gửi thành công, hàng đợi thụ động có dữ liệu, `passiveScan-wait` kết thúc và `traditional-json` hợp lệ. Phép thử URL phụ ban đầu trượt dù lab ghi nhận GET. Chốt kiểm tra mã phản hồi và thống kê AF, đối chiếu thêm log phía nhận và instance trong JSON khi nghiệm thu.
+- Typecheck và Build đạt sau khi bổ sung kiểu cho test. Lần gọi tsx trong sandbox Windows lỗi `uv_os_get_passwd`, đã chạy lại ngoài sandbox. [zap-api](../tests/e2e/test-zap-api.ts) **10/10** gồm kiểm tra hợp đồng và mô phỏng lỗi Docker, image, container, báo cáo và cleanup. [zap-docker](../tests/e2e/test-zap-docker.ts) **6/6** với Docker thật, gồm health, xác minh báo cáo, 302 không theo redirect, cổng đóng, rút ngắn hạn CLI để thử timeout và mẫu không có cảnh báo. Hai bộ chỉ chạy khi chọn tường minh.
+- Bản build chạy riêng trên cổng 3102, health và scan trả HTTP 200. Fixture ghi một `GET /`, JSON có 1 Low, rule 10021, 1 instance. Không cộng lại lượt này. Dừng API, gỡ fixture, 0 container ZAP còn lại. Docker trước và sau giữ 12 container, 10 volume, 4 mạng.
+- **452/452** là kết quả Z0, chưa chạy lại. Không thử GUI Postman, ứng dụng đích thật, Backend hiện tại, Active Scan hoặc OpenAPI. Không có xác thực, không mở API ra ngoài máy. Một GET không đại diện cho độ bao phủ toàn hệ thống.
+
+## Z1 · Nghiên cứu OWASP ZAP Docker ngày 27/12/2026
+
+**GO cho Z2 trong phạm vi phân tích thụ động ngoại tuyến, chờ phê duyệt.** [Báo cáo Z1](ZAP-RESEARCH.md) ghi digest đầy đủ, kết quả kiểm chứng, lựa chọn tích hợp và giới hạn MVP. Nhánh `feature/zap-engine`, HEAD `0bb35f5`.
+
+- Docker Linux/amd64 29.1.3, Compose 5.0.1. Pull và inspect `ghcr.io/zaproxy/zaproxy:stable` đạt. ZAP **2.17.1**, image ID rút gọn `d0fa70b1d435`, 1.082.959.885 byte. Đã chạy theo RepoDigest với mạng ngoài bị cô lập. Trước và sau có 12 container, 10 volume, 4 mạng, không còn container ZAP.
+- Automation Framework chạy `import` HAR với `sendRequests: false`, `passiveScan-wait` và `report` kiểu `traditional-json`. Hai lượt độc lập trả mã 0. Mẫu HTML có 5 alert và 5 instance, mẫu JSON có 3 alert và 3 instance. Mỗi lượt có một GET tổng hợp, một site, mọi instance khớp dữ liệu đầu vào. Đây là cảnh báo trên fixture, không cộng vào số ca Newman.
+- Hai lần dò daemon thiếu khóa hết hạn. Đối chứng trên loopback với xác thực mặc định trả HTTP 200 và đúng phiên bản, không publish cổng. `-autocheck` trả 0 với kế hoạch OpenAPI rỗng và 1 khi sai tên job. Có lỗi phân giải hostname cục bộ trong mạng cô lập, cần kiểm tra thêm ở Z2. Chưa chạy import OpenAPI, xác thực ứng dụng, Baseline Scan, API Scan, Active Scan hoặc quét đích thật.
+- Typecheck và Build đạt. **452/452** là mốc Z0, không chạy lại trong Z1. Chỉ cập nhật tài liệu, chưa triển khai Runner, Execution API hay thay đổi Newman. Đề xuất giữ Docker không mạng ngoài, xác minh quyền trên từng fixture và có bộ chuẩn hóa, lọc riêng cho ZAP trước khi nối báo cáo.
+
+## Z0 · Xác minh Newman sau tích hợp monorepo ngày 27/12/2026
+
+**GO cho Z1 trong phạm vi baseline Newman.** Trên `feature/zap-engine`, HEAD `0bb35f53abb4c6b9576ce0491ec4acc5df8374d5` trùng `develop` và hai ref theo dõi từ xa trên máy. Lượt mới đạt **452/452** trên fixture tổng hợp, bằng [mốc trước refactor ngày 22/12](#baseline-newman-engine-prototype-trước-refactor).
+
+- Môi trường Windows, Node.js 24.17.0, npm 11.13.0, OpenSSL 3.2.3, Docker client và server 29.1.3 Linux/amd64, Compose 5.0.1. Ban đầu thiếu dependency và daemon đang tắt. Đã bật Docker Desktop và chạy `npm.cmd ci --ignore-scripts --no-audit --no-fund --prefer-offline` trong `engine/`. Đủ 11 phụ thuộc trực tiếp, gồm Newman 6.2.3. Có cảnh báo gói phụ thuộc đã ngừng hỗ trợ. Không đổi lockfile hay Execution Policy.
+- `npm run typecheck`, `npm run build`, `npm run docker:build` đều thành công. Image `vnpt-engine-stage5:local` có ID `b774e950c3cd`.
+- `npm run test:all` từ 06:55:36 đến 07:44:03 UTC đạt **441/441**, mã thoát 0. Gồm 407 ca đến G11, 19 ca `target-v2` và 15 ca `execution-v2`. Docker Isolation đạt. Không cộng lại preflight 49/49, 5 assertion fixture hoặc tiêu chí Gateway.
+- `npm run test:suite -- lab-owner` từ 07:44:15 đến 07:45:00 UTC đạt **11/11**, mã thoát 0, tài khoản Windows thường với Execution Policy Restricted. Trước/sau có 0 container, 0 volume và 0 mạng thử nghiệm. Tổng tài nguyên Docker trên máy giữ nguyên ở 12 container, 10 volume và 4 mạng.
+- Không có ca thiếu hoặc lỗi trong bộ 452 ca. Không chạy collection crAPI cá nhân, lab thật, Postman Desktop, Portal thật hoặc ZAP. Không chạy lặp các lệnh con đã nằm trong [test:all](../tests/run.ts).
+
 ## Baseline Newman Engine Prototype trước refactor
 
 **Đạt 452/452 sau bản sửa vòng đời socket Ingress.** Lượt nghiệm thu ngày 22/12/2026 từ 07:11:22 đến 07:47:32 UTC trên workspace nhánh `feature/newman-engine`, HEAD `eb2735b` cùng các thay đổi chưa commit. Typecheck, Build, Docker Build và Docker Isolation đạt. `npm run test:all` đạt 441/441, gồm 19/19 `target-v2` và 15/15 `execution-v2` với TC-IN-02 HTTPS. `npm run test:suite -- lab-owner` chạy riêng đạt 11/11 trên Windows. Không cộng lặp preflight 49/49, assertion fixture 5/5 hoặc các tiêu chí Gateway. Trước và sau lượt chạy đều có 0 container, 0 volume và 0 mạng thử nghiệm của Engine. Dùng dữ liệu tổng hợp, không thực thi Collection crAPI cá nhân.
