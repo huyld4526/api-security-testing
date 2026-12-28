@@ -6,6 +6,15 @@ Nhánh feature/newman-engine · **G12 đạt 439/439 ca tự động** trên Doc
 
 **Đường dẫn hiện hành** · Dùng [lệnh npm của GĐ 9](../README.md#kiểm-thử). Các lệnh và đường dẫn src/scripts, dist/scripts của GĐ 0–8 dưới đây là lịch sử trước khi tách thư mục kiểm thử. Không chạy các lệnh cũ hoặc glob toàn bộ script.
 
+## Schemathesis Engine MVP ngày 28/12/2026
+
+**Đạt trên fixture tổng hợp.** Nhánh `feature/schemathesis-engine`, nền `a8bb74b`. [Hướng dẫn và Postman](SCHEMATHESIS-API.md) · [API](../schemathesis/app.ts) · [Docker](../schemathesis/docker.ts) · [Kiểm tra trong image](../schemathesis/probe.ts) · [Adapter](../report-adapters/schemathesis.ts).
+
+- Pull `ghcr.io/schemathesis/schemathesis:stable` thành công. Linux/amd64, Schemathesis 4.36.5, digest `sha256:99257264f68626e01d55a07478fc8a58f4f6a4a09d1899c1ddc5a98fb3239ba4`. Xác minh bằng CLI và phiên bản thư viện trong lần chạy. Container mạng none chỉ có loopback.
+- Bản build độc lập trên `127.0.0.1:3103`. Health đạt, Run từ chối ID sai. Với OpenAPI `status-v1`, cả hai fixture nhận đúng một GET /status và trả HTTP 200. Schemathesis xác nhận boolean hợp lệ và báo JsonSchemaError khi nhận chuỗi. Báo cáo chung tương ứng PASS và FAIL, đều COMPLETED. Metadata danh mục do Host chọn tường minh. Lỗi công cụ và timeout không sinh check.
+- Sau khi sửa kiểu trong test để phù hợp ES2022, Typecheck, Build Engine và Build Schemathesis đạt. [schemathesis-api](../tests/e2e/test-schemathesis-api.ts) 8/8 với Docker mô phỏng, [schemathesis-docker](../tests/e2e/test-schemathesis-docker.ts) 4/4 trên Docker thật gồm timeout và cleanup, [report-contract](../tests/e2e/test-report-contract.ts) 14/14. Không cộng lại các lượt xác minh bản build. Không chạy lại hồi quy 452 ca.
+- API đã dừng. Trước/sau đều có 12 container, 10 volume và 4 mạng. Không còn container Schemathesis. Chưa dùng GUI Postman, không thử đích thật, không nối Portal, Backend hoặc KPI. Không thay đổi Newman, ZAP hay schema chung.
+
 ## Report Contract · Cặp 2 ngày 28/12/2026
 
 Nền `feature/zap-engine` tại `5f1cea4`. [Hợp đồng và bàn giao](REPORT-CONTRACT.md) · [Schema chung](../../shared/report.ts) · [Newman](../report-adapters/newman.ts) · [ZAP](../report-adapters/zap.ts). Adapter chạy riêng sau thực thi. Không thay đổi logic hoặc API của hai Engine.

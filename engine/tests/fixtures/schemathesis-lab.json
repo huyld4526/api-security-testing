@@ -1,0 +1,10 @@
+{
+  "openapiId": "status-v1",
+  "targets": {
+    "fixture-valid": "6aac5ce8-9d58-4da0-a812-b45b90f369b6",
+    "fixture-invalid": "6c9039fc-a6eb-4d68-9e04-d762991e1843"
+  },
+  "rule_id": "response_schema_conformance",
+  "category": "INPUT_VALIDATION",
+  "severity": "LOW"
+}

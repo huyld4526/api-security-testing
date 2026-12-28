@@ -2,6 +2,8 @@
 
 VNPT N5.2 · Cặp 2 · Automated Testing Engine
 
+**[Schemathesis Engine MVP](docs/SCHEMATHESIS-API.md)** chạy riêng trên loopback cổng 3103. Một lượt dùng một GET trên fixture cô lập. Từ `engine/`, dùng `npm run build -- -p tsconfig.schemathesis.json` và chọn riêng `npm run test:suite -- schemathesis-api` hoặc `npm run test:suite -- schemathesis-docker`. Xem hướng dẫn cấu hình lab, Postman và cách phân biệt FAIL với lỗi thực thi trong tài liệu.
+
 **[Report Contract · Cặp 2](docs/REPORT-CONTRACT.md)** mô tả adapter Newman/ZAP và JSON mẫu. Chạy `npm run test:suite -- report-contract` từ `engine/` với dependency của workspace gốc và Engine. Bộ này chạy riêng, không kích hoạt scan.
 
 **[ZAP Passive Scan API](docs/ZAP-API.md)** chạy riêng bằng `node dist/zap/server.js` sau khi build và chọn lab. Hai bộ `npm run test:suite -- zap-api` và `npm run test:suite -- zap-docker` kiểm tra hợp đồng HTTP và Docker, chỉ chạy khi chọn tường minh. Các hướng dẫn Newman bên dưới vẫn dùng server cũ.
